@@ -31,6 +31,7 @@
     check-vcs-permalinks.enable = true;
     circleci.enable = true;
     crystal.enable = true;
+    keep-sorted.enable = true;
     makefile_both = {
       enable = true;
       name = "Change both Makefile and Makefile.win";
