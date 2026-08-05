@@ -12,13 +12,7 @@
   };
 
   git-hooks.hooks = {
-    asciidoc-linter = {
-      enable = true;
-      name = "Asciidoc Linter";
-      entry = "asciidoc-linter --format plain";
-      files = "\\.adoc$";
-      #pass_filenames = true;
-    };
+    # keep-sorted start block=yes
     ameba = {
       enable = true;
       name = "Ameba";
@@ -26,6 +20,13 @@
       files = "\\.cr$";
       excludes = ["^lib/"];
       pass_filenames = true;
+    };
+    asciidoc-linter = {
+      enable = true;
+      name = "Asciidoc Linter";
+      entry = "asciidoc-linter --format plain";
+      files = "\\.adoc$";
+      #pass_filenames = true;
     };
     check-toml.enable = true;
     check-vcs-permalinks.enable = true;
@@ -64,6 +65,7 @@
     };
     typos.enable = true;
     zizmor.enable = true;
+    # keep-sorted end
   };
 
   profiles = {
