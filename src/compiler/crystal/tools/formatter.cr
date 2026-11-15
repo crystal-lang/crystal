@@ -2149,7 +2149,7 @@ module Crystal
         # Format the value and append 2 more spaces of indentation
         begin
           formatter, value = subformat(value)
-        rescue Crystal::SyntaxException
+        rescue ex : Crystal::SyntaxException
           raise Crystal::SyntaxException.new(
             ex.message,
             ex.line_number + macro_node_line,
