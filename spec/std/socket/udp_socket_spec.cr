@@ -98,6 +98,20 @@ describe UDPSocket, tags: "network" do
       server.close
     end
 
+    it "times out waiting for datagrams and can receive afterwards" do
+      server = UDPSocket.new(family)
+      server.bind(address, 0)
+      server.read_timeout = 10.milliseconds
+      expect_raises(IO::TimeoutError, "Read timed out") { server.receive }
+
+      client = UDPSocket.new(family)
+      client.send("ping", to: server.local_address)
+      server.receive[0].should eq("ping")
+    ensure
+      client.try &.close
+      server.try &.close
+    end
+
     if {{ flag?(:darwin) || flag?(:wasi) }}
       # Darwin is failing to join IPv6 multicast groups on older versions.
       # However this is known to work on macOS Mojave with Darwin 18.2.0.
