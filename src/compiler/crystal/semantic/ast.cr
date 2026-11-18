@@ -79,7 +79,11 @@ module Crystal
     end
 
     def to_macro_id
-      @type.not_nil!.devirtualize.to_s
+      String.build do |io|
+        io << "::"
+
+        @type.not_nil!.devirtualize.to_s(io)
+      end
     end
 
     def clone_without_location

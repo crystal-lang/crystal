@@ -1922,7 +1922,7 @@ describe "Code gen: macro" do
   end
 
   it "devirtualizes @type" do
-    run(<<-CRYSTAL).to_string.should eq("Foo")
+    run(<<-CRYSTAL).to_string.should eq("::Foo")
       class Foo
         def foo
           {{@type.id.stringify}}
