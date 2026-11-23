@@ -7,7 +7,7 @@ class Crystal::EventLoop::IOCP::FiberEvent
     @timer = Timer.new(type, fiber)
   end
 
-  # io timeout, sleep, or select timeout
+  # select timeout
   def add(timeout : Time::Span, timeout_select_action : Channel::TimeoutAction? = nil) : Nil
     now = Crystal::System::Time.instant
     @timer.wake_at = now + timeout
