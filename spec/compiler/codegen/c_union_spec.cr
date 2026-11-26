@@ -70,7 +70,7 @@ describe "Code gen: c union" do
 
   it "builds union setter with fun type" do
     codegen(<<-CRYSTAL)
-      require "prelude"
+      require "compiler_spec_prelude"
 
       lib LibC
         union Foo
@@ -216,8 +216,8 @@ describe "Code gen: c union" do
   end
 
   it "moves unions around correctly (#12550)" do
-    run(<<-CRYSTAL).to_i.should eq((1..6).sum)
-      require "prelude"
+    run(<<-CRYSTAL).to_b.should be_true
+      require "compiler_spec_prelude"
 
       lib Lib
         struct Foo
@@ -237,7 +237,7 @@ describe "Code gen: c union" do
         a
       end
 
-      foo.padding.sum
+      foo.padding.sum == #{(1..6).sum}
       CRYSTAL
   end
 end

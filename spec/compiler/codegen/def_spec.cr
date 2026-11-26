@@ -56,7 +56,7 @@ describe "Code gen: def" do
 
   it "unifies all calls to same def" do
     run(<<-CRYSTAL).to_i.should eq(1)
-      require "prelude"
+      require "compiler_spec_prelude"
 
       def raise(msg)
         nil
@@ -152,7 +152,7 @@ describe "Code gen: def" do
 
   it "codegens and doesn't break if obj is int and there's a mutation" do
     run(<<-CRYSTAL)
-      require "prelude"
+      require "compiler_spec_prelude"
 
       struct Int
         def baz(x)

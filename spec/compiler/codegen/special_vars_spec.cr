@@ -17,7 +17,7 @@ describe "Codegen: special vars" do
 
     it "codegens #{name} with nilable (1)" do
       run(<<-CRYSTAL).to_string.should eq("ouch")
-        require "prelude"
+        require "compiler_spec_prelude"
 
         def foo
           if 1 == 2
@@ -27,17 +27,19 @@ describe "Codegen: special vars" do
 
         foo
 
-        begin
-          #{name}
-        rescue ex
-          "ouch"
-        end
+        result = begin
+                   #{name}
+                 rescue ex
+                   "ouch"
+                 end
+
+        result
         CRYSTAL
     end
 
     it "codegens #{name} with nilable (2)" do
       run(<<-CRYSTAL).to_string.should eq("foo")
-        require "prelude"
+        require "compiler_spec_prelude"
 
         def foo
           if 1 == 1
@@ -47,11 +49,13 @@ describe "Codegen: special vars" do
 
         foo
 
-        begin
-          #{name}
-        rescue ex
-          "ouch"
-        end
+        result = begin
+                   #{name}
+                 rescue ex
+                   "ouch"
+                 end
+
+        result
         CRYSTAL
     end
   end

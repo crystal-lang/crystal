@@ -2,48 +2,66 @@ require "../../spec_helper"
 
 describe "Code gen: alias" do
   it "invokes methods on empty array of recursive alias (1)" do
-    run(<<-CRYSTAL).to_string.should eq("")
-      require "prelude"
+    run(<<-CRYSTAL).to_i.should eq(0)
+      require "compiler_spec_prelude"
+
+      class Object
+        def to_s
+          "."
+        end
+      end
 
       alias Alias = Array(Alias)
 
       a = [] of Alias
-      b = a.map(&.to_s).join
+      a.map(&.to_s).size
       CRYSTAL
   end
 
   it "invokes methods on empty array of recursive alias (2)" do
-    run(<<-CRYSTAL).to_string.should eq("")
-      require "prelude"
+    run(<<-CRYSTAL).to_i.should eq(0)
+      require "compiler_spec_prelude"
+
+      class Object
+        def to_s
+          "."
+        end
+      end
 
       alias Alias = Nil | Array(Alias)
 
       a = [] of Alias
-      b = a.map(&.to_s).join
+      a.map(&.to_s).size
       CRYSTAL
   end
 
   it "invokes methods on empty array of recursive alias (3)" do
-    run(<<-CRYSTAL).to_string.should eq("")
-      require "prelude"
+    run(<<-CRYSTAL).to_i.should eq(0)
+      require "compiler_spec_prelude"
+
+      class Object
+        def to_s
+          "."
+        end
+      end
 
       alias Alias = Nil | Array(Alias)
 
       a = [] of Alias
-      b = a.map(&.to_s).join
+      a.map(&.to_s).size
       CRYSTAL
   end
 
   it "casts to recursive alias" do
-    run(<<-CRYSTAL).to_i.should eq(1)
-      require "prelude"
+    run(<<-CRYSTAL).to_i.should eq(2)
+      require "compiler_spec_prelude"
 
       class Bar(T)
       end
 
       alias Foo = Int32 | Bar(Foo)
 
-      a = 1.as(Foo)
+      a = 2.as(Foo)
       b = a.as(Int32)
       b
       CRYSTAL
