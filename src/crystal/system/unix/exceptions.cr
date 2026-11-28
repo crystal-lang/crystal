@@ -24,9 +24,9 @@ module Crystal::System::Exceptions
       shift = 0
       while true
         byte = read_uint8
-        result |= ((0x7f_u64 & byte) << shift)
+        result |= (0x7f_u64 & byte).unsafe_shl(shift)
         break if (byte & 0x80_u8) == 0
-        shift += 7
+        shift &+= 7
       end
       result
     end
