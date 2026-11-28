@@ -1,6 +1,14 @@
 {% skip_file if flag?(:without_interpreter) %}
 require "./spec_helper"
 
+def def_raise_cast_failed
+  <<-CRYSTAL
+  def __crystal_raise_cast_failed(obj, type_name : String, location : String) : NoReturn
+    raise Exception.new
+  end
+  CRYSTAL
+end
+
 describe Crystal::Repl::Interpreter do
   context "casts" do
     it "casts from reference to pointer and back" do
@@ -58,7 +66,10 @@ describe Crystal::Repl::Interpreter do
     end
 
     it "casts from mixed union type to primitive type" do
-      interpret(<<-CRYSTAL, prelude: "prelude").should eq("2")
+      interpret(<<-CRYSTAL).should eq(2)
+        #{def_raise}
+        #{def_raise_cast_failed}
+
         x = 1 == 1 ? 2 : nil
         x.as(Int32)
       CRYSTAL
@@ -81,7 +92,10 @@ describe Crystal::Repl::Interpreter do
     end
 
     it "upcasts between tuple types" do
-      interpret(<<-CRYSTAL, prelude: "prelude").should eq((1 + 'a'.ord).to_s)
+      interpret(<<-CRYSTAL).should eq(1 + 'a'.ord)
+        #{def_raise}
+        #{def_raise_cast_failed}
+
         a =
           if 1 == 1
             {1, 'a'}
@@ -94,14 +108,20 @@ describe Crystal::Repl::Interpreter do
     end
 
     it "upcasts between tuple types, respects alignment (#14036)" do
-      interpret(<<-CRYSTAL, prelude: "prelude").should eq("123")
+      interpret(<<-CRYSTAL).should eq(123)
+        #{def_raise}
+        #{def_raise_cast_failed}
+
         a = {100, 20, 3}.as({Int32 | Int64, Int32, Int32})
         a[0].as(Int32) + a[1] + a[2]
       CRYSTAL
     end
 
     it "upcasts between named tuple types, same order" do
-      interpret(<<-CRYSTAL, prelude: "prelude").should eq((1 + 'a'.ord).to_s)
+      interpret(<<-CRYSTAL).should eq(1 + 'a'.ord)
+        #{def_raise}
+        #{def_raise_cast_failed}
+
         a =
           if 1 == 1
             {a: 1, b: 'a'}
@@ -114,7 +134,10 @@ describe Crystal::Repl::Interpreter do
     end
 
     it "upcasts between named tuple types, different order" do
-      interpret(<<-CRYSTAL, prelude: "prelude").should eq((1 + 'a'.ord).to_s)
+      interpret(<<-CRYSTAL).should eq(1 + 'a'.ord)
+        #{def_raise}
+        #{def_raise_cast_failed}
+
         a =
           if 1 == 1
             {a: 1, b: 'a'}
@@ -127,7 +150,7 @@ describe Crystal::Repl::Interpreter do
     end
 
     it "upcasts between named tuple types, respects alignment (#14036)" do
-      interpret(<<-CRYSTAL, prelude: "prelude").should eq("123")
+      interpret(<<-CRYSTAL).should eq(123)
         a = {x: 100, y: 20_i64, z: 3}.as({y: Int64, z: Int32, x: Int32})
         a[:x] + a[:y] + a[:z]
       CRYSTAL
@@ -228,7 +251,10 @@ describe Crystal::Repl::Interpreter do
     end
 
     it "discards cast" do
-      interpret(<<-CRYSTAL, prelude: "prelude").should eq("10")
+      interpret(<<-CRYSTAL).should eq(10)
+        #{def_raise}
+        #{def_raise_cast_failed}
+
         x = 1 || 'a'
         x.as(Int32)
         10
@@ -248,7 +274,10 @@ describe Crystal::Repl::Interpreter do
     end
 
     it "casts to filtered type, not type in as(...)" do
-      interpret(<<-CRYSTAL, prelude: "prelude").should eq("1")
+      interpret(<<-CRYSTAL).should eq(1)
+        #{def_raise}
+        #{def_raise_cast_failed}
+
         ({1} || 2).as(Tuple)[0]
       CRYSTAL
     end
@@ -289,7 +318,9 @@ describe Crystal::Repl::Interpreter do
     end
 
     it "puts virtual metaclass into union (#12162)" do
-      interpret(<<-CRYSTAL, prelude: "prelude").should eq(%("ActionA"))
+      interpret(<<-CRYSTAL).should eq("ActionA")
+        #{def_class_name}
+
         class Action
         end
 
@@ -301,12 +332,12 @@ describe Crystal::Repl::Interpreter do
 
         x = ActionA || ActionB
         y = x || Nil
-        y.to_s
+        y.name
         CRYSTAL
     end
 
     it "puts tuple type inside union of different tuple type (#12243)" do
-      interpret(<<-CRYSTAL, prelude: "prelude").should eq(%("{180}"))
+      interpret(<<-CRYSTAL).should eq(180)
         class A
           def initialize(@x : {Char | Int32}?)
           end
@@ -317,12 +348,12 @@ describe Crystal::Repl::Interpreter do
         end
 
         x = A.new({180}).x
-        x.to_s
+        (x && x[0].as?(Int32)) || -1
       CRYSTAL
     end
 
     it "puts named tuple type inside union of different named tuple type (#12243)" do
-      interpret(<<-CRYSTAL, prelude: "prelude").should eq(%("{v: 180}"))
+      interpret(<<-CRYSTAL).should eq(180)
         class A
           def initialize(@x : {v: Char | Int32}?)
           end
@@ -333,7 +364,7 @@ describe Crystal::Repl::Interpreter do
         end
 
         x = A.new({v: 180}).x
-        x.to_s
+        (x && x[:v].as?(Int32)) || -1
       CRYSTAL
     end
 
