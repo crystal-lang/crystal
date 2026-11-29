@@ -192,11 +192,12 @@ module Enumerable(T)
 
       def fetch
         if @initialized
-          key = @key
+          @initialized = false
+          key, @key = @key, nil
           {% unless Nil < U %}
             key = key.not_nil!
           {% end %}
-          {key, @data}.tap { @initialized = false }
+          {key, @data}
         end
       end
 
