@@ -1,6 +1,11 @@
 ## Sources
 
+* text=auto eol=lf
 *.cr text eol=lf
+*.bat text eol=crlf
+*.ps1 text eol=crlf
+*.iss text eol=crlf
+*.natvis text eol=crlf
 
 ## Sourced-in dependencies
 
