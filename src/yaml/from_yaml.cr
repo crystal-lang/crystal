@@ -375,7 +375,7 @@ module Time::EpochNanosConverter
       node.raise "Expected scalar, not #{node.kind}"
     end
 
-    Time.unix_ns(node.value.to_i64)
+    Time.unix_ns(node.value.to_i128)
   end
 end
 

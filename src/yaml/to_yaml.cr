@@ -264,7 +264,7 @@ end
 
 module Time::EpochNanosConverter
   def self.to_yaml(value : Time, yaml : YAML::Nodes::Builder) : Nil
-    yaml.scalar value.to_unix_ns.to_i64
+    yaml.scalar value.to_unix_ns
   end
 end
 

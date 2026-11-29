@@ -1000,6 +1000,13 @@ describe "YAML::Serializable" do
     yaml.value.should be_a(Time)
     yaml.value.should eq(Time.unix_ns(1795981034923278758))
     yaml.to_yaml.should eq("---\nvalue: 1795981034923278758\n")
+
+    far_future = Time.utc(5000, 1, 1)
+    string = %({"value":#{far_future.to_unix_ns}})
+    yaml = YAMLAttrWithTimeEpochNanos.from_yaml(string)
+    yaml.value.should be_a(Time)
+    yaml.value.should eq(far_future)
+    yaml.to_yaml.should eq("---\nvalue: #{far_future.to_unix_ns}\n")
   end
 
   describe YAML::ArrayConverter do
