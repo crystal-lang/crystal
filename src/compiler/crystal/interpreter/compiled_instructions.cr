@@ -23,6 +23,11 @@ class Crystal::Repl::CompiledInstructions
     %value
   end
 
+  macro write(pointer, value)
+    %value = {{value}}
+    Intrinsics.memcpy({{pointer}}, pointerof(%value), LibC::SizeT.new!(sizeof(typeof(%value))), false)
+  end
+
   def add_rescue(start_index : Int32, end_index : Int32, exception_types : Array(Type), jump_index : Int32)
     return if start_index == end_index
 
