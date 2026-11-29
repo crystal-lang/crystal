@@ -541,6 +541,12 @@ module Time::EpochMillisConverter
   end
 end
 
+module Time::EpochNanosConverter
+  def self.from_json(value : JSON::PullParser) : Time
+    Time.unix_ns(value.read_int)
+  end
+end
+
 module String::RawConverter
   def self.from_json(value : JSON::PullParser) : String
     value.read_raw

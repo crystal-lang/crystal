@@ -369,6 +369,16 @@ module Time::EpochMillisConverter
   end
 end
 
+module Time::EpochNanosConverter
+  def self.from_yaml(ctx : YAML::ParseContext, node : YAML::Nodes::Node) : Time
+    unless node.is_a?(YAML::Nodes::Scalar)
+      node.raise "Expected scalar, not #{node.kind}"
+    end
+
+    Time.unix_ns(node.value.to_i64)
+  end
+end
+
 module YAML::ArrayConverter(Converter)
   private struct WithInstance(T)
     def from_yaml(ctx : YAML::ParseContext, node : YAML::Nodes::Node) : Array

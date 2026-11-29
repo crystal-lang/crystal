@@ -259,6 +259,13 @@ class YAMLAttrWithTimeEpochMillis
   property value : Time
 end
 
+class YAMLAttrWithTimeEpochNanos
+  include YAML::Serializable
+
+  @[YAML::Field(converter: Time::EpochNanosConverter)]
+  property value : Time
+end
+
 class YAMLAttrWithPresence
   include YAML::Serializable
 
@@ -985,6 +992,14 @@ describe "YAML::Serializable" do
     yaml.value.should be_a(Time)
     yaml.value.should eq(Time.unix_ms(1459860483856))
     yaml.to_yaml.should eq("---\nvalue: 1459860483856\n")
+  end
+
+  it "uses Time::EpochNanosConverter" do
+    string = %({"value":1795981034923278758})
+    yaml = YAMLAttrWithTimeEpochNanos.from_yaml(string)
+    yaml.value.should be_a(Time)
+    yaml.value.should eq(Time.unix_ns(1795981034923278758))
+    yaml.to_yaml.should eq("---\nvalue: 1795981034923278758\n")
   end
 
   describe YAML::ArrayConverter do
