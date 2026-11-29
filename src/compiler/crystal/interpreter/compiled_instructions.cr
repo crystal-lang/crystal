@@ -16,6 +16,13 @@ class Crystal::Repl::CompiledInstructions
 
   getter exception_handlers : Array(ExceptionHandler)?
 
+  # Bytecode operands are packed and may start at any byte offset.
+  macro read(pointer, type)
+    %value = uninitialized {{type}}
+    Intrinsics.memcpy(pointerof(%value), {{pointer}}, LibC::SizeT.new!(sizeof({{type}})), false)
+    %value
+  end
+
   def add_rescue(start_index : Int32, end_index : Int32, exception_types : Array(Type), jump_index : Int32)
     return if start_index == end_index
 
