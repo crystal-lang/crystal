@@ -543,7 +543,7 @@ end
 
 module Time::EpochNanosConverter
   def self.from_json(value : JSON::PullParser) : Time
-    Time.unix_ns(value.read_int)
+    Time.unix_ns(Int128.new(value))
   end
 end
 

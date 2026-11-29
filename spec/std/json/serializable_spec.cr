@@ -956,6 +956,13 @@ describe "JSON::Serializable" do
     json.value.should be_a(Time)
     json.value.should eq(Time.unix_ns(1795981034923278758))
     json.to_json.should eq string
+
+    far_future = Time.utc(5000, 1, 1)
+    string = %({"value":#{far_future.to_unix_ns}})
+    json = JSONAttrWithTimeEpochNanos.from_json(string)
+    json.value.should be_a(Time)
+    json.value.should eq(far_future)
+    json.to_json.should eq string
   end
 
   describe JSON::ArrayConverter do
