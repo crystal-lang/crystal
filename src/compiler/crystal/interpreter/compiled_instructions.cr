@@ -17,12 +17,14 @@ class Crystal::Repl::CompiledInstructions
   getter exception_handlers : Array(ExceptionHandler)?
 
   # Bytecode operands are packed and may start at any byte offset.
+  @[AlwaysInline]
   def self.read(pointer, type : T.class) forall T
     value = uninitialized T
     Intrinsics.memcpy(pointerof(value), pointer, LibC::SizeT.new!(sizeof(T)), false)
     value
   end
 
+  @[AlwaysInline]
   def self.write(pointer, value : T) forall T
     Intrinsics.memcpy(pointer, pointerof(value), LibC::SizeT.new!(sizeof(T)), false)
   end
