@@ -437,7 +437,6 @@ describe "Code gen: block" do
 
   it "break from block with value" do
     run(<<-CRYSTAL).to_i.should eq(20)
-      require "primitives"
       require "compiler_spec_prelude"
 
       result = 10.times { break 20 }

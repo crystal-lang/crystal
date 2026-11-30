@@ -1146,7 +1146,7 @@ describe "Semantic: class" do
   end
 
   it "types as no return if calling method on abstract class with all abstract subclasses (#6996)" do
-    assert_type(<<-CRYSTAL, inject_primitives: true) { no_return }
+    assert_type(<<-CRYSTAL) { no_return }
       require "compiler_spec_prelude"
 
       abstract class Foo
@@ -1161,7 +1161,7 @@ describe "Semantic: class" do
   end
 
   it "types as no return if calling method on abstract class with generic subclasses but no instances (#6996)" do
-    assert_type(<<-CRYSTAL, inject_primitives: true) { no_return }
+    assert_type(<<-CRYSTAL) { no_return }
       require "compiler_spec_prelude"
 
       abstract class Foo
@@ -1179,7 +1179,7 @@ describe "Semantic: class" do
   end
 
   it "types as no return if calling method on abstract generic class (#6996)" do
-    assert_type(<<-CRYSTAL, inject_primitives: true) { no_return }
+    assert_type(<<-CRYSTAL) { no_return }
       require "compiler_spec_prelude"
 
       abstract class Foo(T)
@@ -1191,7 +1191,7 @@ describe "Semantic: class" do
   end
 
   it "types as no return if calling method on generic class with subclasses (#6996)" do
-    assert_type(<<-CRYSTAL, inject_primitives: true) { no_return }
+    assert_type(<<-CRYSTAL) { no_return }
       require "compiler_spec_prelude"
 
       abstract class Foo(T)
@@ -1208,7 +1208,7 @@ describe "Semantic: class" do
   end
 
   it "doesn't try to instantiate abstract generic struct when iterating subtypes (#9621)" do
-    assert_type(<<-CRYSTAL, inject_primitives: true) { int32 }
+    assert_type(<<-CRYSTAL) { int32 }
       require "compiler_spec_prelude"
 
       abstract struct Base; end

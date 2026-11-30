@@ -135,7 +135,7 @@ describe "Semantic: virtual" do
   end
 
   it "works with restriction alpha" do
-    assert_no_errors <<-CRYSTAL, inject_primitives: true
+    assert_no_errors <<-CRYSTAL
       require "compiler_spec_prelude"
 
       class Foo

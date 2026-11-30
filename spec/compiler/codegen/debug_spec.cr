@@ -82,11 +82,11 @@ describe "Code gen: debug" do
       int = 3
       case int
       when 0
-        LibC.puts "0"
+        print "0"
       when 1, 2, Int32
-        LibC.puts "1 | 2 | Int32"
+        print "1 | 2 | Int32"
       else
-        LibC.puts int
+        print int
       end
       CRYSTAL
   end

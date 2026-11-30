@@ -27,13 +27,11 @@ describe "Codegen: special vars" do
 
         foo
 
-        result = begin
-                   #{name}
-                 rescue ex
-                   "ouch"
-                 end
-
-        result
+        begin
+          #{name}
+        rescue ex
+          "ouch"
+        end
         CRYSTAL
     end
 
@@ -49,13 +47,11 @@ describe "Codegen: special vars" do
 
         foo
 
-        result = begin
-                   #{name}
-                 rescue ex
-                   "ouch"
-                 end
-
-        result
+        begin
+          #{name}
+        rescue ex
+          "ouch"
+        end
         CRYSTAL
     end
   end

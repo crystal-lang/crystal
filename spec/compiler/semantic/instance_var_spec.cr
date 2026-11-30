@@ -632,7 +632,7 @@ describe "Semantic: instance var" do
   end
 
   it "infers type from array literal from its literals" do
-    assert_type(<<-CRYSTAL, inject_primitives: true) { array_of union_of(int32, char) }
+    assert_type(<<-CRYSTAL) { array_of union_of(int32, char) }
       require "compiler_spec_prelude"
 
       class Foo
@@ -2717,7 +2717,7 @@ describe "Semantic: instance var" do
   end
 
   it "infers type from array literal with literals in generic type" do
-    assert_type(<<-CRYSTAL, inject_primitives: true) { array_of(int32) }
+    assert_type(<<-CRYSTAL) { array_of(int32) }
       require "compiler_spec_prelude"
 
       class Foo(T)
@@ -3847,7 +3847,7 @@ describe "Semantic: instance var" do
   end
 
   it "says can't infer (#2536)" do
-    assert_error <<-CRYSTAL, "can't infer the type of instance variable '@foo' of Foo(Int32)", inject_primitives: true
+    assert_error <<-CRYSTAL, "can't infer the type of instance variable '@foo' of Foo(Int32)"
       require "compiler_spec_prelude"
 
       class Foo(T)

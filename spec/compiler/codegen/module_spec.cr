@@ -258,7 +258,7 @@ describe "Code gen: module" do
   end
 
   it "invokes method on yielded module that has no instances (#1079)" do
-    run(<<-CRYSTAL).to_i.should eq(6)
+    run(<<-CRYSTAL).to_i.should eq(456)
       require "compiler_spec_prelude"
 
       module Mod
@@ -267,13 +267,12 @@ describe "Code gen: module" do
       def foo
         ptr = Pointer(Mod).malloc(1_u64)
         yield ptr.value
-        5
+        123
       rescue
-        6
+        456
       end
 
-      rs = foo { |x| x.coco }
-      rs
+      foo { |x| x.coco }
       CRYSTAL
   end
 

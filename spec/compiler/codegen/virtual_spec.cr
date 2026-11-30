@@ -661,7 +661,7 @@ describe "Code gen: virtual type" do
   end
 
   it "codegens new for virtual class with one type" do
-    run(<<-CRYSTAL).to_b.should be_true
+    run(<<-CRYSTAL).to_i.should eq(123)
       require "compiler_spec_prelude"
 
       abstract class Foo
@@ -675,12 +675,12 @@ describe "Code gen: virtual type" do
 
       p = Pointer(Foo.class).malloc(1_u64)
       p.value = Bar
-      p.value.new.foo == 123
+      p.value.new.foo
       CRYSTAL
   end
 
   it "codegens new for virtual class with two types" do
-    run(<<-CRYSTAL).to_b.should be_true
+    run(<<-CRYSTAL).to_i.should eq(456)
       require "compiler_spec_prelude"
 
       abstract class Foo
@@ -701,7 +701,7 @@ describe "Code gen: virtual type" do
       p = Pointer(Foo.class).malloc(1_u64)
       p.value = Bar
       p.value = Baz
-      p.value.new.foo == 456
+      p.value.new.foo
       CRYSTAL
   end
 
@@ -718,14 +718,12 @@ describe "Code gen: virtual type" do
         end
       end
 
-      result = begin
-                 (Foo || Bar).new
-                 ""
-               rescue ex
-                 ex.message || ""
-               end
-
-      result
+      begin
+        (Foo || Bar).new
+        ""
+      rescue ex
+        ex.message || ""
+      end
       CRYSTAL
   end
 

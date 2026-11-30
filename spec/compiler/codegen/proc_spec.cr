@@ -175,7 +175,7 @@ describe "Code gen: proc" do
   end
 
   it "allows passing proc type to C automatically" do
-    run(<<-CRYSTAL).to_b.should be_true
+    run(<<-CRYSTAL).to_i.should eq(1)
       require "compiler_spec_prelude"
 
       lib LibC
@@ -188,7 +188,7 @@ describe "Code gen: proc" do
         b = b.as(Int32*).value
         a > b ? 1 : (a < b ? -1 : 0)
       })
-      ary[0] == 1
+      ary[0]
       CRYSTAL
   end
 
@@ -1044,7 +1044,7 @@ describe "Code gen: proc" do
   end
 
   it "raises if returning closure from top-level fun (#14691)" do
-    run(<<-CRYSTAL).to_i.should eq(0)
+    run(<<-CRYSTAL).to_i.should eq(1)
       require "compiler_spec_prelude"
 
       @[Raises]
@@ -1052,18 +1052,10 @@ describe "Code gen: proc" do
         -> { x }
       end
 
-      result = begin
-                 foo(1)
-               rescue
-                 true
-               else
-                 false
-               end
-
-      case result
-      when true
+      begin
+        foo(1)
         0
-      when false
+      rescue
         1
       else
         2

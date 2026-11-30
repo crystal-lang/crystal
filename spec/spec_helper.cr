@@ -375,7 +375,7 @@ def run(code, filename : String? = nil, inject_primitives = true, debug = Crysta
   elsif {{ flag?(:win32) || flag?(:darwin) }} && code.includes?(%(require "compiler_spec_prelude"))
     # MCJIT cannot resolve the C++ type_info vtable from the MSVC static runtime.
     ast = Parser.parse(code).as(Expressions)
-    ast.expressions[-1] = Call.new("print_compiler_spec_result", ast.expressions.last)
+    ast.expressions[-1] = Call.new("print", ast.expressions.last)
 
     result = link_and_run(ast.to_s, prelude: "compiler_spec_prelude/main", debug: debug, flags: flags, file: file)
     fail "Linked compiler spec failed (#{result.status}): #{result.output}", file: file unless result.status.success?

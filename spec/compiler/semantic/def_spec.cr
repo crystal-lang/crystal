@@ -205,7 +205,7 @@ describe "Semantic: def" do
   end
 
   it "lookups methods in super modules" do
-    assert_type(<<-CRYSTAL, inject_primitives: true) { int32 }
+    assert_type(<<-CRYSTAL) { int32 }
       require "compiler_spec_prelude"
 
       module Foo

@@ -34,7 +34,7 @@ describe "Semantic: virtual metaclass" do
   end
 
   it "allows allocating virtual type when base class is abstract" do
-    assert_type(<<-CRYSTAL, inject_primitives: true) { types["Foo"].virtual_type }
+    assert_type(<<-CRYSTAL) { types["Foo"].virtual_type }
       require "compiler_spec_prelude"
 
       abstract class Foo
@@ -52,7 +52,7 @@ describe "Semantic: virtual metaclass" do
   end
 
   it "yields virtual type in block arg if class is abstract" do
-    assert_type(<<-CRYSTAL, inject_primitives: true) { array_of(types["Foo"].virtual_type) }
+    assert_type(<<-CRYSTAL) { array_of(types["Foo"].virtual_type) }
       require "compiler_spec_prelude"
 
       abstract class Foo

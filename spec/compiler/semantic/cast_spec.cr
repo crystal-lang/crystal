@@ -183,12 +183,17 @@ describe "Semantic: cast" do
 
   it "casts to target type even if can't infer casted value type (obsolete)" do
     assert_type(<<-CRYSTAL) { array_of(int32) }
-      require "primitives"
-      require "object/properties"
       require "compiler_spec_prelude"
 
       class Foo
-        property! x : Int32
+        @x : Int32?
+
+        def x : Int32
+          @x || raise NilAssertionError.new
+        end
+
+        def x=(@x : Int32) : Int32
+        end
       end
 
       a = [1, 2, 3]

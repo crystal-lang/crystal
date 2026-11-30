@@ -2,7 +2,7 @@ require "../../spec_helper"
 
 describe "Code gen: exception" do
   it "codegens rescue specific leaf exception" do
-    run(<<-CRYSTAL).to_i.should eq(2)
+    run(<<-CRYSTAL).to_i.should eq(1)
       require "compiler_spec_prelude"
 
       class Foo < Exception
@@ -13,17 +13,15 @@ describe "Code gen: exception" do
       end
 
       def bar(x)
-        2
+        1
       end
 
-      result = begin
+      begin
         foo
-        3
+        2
       rescue ex : Foo
         bar(ex)
       end
-
-      result
       CRYSTAL
   end
 
@@ -1089,7 +1087,7 @@ describe "Code gen: exception" do
   end
 
   it "propagates raise status (#2074)" do
-    run(<<-CRYSTAL).to_i.should eq(3)
+    run(<<-CRYSTAL).to_i.should eq(2)
       require "compiler_spec_prelude"
 
       class Foo
@@ -1122,11 +1120,11 @@ describe "Code gen: exception" do
       # This causes method2 to recompute, but method1 doesn't get notified
       # that it might now raise
       foo.var = Var.new
-      a = 2
+      a = 1
       begin
         foo.method1
       rescue ex
-        a = 3
+        a = 2
       end
       a
       CRYSTAL
@@ -1141,12 +1139,11 @@ describe "Code gen: exception" do
       rescue
       end
 
-      rs = if x.is_a?(Int32)
-             x
-           else
-             21
-           end
-      rs
+      if x.is_a?(Int32)
+        x
+      else
+        21
+      end
       CRYSTAL
   end
 
@@ -1162,7 +1159,7 @@ describe "Code gen: exception" do
         end
       end
 
-      ex ? (ex.message || "") : ""
+      ex && ex.message || ""
       CRYSTAL
   end
 
@@ -1170,15 +1167,14 @@ describe "Code gen: exception" do
     run(<<-CRYSTAL).to_i.should eq(42)
       require "compiler_spec_prelude"
 
-      rs = begin
-             (1 || "foo").as(String)
-             41
-           rescue e : TypeCastError
-             42
-           rescue e : Exception
-             43
-           end
-      rs
+      begin
+        (1 || "foo").as(String)
+        41
+      rescue e : TypeCastError
+        42
+      rescue e : Exception
+        43
+      end
       CRYSTAL
   end
 
@@ -1238,17 +1234,17 @@ describe "Code gen: exception" do
   it "runs NoReturn ensure (#3082)" do
     result = link_and_run(<<-CRYSTAL, prelude: "compiler_spec_prelude/main")
       begin
-        LibC.printf "1"
+        print 1
         raise "OH NO"
-        LibC.printf "0"
+        print 0
       rescue
-        LibC.printf "2"
+        print 2
       ensure
-        LibC.printf "3"
+        print 3
         LibC.exit(6)
-        LibC.printf "4"
+        print 4
       end
-      LibC.printf "5"
+      print 5
       CRYSTAL
     result.status.exit_code.should eq(6)
     result.output.should eq("123")
@@ -1263,13 +1259,12 @@ describe "Code gen: exception" do
         a.as(String)
       end
 
-      x = begin
-            foo
-            "bad"
-          rescue ex : TypeCastError
-            "good"
-          end
-      x
+      begin
+        foo
+        "bad"
+      rescue ex : TypeCastError
+        "good"
+      end
       CRYSTAL
   end
 

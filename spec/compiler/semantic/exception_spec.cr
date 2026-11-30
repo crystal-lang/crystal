@@ -223,15 +223,12 @@ describe "Semantic: exception" do
     result = assert_type(<<-CRYSTAL) { int32 }
       require "compiler_spec_prelude"
 
-      def p(value)
-      end
-
       n = nil
       begin
         raise "hey"
         n = 3
       ensure
-        p n
+        print n
       end
       n
       CRYSTAL
@@ -245,14 +242,11 @@ describe "Semantic: exception" do
     result = assert_type(<<-CRYSTAL) { int32 }
       require "compiler_spec_prelude"
 
-      def p(value)
-      end
-
       begin
         raise "hey"
         n = 3
       ensure
-        p n
+        print n
       end
       n
       CRYSTAL

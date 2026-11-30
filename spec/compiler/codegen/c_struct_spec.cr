@@ -376,9 +376,7 @@ describe "Code gen: struct" do
 
       foo = LibFoo::Foo.new
       foo.set(->(x : Int32) { x + 1 })
-      y = foo.x.call(1)
-
-      y
+      foo.x.call(1)
       CRYSTAL
   end
 

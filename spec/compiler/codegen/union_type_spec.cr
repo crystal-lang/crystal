@@ -136,8 +136,6 @@ describe "Code gen: union type" do
 
   it "assigns union to larger union" do
     run(<<-CRYSTAL).to_b.should be_true
-      require "compiler_spec_prelude/lib_c"
-
       a = 1
       a = 1.1_f32
       b = "c"
@@ -150,8 +148,6 @@ describe "Code gen: union type" do
 
   it "assigns union to larger union when source is nilable 1" do
     run(<<-CRYSTAL).to_b.should be_true
-      require "compiler_spec_prelude/lib_c"
-
       a = 1
       b = nil
       reference = Reference.new
@@ -164,8 +160,6 @@ describe "Code gen: union type" do
 
   it "assigns union to larger union when source is nilable 2" do
     run(<<-CRYSTAL).to_b.should be_true
-      require "compiler_spec_prelude/lib_c"
-
       a = 1
       b = Reference.new
       b = nil

@@ -23,7 +23,9 @@ describe "Semantic: NoReturn" do
 
   it "assumes if condition's type filters when else is no return" do
     assert_type(<<-CRYSTAL) { int32 }
-      require "compiler_spec_prelude/lib_c"
+      lib LibC
+        fun abort : NoReturn
+      end
 
       class Foo
         def foo
@@ -32,7 +34,7 @@ describe "Semantic: NoReturn" do
       end
 
       foo = Foo.new || nil
-      LibC.exit(1) unless foo
+      LibC.abort unless foo
 
       foo.foo
       CRYSTAL
@@ -328,9 +330,11 @@ describe "Semantic: NoReturn" do
 
   it "types as NoReturn if typeof(exp)'s exp is NoReturn" do
     assert_type(<<-CRYSTAL) { no_return.metaclass }
-      require "compiler_spec_prelude/lib_c"
+      lib LibC
+        fun abort : NoReturn
+      end
 
-      typeof(LibC.exit(1).foo)
+      typeof(LibC.abort.foo)
       CRYSTAL
   end
 

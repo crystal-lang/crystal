@@ -53,7 +53,7 @@ describe "Code gen: alias" do
   end
 
   it "casts to recursive alias" do
-    run(<<-CRYSTAL).to_i.should eq(2)
+    run(<<-CRYSTAL).to_i.should eq(1)
       require "compiler_spec_prelude"
 
       class Bar(T)
@@ -61,7 +61,7 @@ describe "Code gen: alias" do
 
       alias Foo = Int32 | Bar(Foo)
 
-      a = 2.as(Foo)
+      a = 1.as(Foo)
       b = a.as(Int32)
       b
       CRYSTAL

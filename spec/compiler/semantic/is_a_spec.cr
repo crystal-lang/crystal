@@ -70,7 +70,9 @@ describe "Semantic: is_a?" do
 
   it "applies filter inside block" do
     assert_type(<<-CRYSTAL) { union_of(char, int32) }
-      require "compiler_spec_prelude/lib_c"
+      lib LibC
+        fun abort : NoReturn
+      end
 
       def foo
         yield
@@ -79,7 +81,7 @@ describe "Semantic: is_a?" do
       foo do
         a = 1
         unless a.is_a?(Int32)
-          LibC.exit(1)
+          LibC.abort
         end
       end
 
@@ -96,7 +98,9 @@ describe "Semantic: is_a?" do
 
   it "applies negative condition filter if then is no return" do
     assert_type(<<-CRYSTAL, inject_primitives: true) { int32 }
-      require "compiler_spec_prelude/lib_c"
+      lib LibC
+        fun abort : NoReturn
+      end
 
       def foo
         if 1 == 1
@@ -109,7 +113,7 @@ describe "Semantic: is_a?" do
       def bar
         elems = foo
         if elems.is_a?(Char)
-          LibC.exit(1)
+          LibC.abort
         end
         elems
       end

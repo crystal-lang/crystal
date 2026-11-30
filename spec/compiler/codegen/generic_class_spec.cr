@@ -256,7 +256,7 @@ describe "Code gen: generic class type" do
   end
 
   it "uses big integer as generic type argument (#2353)" do
-    run(<<-CRYSTAL).to_b.should be_true
+    run(<<-CRYSTAL).to_u64.should eq(2374623294237463578)
       require "compiler_spec_prelude"
 
       MIN_RANGE = -2374623294237463578
@@ -268,7 +268,7 @@ describe "Code gen: generic class type" do
         end
       end
 
-      Hello(MAX_RANGE).t == 2374623294237463578
+      Hello(MAX_RANGE).t
       CRYSTAL
   end
 
