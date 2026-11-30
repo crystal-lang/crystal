@@ -390,11 +390,11 @@ module Crystal
       # don't map one-to-one to the argument types in the signature. In both
       # cases per-argument narrowing would be unsound.
       return match if match.context.bound_free_vars
-      return match if match.def.splat_index || match.def.double_splat
+      return match if real_splat?(match.def) || match.def.double_splat
 
       unsafe_previous_match = previous_matches.any? do |previous_match|
         previous_match.context.bound_free_vars ||
-          previous_match.def.splat_index ||
+          real_splat?(previous_match.def) ||
           previous_match.def.double_splat
       end
       return match if unsafe_previous_match
@@ -430,6 +430,14 @@ module Crystal
       match.arg_types = new_arg_types if new_arg_types
       match.named_arg_types = new_named_arg_types if new_named_arg_types
       match
+    end
+
+    private def real_splat?(a_def : Def) : Bool
+      if splat_index = a_def.splat_index
+        !a_def.args[splat_index].name.empty?
+      else
+        false
+      end
     end
 
     private def narrow_type_covered_by_previous_matches(signature_type : UnionType, match_type : Type, previous_matches : Array(Match), cover_index : Int32) : Type?
