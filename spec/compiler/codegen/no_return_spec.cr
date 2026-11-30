@@ -112,7 +112,7 @@ describe "Code gen: no return" do
       def bar(&block : -> Int32)
         block.call
       rescue ex : ArgumentError
-        Foo.x * ex.message.not_nil!.size
+        Foo.x * (ex.message || "").size
       end
 
       bar(&-> { foo((Foo.x += 1; raise ArgumentError.new("original"))) })
