@@ -3,6 +3,8 @@ require "./spec_helper"
 
 def def_raise_cast_failed
   <<-CRYSTAL
+  #{def_raise}
+
   def __crystal_raise_cast_failed(obj, type_name : String, location : String) : NoReturn
     raise Exception.new
   end
@@ -67,7 +69,6 @@ describe Crystal::Repl::Interpreter do
 
     it "casts from mixed union type to primitive type" do
       interpret(<<-CRYSTAL).should eq(2)
-        #{def_raise}
         #{def_raise_cast_failed}
 
         x = 1 == 1 ? 2 : nil
@@ -93,7 +94,6 @@ describe Crystal::Repl::Interpreter do
 
     it "upcasts between tuple types" do
       interpret(<<-CRYSTAL).should eq(1 + 'a'.ord)
-        #{def_raise}
         #{def_raise_cast_failed}
 
         a =
@@ -109,7 +109,6 @@ describe Crystal::Repl::Interpreter do
 
     it "upcasts between tuple types, respects alignment (#14036)" do
       interpret(<<-CRYSTAL).should eq(123)
-        #{def_raise}
         #{def_raise_cast_failed}
 
         a = {100, 20, 3}.as({Int32 | Int64, Int32, Int32})
@@ -119,7 +118,6 @@ describe Crystal::Repl::Interpreter do
 
     it "upcasts between named tuple types, same order" do
       interpret(<<-CRYSTAL).should eq(1 + 'a'.ord)
-        #{def_raise}
         #{def_raise_cast_failed}
 
         a =
@@ -135,7 +133,6 @@ describe Crystal::Repl::Interpreter do
 
     it "upcasts between named tuple types, different order" do
       interpret(<<-CRYSTAL).should eq(1 + 'a'.ord)
-        #{def_raise}
         #{def_raise_cast_failed}
 
         a =
@@ -252,7 +249,6 @@ describe Crystal::Repl::Interpreter do
 
     it "discards cast" do
       interpret(<<-CRYSTAL).should eq(10)
-        #{def_raise}
         #{def_raise_cast_failed}
 
         x = 1 || 'a'
@@ -275,7 +271,6 @@ describe Crystal::Repl::Interpreter do
 
     it "casts to filtered type, not type in as(...)" do
       interpret(<<-CRYSTAL).should eq(1)
-        #{def_raise}
         #{def_raise_cast_failed}
 
         ({1} || 2).as(Tuple)[0]
