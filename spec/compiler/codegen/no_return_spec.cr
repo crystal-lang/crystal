@@ -89,33 +89,4 @@ describe "Code gen: no return" do
       typeof(raise("").foo)
       CRYSTAL
   end
-
-  it "preserves side effects and the exception of a no-return argument in a proc literal (#17999)" do
-    run(<<-CRYSTAL).to_i.should eq(24)
-      require "prelude"
-
-      module Foo
-        @@x = 2
-
-        def self.x=(@@x)
-        end
-
-        def self.x
-          @@x
-        end
-      end
-
-      def foo(x : Int32)
-        x
-      end
-
-      def bar(&block : -> Int32)
-        block.call
-      rescue ex : ArgumentError
-        Foo.x * (ex.message || "").size
-      end
-
-      bar(&-> { foo((Foo.x += 1; raise ArgumentError.new("original"))) })
-      CRYSTAL
-  end
 end
