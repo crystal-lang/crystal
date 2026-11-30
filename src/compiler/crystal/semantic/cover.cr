@@ -35,7 +35,6 @@ module Crystal
       cover, cover_arg_types, indices = compute_fast_cover_data
 
       dimension = cover_arg_types[arg_index]
-
       dimension_types = [] of Type
       if dimension
         if dimension.is_a?(Array)
@@ -45,40 +44,45 @@ module Crystal
         end
       end
 
-      types.select do |type|
-        type_cover = type.cover
-
+      exactly_representable_types = types.select do |type|
         # Only narrow union members that can be represented exactly in the
         # coverage lattice. For example, a module's cover expands to its
         # including types, but the module type itself is not necessarily
         # accepted by an overload that accepts all of those types.
-        next false if type_cover.is_a?(Array)
+        !type.cover.is_a?(Array)
+      end
 
-        if dimension_types.empty?
-          all_covered?(cover, cover_arg_types, indices, arg_index, 0)
-        elsif offset = dimension_types.index(type_cover)
-          all_covered?(cover, cover_arg_types, indices, arg_index, offset)
+      # If no previous match restricts this argument, the coverage lattice
+      # doesn't depend on it. Full coverage therefore applies to every member.
+      return exactly_representable_types if dimension_types.empty? && cover.all?
+      return [] of Type if dimension_types.empty?
+
+      dimension_sizes = [] of Int32
+      target_dimension_index = 0
+      cover_arg_types.each_with_index do |arg_dimension, index|
+        next unless indices[index]
+
+        dimension_size = arg_dimension.is_a?(Array) ? arg_dimension.size : 1
+        target_dimension_index = dimension_sizes.size if index == arg_index
+        dimension_sizes << dimension_size.not_nil!
+      end
+
+      target_stride = dimension_sizes[0...target_dimension_index].product(1)
+      positions_per_target_type = cover.size // dimension_types.size
+      covered_positions = Array(Int32).new(dimension_types.size, 0)
+
+      cover.size.times do |position|
+        next unless cover[position]
+
+        target_offset = (position // target_stride) % dimension_types.size
+        covered_positions[target_offset] += 1
+      end
+
+      exactly_representable_types.select do |type|
+        if offset = dimension_types.index(type.cover)
+          covered_positions[offset] == positions_per_target_type
         else
           false
-        end
-      end
-    end
-
-    private def all_covered?(cover, cover_arg_types, indices, target_index, target_offset, index = 0, position = 0, multiplier = 1)
-      return cover[position] if index == cover_arg_types.size
-
-      unless indices[index]
-        return all_covered?(cover, cover_arg_types, indices, target_index, target_offset, index + 1, position, multiplier)
-      end
-
-      dimension = cover_arg_types[index].not_nil!
-      dimension_size = dimension.is_a?(Array) ? dimension.size : 1
-
-      if index == target_index
-        all_covered?(cover, cover_arg_types, indices, target_index, target_offset, index + 1, position + target_offset * multiplier, multiplier * dimension_size)
-      else
-        (0...dimension_size).all? do |offset|
-          all_covered?(cover, cover_arg_types, indices, target_index, target_offset, index + 1, position + offset * multiplier, multiplier * dimension_size)
         end
       end
     end
