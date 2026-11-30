@@ -1578,6 +1578,72 @@ describe "Semantic: def overload" do
       CRYSTAL
   end
 
+  it "narrows union argument in later overload when another argument is fully covered" do
+    assert_type(<<-CRYSTAL) { union_of bool, char }
+      def bar(x : Int32)
+        1
+      end
+
+      def bar(x : Nil)
+        'a'
+      end
+
+      def foo(x : Int32, y)
+        true
+      end
+
+      def foo(x, y)
+        bar(x)
+      end
+
+      foo(nil.as(Int32 | Nil), 1)
+      CRYSTAL
+  end
+
+  it "doesn't narrow union argument in later overload across partially covered argument combinations" do
+    assert_type(<<-CRYSTAL) { union_of bool, int32, char }
+      def bar(x : Int32)
+        1
+      end
+
+      def bar(x : Nil)
+        'a'
+      end
+
+      def foo(x : Int32, y : Int32)
+        true
+      end
+
+      def foo(x, y)
+        bar(x)
+      end
+
+      foo(nil.as(Int32 | Nil), nil.as(Int32 | Nil))
+      CRYSTAL
+  end
+
+  it "narrows union named argument in later overload to uncovered members" do
+    assert_type(<<-CRYSTAL) { union_of bool, char }
+      def bar(x : Int32)
+        1
+      end
+
+      def bar(x : Nil)
+        'a'
+      end
+
+      def foo(*, x : Int32)
+        true
+      end
+
+      def foo(*, x)
+        bar(x)
+      end
+
+      foo(x: nil.as(Int32 | Nil))
+      CRYSTAL
+  end
+
   it "errors when binding free variable to different types" do
     assert_error <<-CRYSTAL, "expected argument #2 to 'foo' to be Int32, not Char"
       def foo(x : T, y : T) forall T
