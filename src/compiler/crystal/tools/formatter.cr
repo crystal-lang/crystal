@@ -4600,10 +4600,10 @@ module Crystal
       case @token.type
       when .number?
         @token.raw.starts_with?('+') || @token.raw.starts_with?('-')
-      when .op_minus_gt?
+      when .op_minus_gt?, .unary_operator?
         true
       else
-        @token.type.unary_operator?
+        false
       end
     end
 
