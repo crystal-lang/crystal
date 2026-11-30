@@ -3063,8 +3063,14 @@ module Crystal
   end
 
   class MacroVerbatim < UnaryExpression
+    # The content as written in the source, if known.
+    # Expanding the macro outputs it as is, so that the code keeps the lines of its source.
+    property source : String?
+
     def clone_without_location
-      MacroVerbatim.new(@exp.clone)
+      verbatim = MacroVerbatim.new(@exp.clone)
+      verbatim.source = @source
+      verbatim
     end
   end
 

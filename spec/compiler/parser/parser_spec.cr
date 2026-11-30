@@ -3897,6 +3897,34 @@ module Crystal
       location.line_number.should eq 5
     end
 
+    it "keeps the source of a macro verbatim block" do
+      parser = Parser.new(<<-CRYSTAL)
+        macro finished
+          {% verbatim do %}
+            # comment
+            {% x = "a
+              b" %}
+            {{ x }}
+          {% end %}
+        end
+        CRYSTAL
+
+      node = parser.parse.should be_a Macro
+      node = node.body.should be_a Expressions
+      node = node.expressions[1].should be_a MacroVerbatim
+      node.source.should eq(%(\n    # comment\n    {% x = "a\n      b" %}\n    {{ x }}\n  ))
+    end
+
+    it "skips the whitespace after `%}\\` in the source of a macro verbatim block" do
+      parser = Parser.new("macro finished\n  {% verbatim do %}\\\n    1\n  {%end%}\nend")
+
+      node = parser.parse.should be_a Macro
+      node = node.body.should be_a Expressions
+      node = node.expressions[1].should be_a MacroVerbatim
+      node.exp.should eq(MacroLiteral.new("1\n  "))
+      node.source.should eq("1\n  ")
+    end
+
     it "sets correct location for single node within another node" do
       parser = Parser.new(<<-CRYSTAL)
         macro finished
