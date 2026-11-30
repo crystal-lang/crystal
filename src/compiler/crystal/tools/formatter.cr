@@ -89,7 +89,6 @@ module Crystal
     @doc_comments : Array(CommentInfo)
     @current_doc_comment : CommentInfo?
     @hash_in_same_line : Set(ASTNode)
-    @shebang : Bool
     @heredoc_fixes : Array(HeredocFix)
     @assign_length : Int32?
     @current_hash : ASTNode?
@@ -103,7 +102,12 @@ module Crystal
     property subformat_nesting = 0
 
     def initialize(source, @flags : Array(String)? = nil)
+      @output = IO::Memory.new(source.bytesize)
+
       @lexer = Lexer.new(source)
+
+      skip_shebang(source)
+
       @lexer.comments_enabled = true
       @lexer.count_whitespace = true
       @lexer.wants_raw = true
@@ -113,7 +117,6 @@ module Crystal
       @column = 0
       @token = @lexer.next_token
 
-      @output = IO::Memory.new(source.bytesize)
       @line_output = IO::Memory.new
       @wrote_newline = false
       @wrote_double_newlines = false
@@ -136,7 +139,6 @@ module Crystal
       @doc_comments = [] of CommentInfo
       @current_doc_comment = nil
       @hash_in_same_line = Set(ASTNode).new.compare_by_identity
-      @shebang = @token.type.comment? && @token.value.to_s.starts_with?("#!")
       @heredoc_fixes = [] of HeredocFix
       @last_is_heredoc = false
       @last_arg_is_skip = false
@@ -149,6 +151,18 @@ module Crystal
 
       # Variables for when we format macro code without interpolation
       @vars = [Set(String).new]
+    end
+
+    private def skip_shebang(source)
+      return unless source.starts_with?("#!")
+
+      io = IO::Memory.new(source)
+      while true
+        line = io.gets(chomp: false) || break
+        break unless line.starts_with?("#!")
+        @output << line
+        @lexer.reader.pos = @lexer.reader.pos + line.bytesize
+      end
     end
 
     def flag?(flag)
@@ -4928,9 +4942,6 @@ module Crystal
       end
       result = lines.join('\n') + '\n'
       result = "" if result == "\n"
-      if @shebang
-        result = result[0] + result[2..-1]
-      end
       result
     end
 
