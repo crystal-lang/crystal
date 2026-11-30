@@ -107,8 +107,8 @@ module Crystal::System::Thread
     # equal to `LibC::DWORD::MAX` (about 49.71 days)
     milliseconds = time.to_milliseconds.clamp(1_u32..LibC::INFINITE - 1).to_u32!
 
-    GC.syscall do
-      LibC.Sleep(milliseconds)
+    GC.syscall(milliseconds) do |milliseconds_|
+      LibC.Sleep(milliseconds_)
     end
   end
 
