@@ -45,7 +45,7 @@ class Crystal::Repl::Compiler
 
       types_needing_cast.each do |type_needing_cast|
         # Find compatible type
-        compatible_type = to.union_types.find! { |union_type| type_needing_cast.implements?(union_type) }
+        compatible_type = compatible_tuple_type_inside_union(type_needing_cast, to).not_nil!
 
         # Get the type id of the "from" union
         get_union_type_id(aligned_sizeof_type(from), node: node)
@@ -96,10 +96,26 @@ class Crystal::Repl::Compiler
     # A type needs a special cast if:
     # 1. It's a tuple or named tuple
     # 2. It's not inside the target union
-    # 3. There's a compatible type inside the target union
+    # 3. There's a compatible tuple or named tuple inside the target union
     return false unless value_type.is_a?(TupleInstanceType) || value_type.is_a?(NamedTupleInstanceType)
     !union_type.union_types.includes?(value_type) &&
-      union_type.union_types.any? { |ut| value_type.implements?(ut) || ut.implements?(value_type) }
+      union_type.union_types.any? do |ut|
+        ut.is_a?(TupleInstanceType | NamedTupleInstanceType) &&
+          (value_type.implements?(ut) || ut.implements?(value_type))
+      end
+  end
+
+  # Returns the tuple or named tuple inside *union_type* that a value of the
+  # tuple or named tuple *type* must be cast to before it's put in the union,
+  # or `nil` if the value is put in the union as is.
+  # This same logic exists in codegen/cast.cr
+  private def compatible_tuple_type_inside_union(type, union_type)
+    return unless type.is_a?(TupleInstanceType | NamedTupleInstanceType)
+    return if union_type.union_types.includes?(type)
+
+    union_type.union_types.find do |ut|
+      ut.is_a?(TupleInstanceType | NamedTupleInstanceType) && type.implements?(ut)
+    end
   end
 
   private def upcast_distinct(node : ASTNode, from : NilType, to : MixedUnionType)
@@ -111,13 +127,9 @@ class Crystal::Repl::Compiler
     # It might happen that `from` is not of the union but it's compatible with one of them.
     # We need to first cast the value to the compatible type and to `to`.
     # This same logic exists in codegen/cast.cr
-    case from
-    when TupleInstanceType, NamedTupleInstanceType
-      unless to.union_types.includes?(from)
-        compatible_type = to.union_types.find! { |ut| from.implements?(ut) }
-        upcast(node, from, compatible_type)
-        return upcast(node, compatible_type, to)
-      end
+    if compatible_type = compatible_tuple_type_inside_union(from, to)
+      upcast(node, from, compatible_type)
+      return upcast(node, compatible_type, to)
     end
 
     put_in_union(type_id(from), aligned_sizeof_type(from), aligned_sizeof_type(to), node: nil)
