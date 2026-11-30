@@ -1556,6 +1556,28 @@ describe "Semantic: def overload" do
       CRYSTAL
   end
 
+  it "narrows union argument in later overload to uncovered members (#18007)" do
+    assert_type(<<-CRYSTAL) { union_of bool, char }
+      def bar(x : Int32)
+        1
+      end
+
+      def bar(x : Nil)
+        'a'
+      end
+
+      def foo(x : Int32)
+        true
+      end
+
+      def foo(x)
+        bar(x)
+      end
+
+      foo(1 || nil)
+      CRYSTAL
+  end
+
   it "errors when binding free variable to different types" do
     assert_error <<-CRYSTAL, "expected argument #2 to 'foo' to be Int32, not Char"
       def foo(x : T, y : T) forall T
