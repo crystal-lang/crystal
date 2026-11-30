@@ -953,7 +953,6 @@ describe "JSON::Serializable" do
   it "uses Time::EpochNanosConverter" do
     string = %({"value":1795981034923278758})
     json = JSONAttrWithTimeEpochNanos.from_json(string)
-    json.value.should be_a(Time)
     json.value.should eq(Time.unix_ns(1795981034923278758))
     json.to_json.should eq string
 
