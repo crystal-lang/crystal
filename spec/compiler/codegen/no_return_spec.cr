@@ -89,4 +89,23 @@ describe "Code gen: no return" do
       typeof(raise("").foo)
       CRYSTAL
   end
+
+  it "preserves side effects and the exception of a no-return argument in a proc literal (#17999)" do
+    run(<<-CRYSTAL).to_string.should eq("before raise\noriginal\n2\n")
+      require "prelude"
+
+      def foo(x : Int32)
+        x
+      end
+
+      def bar(&block : -> Int32)
+        block.call
+      rescue ex : ArgumentError
+        puts ex.message
+        2
+      end
+
+      puts bar(&-> { foo((puts "before raise"; raise ArgumentError.new("original"))) })
+      CRYSTAL
+  end
 end

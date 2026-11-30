@@ -796,12 +796,15 @@ module Crystal
       current_def = @current_def
       @current_def = node.def
 
-      body = node.def.body
-      if node.def.no_returns? && !body.type?
-        node.def.body = untyped_expression(body)
-      else
-        node.def.body = node.def.body.transform(self)
-      end
+      # The body might be untyped because it is a call with a NoReturn argument.
+      # Transform it first to preserve its side effects, and only replace it with
+      # an untyped expression if it is still untyped afterwards.
+      body = node.def.body.transform(self)
+      node.def.body = if node.def.no_returns? && !body.type?
+                        untyped_expression(body)
+                      else
+                        body
+                      end
 
       @current_def = current_def
       node
