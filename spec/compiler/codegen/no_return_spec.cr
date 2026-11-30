@@ -91,8 +91,29 @@ describe "Code gen: no return" do
   end
 
   it "preserves side effects and the exception of a no-return argument in a proc literal (#17999)" do
-    run(<<-CRYSTAL).to_string.should eq("before raise\noriginal\n2\n")
+    run(<<-CRYSTAL).to_string.should eq("{true, \"original\", 2}")
       require "prelude"
+
+      class State
+        @@side_effect = false
+        @@message : String? = nil
+
+        def self.side_effect
+          @@side_effect
+        end
+
+        def self.side_effect=(value)
+          @@side_effect = value
+        end
+
+        def self.message
+          @@message
+        end
+
+        def self.message=(value)
+          @@message = value
+        end
+      end
 
       def foo(x : Int32)
         x
@@ -101,11 +122,12 @@ describe "Code gen: no return" do
       def bar(&block : -> Int32)
         block.call
       rescue ex : ArgumentError
-        puts ex.message
+        State.message = ex.message
         2
       end
 
-      puts bar(&-> { foo((puts "before raise"; raise ArgumentError.new("original"))) })
+      result = bar(&-> { foo((State.side_effect = true; raise ArgumentError.new("original"))) })
+      {State.side_effect, State.message, result}
       CRYSTAL
   end
 end

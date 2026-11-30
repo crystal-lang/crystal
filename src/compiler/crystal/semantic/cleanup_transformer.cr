@@ -800,11 +800,10 @@ module Crystal
       # Transform it first to preserve its side effects, and only replace it with
       # an untyped expression if it is still untyped afterwards.
       body = node.def.body.transform(self)
-      node.def.body = if node.def.no_returns? && !body.type?
-                        untyped_expression(body)
-                      else
-                        body
-                      end
+      if node.def.no_returns? && !body.type?
+        body = untyped_expression(body)
+      end
+      node.def.body = body
 
       @current_def = current_def
       node
