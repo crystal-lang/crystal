@@ -441,9 +441,25 @@ module Crystal
     end
 
     private def narrow_type_covered_by_previous_matches(signature_type : UnionType, match_type : Type, previous_matches : Array(Match), cover_index : Int32) : Type?
-      covered_types = signature_type.union_types.select do |union_type|
-        union_type_fully_covered?(union_type, previous_matches, cover_index)
+      covered_types = [] of Type
+      uncovered_types = [] of Type
+      signature_type.union_types.each do |union_type|
+        if union_type_fully_covered?(union_type, previous_matches, cover_index)
+          covered_types << union_type
+        else
+          uncovered_types << union_type
+        end
       end
+
+      collective_candidates = uncovered_types.select do |union_type|
+        previous_matches.count do |previous_match|
+          type_includes?(match_type_at(previous_match, cover_index), union_type)
+        end >= 2
+      end
+      unless collective_candidates.empty?
+        covered_types.concat Cover.new(self, previous_matches).fully_covered_types(cover_index, collective_candidates)
+      end
+
       return match_type if covered_types.empty?
 
       match_types = [] of Type

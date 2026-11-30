@@ -29,6 +29,60 @@ module Crystal
       missing
     end
 
+    # Returns the types in *types* covered for every combination of the
+    # other arguments in this signature.
+    def fully_covered_types(arg_index : Int32, types : Array(Type)) : Array(Type)
+      cover, cover_arg_types, indices = compute_fast_cover_data
+
+      dimension = cover_arg_types[arg_index]
+
+      dimension_types = [] of Type
+      if dimension
+        if dimension.is_a?(Array)
+          dimension_types.concat dimension
+        else
+          dimension_types << dimension
+        end
+      end
+
+      types.select do |type|
+        type_cover = type.cover
+
+        # Only narrow union members that can be represented exactly in the
+        # coverage lattice. For example, a module's cover expands to its
+        # including types, but the module type itself is not necessarily
+        # accepted by an overload that accepts all of those types.
+        next false if type_cover.is_a?(Array)
+
+        if dimension_types.empty?
+          all_covered?(cover, cover_arg_types, indices, arg_index, 0)
+        elsif offset = dimension_types.index(type_cover)
+          all_covered?(cover, cover_arg_types, indices, arg_index, offset)
+        else
+          false
+        end
+      end
+    end
+
+    private def all_covered?(cover, cover_arg_types, indices, target_index, target_offset, index = 0, position = 0, multiplier = 1)
+      return cover[position] if index == cover_arg_types.size
+
+      unless indices[index]
+        return all_covered?(cover, cover_arg_types, indices, target_index, target_offset, index + 1, position, multiplier)
+      end
+
+      dimension = cover_arg_types[index].not_nil!
+      dimension_size = dimension.is_a?(Array) ? dimension.size : 1
+
+      if index == target_index
+        all_covered?(cover, cover_arg_types, indices, target_index, target_offset, index + 1, position + target_offset * multiplier, multiplier * dimension_size)
+      else
+        (0...dimension_size).all? do |offset|
+          all_covered?(cover, cover_arg_types, indices, target_index, target_offset, index + 1, position + offset * multiplier, multiplier * dimension_size)
+        end
+      end
+    end
+
     private def compute_cover
       args_size = signature.arg_types.size
       named_args_size = signature.named_args.try(&.size) || 0
@@ -50,6 +104,10 @@ module Crystal
     end
 
     private def compute_fast_cover
+      compute_fast_cover_data[0]
+    end
+
+    private def compute_fast_cover_data
       args_size = signature.arg_types.size
       named_args_size = signature.named_args.try(&.size) || 0
       all_args_size = args_size + named_args_size
@@ -85,7 +143,7 @@ module Crystal
 
       matches.each { |match| mark_cover(match, cover, cover_arg_types, indices) }
 
-      cover
+      {cover, cover_arg_types, indices}
     end
 
     private def cover_size

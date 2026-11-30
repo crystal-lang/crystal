@@ -1622,6 +1622,32 @@ describe "Semantic: def overload" do
       CRYSTAL
   end
 
+  it "narrows union argument covered collectively by previous overload combinations" do
+    assert_type(<<-CRYSTAL) { union_of bool, char }
+      def bar(x : Int32)
+        1
+      end
+
+      def bar(x : Nil)
+        'a'
+      end
+
+      def foo(x : Int32, y : Int32)
+        true
+      end
+
+      def foo(x : Int32, y : Nil)
+        true
+      end
+
+      def foo(x, y)
+        bar(x)
+      end
+
+      foo(nil.as(Int32 | Nil), nil.as(Int32 | Nil))
+      CRYSTAL
+  end
+
   it "narrows union named argument in later overload to uncovered members" do
     assert_type(<<-CRYSTAL) { union_of bool, char }
       def bar(x : Int32)
