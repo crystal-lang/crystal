@@ -131,16 +131,20 @@ module Crystal
           next if exact_match
 
           if match
-            matches_array ||= [] of Match
-            matches_array << match
+            exact = signature.matches_exactly?(match)
 
-            # If the argument types are compatible with the match's argument types,
-            # we are done. We don't just compare types with ==, there is a special case:
-            # a function type with return T can be transpass a restriction of a function
-            # with the same arguments but which returns Void.
-            if signature.matches_exactly?(match)
-              exact_match = Matches.new(matches_array, true, owner)
-              break unless analyze_all
+            if narrowed_match = signature.narrow_match_covered_by_previous_matches(match, matches_array)
+              matches_array ||= [] of Match
+              matches_array << narrowed_match
+
+              # If the argument types are compatible with the match's argument types,
+              # we are done. We don't just compare types with ==, there is a special case:
+              # a function type with return T can be transpass a restriction of a function
+              # with the same arguments but which returns Void.
+              if exact
+                exact_match = Matches.new(matches_array, true, owner)
+                break unless analyze_all
+              end
             end
 
             context = MatchContext.new(owner, path_lookup)
@@ -374,6 +378,127 @@ module Crystal
       context = context.clone if context.bound_free_vars
 
       Match.new(a_def, (matched_arg_types || arg_types), context, matched_named_arg_types)
+    end
+
+    # Narrows the argument types of *match* to the types not covered by
+    # previous matches. Returns `nil` if previous matches cover this match
+    # completely.
+    def narrow_match_covered_by_previous_matches(match : Match, previous_matches : Array(Match)?) : Match?
+      return match unless previous_matches && !previous_matches.empty?
+
+      # Free variables can correlate restrictions across arguments, and splats
+      # don't map one-to-one to the argument types in the signature. In both
+      # cases per-argument narrowing would be unsound.
+      return match if match.context.bound_free_vars
+      return match if match.def.splat_index || match.def.double_splat
+
+      unsafe_previous_match = previous_matches.any? do |previous_match|
+        previous_match.context.bound_free_vars ||
+          previous_match.def.splat_index ||
+          previous_match.def.double_splat
+      end
+      return match if unsafe_previous_match
+
+      new_arg_types = nil
+      arg_types.each_with_index do |signature_arg_type, index|
+        next unless signature_arg_type.is_a?(UnionType)
+
+        narrowed_type = narrow_type_covered_by_previous_matches(signature_arg_type, match.arg_types[index], previous_matches, index)
+        return nil unless narrowed_type
+        next if narrowed_type.same?(match.arg_types[index])
+
+        new_arg_types ||= match.arg_types.dup
+        new_arg_types[index] = narrowed_type
+      end
+
+      new_named_arg_types = nil
+      if (signature_named_args = named_args) && (match_named_args = match.named_arg_types)
+        signature_named_args.each_with_index do |signature_named_arg, index|
+          signature_named_arg_type = signature_named_arg.type
+          next unless signature_named_arg_type.is_a?(UnionType)
+
+          match_named_arg = match_named_args[index]
+          narrowed_type = narrow_type_covered_by_previous_matches(signature_named_arg_type, match_named_arg.type, previous_matches, arg_types.size + index)
+          return nil unless narrowed_type
+          next if narrowed_type.same?(match_named_arg.type)
+
+          new_named_arg_types ||= match_named_args.dup
+          new_named_arg_types[index] = NamedArgumentType.new(match_named_arg.name, narrowed_type, match_named_arg.loc)
+        end
+      end
+
+      match.arg_types = new_arg_types if new_arg_types
+      match.named_arg_types = new_named_arg_types if new_named_arg_types
+      match
+    end
+
+    private def narrow_type_covered_by_previous_matches(signature_type : UnionType, match_type : Type, previous_matches : Array(Match), cover_index : Int32) : Type?
+      covered_types = signature_type.union_types.select do |union_type|
+        union_type_fully_covered?(union_type, previous_matches, cover_index)
+      end
+      return match_type if covered_types.empty?
+
+      match_types = [] of Type
+      if match_type.is_a?(UnionType)
+        match_types.concat match_type.union_types
+      else
+        match_types << match_type
+      end
+
+      remaining_types = match_types.reject do |type|
+        covered_types.includes?(type)
+      end
+      return match_type if remaining_types.size == match_types.size
+
+      signature_type.program.type_merge_union_of(remaining_types)
+    end
+
+    private def union_type_fully_covered?(union_type : Type, previous_matches : Array(Match), cover_index : Int32) : Bool
+      # Only narrow union members that can be represented exactly. A module or
+      # virtual type can expand to many cover types, but the union member type
+      # itself is not necessarily accepted by an overload accepting those types.
+      return false if union_type.cover.is_a?(Array)
+
+      previous_matches.any? do |previous_match|
+        type_includes?(match_type_at(previous_match, cover_index), union_type) &&
+          covers_other_arguments?(previous_match, cover_index)
+      end
+    end
+
+    private def match_type_at(match : Match, index : Int32) : Type
+      if index < arg_types.size
+        match.arg_types[index]
+      else
+        match.named_arg_types.not_nil![index - arg_types.size].type
+      end
+    end
+
+    private def type_includes?(type : Type, member : Type) : Bool
+      if type.is_a?(UnionType)
+        type.union_types.includes?(member)
+      else
+        type == member
+      end
+    end
+
+    private def covers_other_arguments?(match : Match, target_index : Int32) : Bool
+      arg_types.each_with_index do |signature_arg_type, index|
+        next if index == target_index
+        return false unless match.arg_types[index] == signature_arg_type
+      end
+
+      if signature_named_args = named_args
+        match_named_args = match.named_arg_types
+        return false unless match_named_args
+
+        signature_named_args.each_with_index do |signature_named_arg, index|
+          cover_index = arg_types.size + index
+          next if cover_index == target_index
+          return false unless match_named_args[index].type == signature_named_arg.type
+        end
+      end
+
+      true
     end
 
     def matches_exactly?(match : Match, *, with_autocast : Bool = false)
