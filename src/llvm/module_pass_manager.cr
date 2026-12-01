@@ -1,6 +1,4 @@
-{% unless LibLLVM::IS_LT_170 %}
-  @[Deprecated("The legacy pass manager was removed in LLVM 17. Use `LLVM::PassBuilderOptions` instead")]
-{% end %}
+@[Deprecated("The legacy pass manager was removed in LLVM 17. Use `LLVM::PassBuilderOptions` instead")]
 class LLVM::ModulePassManager
   def initialize
     @unwrap = LibLLVM.pass_manager_create

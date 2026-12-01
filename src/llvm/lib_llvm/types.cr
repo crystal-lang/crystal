@@ -12,9 +12,6 @@ lib LibLLVM
   type BuilderRef = Void*
   type DIBuilderRef = Void*
   type PassManagerRef = Void*
-  {% if LibLLVM::IS_LT_170 %}
-    type PassRegistryRef = Void*
-  {% end %}
   type OperandBundleRef = Void*
   type AttributeRef = Void*
   type DbgRecordRef = Void*
