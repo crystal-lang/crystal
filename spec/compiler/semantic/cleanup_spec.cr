@@ -31,9 +31,9 @@ describe "cleanup" do
   end
 
   it "keeps side effects before a no-return argument in a proc literal (#17999)" do
-    # The current compiler replaces the body with `raise("can't execute ...")`,
-    # so `raise` must be defined for the reproduction to be semantically valid.
-    # A fixed compiler doesn't need this stub.
+    # The cleanup fallback emits a `raise` call for an untyped body. Stub
+    # `raise` here so the spec stays valid without the prelude and a regression
+    # fails on the asserted output instead of an undefined method error.
     assert_after_cleanup <<-CRYSTAL, <<-CRYSTAL2
       def raise(message)
       end
