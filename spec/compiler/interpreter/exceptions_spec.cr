@@ -1,14 +1,6 @@
 {% skip_file if flag?(:without_interpreter) %}
 require "./spec_helper"
 
-private def def_raise
-  # Exercise real VM exception propagation without stdlib backtrace setup.
-  <<-CRYSTAL
-  @[Primitive(:interpreter_raise_without_backtrace)]
-  def raise(exception : Exception) : NoReturn; end
-  CRYSTAL
-end
-
 describe Crystal::Repl::Interpreter do
   context "exception handling" do
     it "does ensure without rescue/raise" do
