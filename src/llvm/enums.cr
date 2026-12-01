@@ -410,18 +410,13 @@ module LLVM
   end
 
   enum DIFlags : UInt32
-    Zero       = 0
-    Private    = 1
-    Protected  = 2
-    Public     = 3
-    FwdDecl    = 1 << 2
-    AppleBlock = 1 << 3
-
-    {% if LibLLVM::IS_LT_100 %}
-      BlockByrefStruct = 1 << 4
-    {% else %}
-      ReservedBit4 = 1 << 4
-    {% end %}
+    Zero         = 0
+    Private      = 1
+    Protected    = 2
+    Public       = 3
+    FwdDecl      = 1 << 2
+    AppleBlock   = 1 << 3
+    ReservedBit4 = 1 << 4
 
     Virtual             = 1 << 5
     Artificial          = 1 << 6
