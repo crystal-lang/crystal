@@ -951,7 +951,7 @@ class Crystal::CodeGenVisitor
   def union_field_ptr(union_type, field_type, pointer)
     ptr = aggregate_index llvm_type(union_type), pointer, 0
     if field_type.is_a?(ProcInstanceType)
-      pointer_cast ptr, @llvm_typer.proc_type(field_type).pointer.pointer
+      ptr
     else
       cast_to_pointer ptr, field_type
     end
@@ -1146,7 +1146,7 @@ class Crystal::CodeGenVisitor
     Phi.open(self, node, @needs_value) do |phi|
       position_at_end ctx_is_null_block
       real_fun_llvm_type = llvm_proc_type(context.type)
-      real_fun_ptr = pointer_cast fun_ptr, real_fun_llvm_type.pointer
+      real_fun_ptr = fun_ptr
 
       # When invoking a Proc that has extern structs as arguments or return type, it's tricky:
       # closures are never generated with C ABI because C doesn't support closures.
@@ -1173,7 +1173,7 @@ class Crystal::CodeGenVisitor
 
       position_at_end ctx_is_not_null_block
       real_fun_llvm_type = llvm_closure_type(context.type)
-      real_fun_ptr = pointer_cast fun_ptr, real_fun_llvm_type.pointer
+      real_fun_ptr = fun_ptr
       real_fun = LLVMTypedFunction.new(real_fun_llvm_type, LLVM::Function.from_value(real_fun_ptr))
       closure_args.insert(0, ctx_ptr)
       value = codegen_call_or_invoke(node, target_def, nil, real_fun, closure_args, true, target_def.type, true, proc_type)
@@ -1226,7 +1226,7 @@ class Crystal::CodeGenVisitor
     end
 
     null_fun_llvm_type = LLVM::Type.function(null_fun_types, null_fun_return_type)
-    null_fun_ptr = pointer_cast fun_ptr, null_fun_llvm_type.pointer
+    null_fun_ptr = fun_ptr
     target_def.c_calling_convention = true
 
     {null_fun_ptr, null_fun_llvm_type, null_args}
@@ -1381,16 +1381,16 @@ class Crystal::CodeGenVisitor
 
       # Reinterpret `VaList*` as a `UInt8**` for convenience (it should point to
       # `VaList#@to_unsafe`)
-      casted_ptr = pointer_cast ptr, @llvm_context.int8.pointer.pointer
+      casted_ptr = ptr
       cur_ptr = load @llvm_context.int8.pointer, casted_ptr
 
       if @llvm_typer.size_of(type).in?(1, 2, 4, 8)
         # `value = @to_unsafe.as(T*).value`
-        value = load type, pointer_cast(cur_ptr, type.pointer)
+        value = load type, cur_ptr
       else
         # `value = @to_unsafe.as(T**).value.value`
         # (the caller has made a copy, and this will be passed by reference)
-        value = load type.pointer, pointer_cast(cur_ptr, type.pointer.pointer)
+        value = load type.pointer, cur_ptr
       end
 
       # `@to_unsafe += sizeof(Void*)`

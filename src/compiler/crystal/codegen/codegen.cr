@@ -930,11 +930,11 @@ module Crystal
         abi_ret_type = abi_info.return_type
         if cast = abi_ret_type.cast
           if return_type.passed_by_value?
-            casted_last = pointer_cast @last, cast.pointer
+            casted_last = @last
           else
             # For types like i128 on MinGW-w64 `@last` isn't a pointer
             casted_last = alloca cast
-            store @last, pointer_cast(casted_last, abi_ret_type.type.pointer)
+            store @last, casted_last
           end
           last = load cast, casted_last
           ret last
@@ -1951,8 +1951,7 @@ module Crystal
       check_fun_name = "~check_proc_is_not_closure"
       func = typed_fun?(@main_mod, check_fun_name) || create_check_proc_is_not_closure_fun(check_fun_name)
       func = check_main_fun check_fun_name, func
-      value = call func, [value] of LLVM::Value
-      pointer_cast value, llvm_proc_type(type).pointer
+      call func, [value] of LLVM::Value
     end
 
     def create_check_proc_is_not_closure_fun(fun_name)
@@ -2454,12 +2453,10 @@ module Crystal
       size = @llvm_typer.size_of(type)
 
       if malloc_fun = yield
-        pointer = call malloc_fun, int64(size)
+        call malloc_fun, int64(size)
       else
-        pointer = call c_malloc_fun, size_t(size)
+        call c_malloc_fun, size_t(size)
       end
-
-      pointer_cast pointer, type.pointer
     end
 
     def array_malloc(type, count)
@@ -2480,7 +2477,7 @@ module Crystal
       end
 
       memset pointer, int8(0), size_t(size)
-      pointer_cast pointer, type.pointer
+      pointer
     end
 
     def crystal_malloc_fun
@@ -2689,7 +2686,7 @@ module Crystal
           llvm_context.int32.const_int(str.size),
           llvm_context.const_string(str),
         ]
-        pointer_cast global, llvm_typer.llvm_type(@program.string)
+        global
       end
     end
 
