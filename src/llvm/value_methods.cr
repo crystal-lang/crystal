@@ -29,11 +29,7 @@ module LLVM::ValueMethods
 
   private def attribute_ref(context, kind, type)
     if type.is_a?(Type) && Attribute.requires_type?(kind)
-      {% if LibLLVM::IS_LT_120 %}
-        raise "Type arguments are only supported on LLVM 12.0 or above"
-      {% else %}
-        LibLLVM.create_type_attribute(context, kind, type)
-      {% end %}
+      LibLLVM.create_type_attribute(context, kind, type)
     else
       LibLLVM.create_enum_attribute(context, kind, 0)
     end
