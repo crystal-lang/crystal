@@ -77,19 +77,11 @@ class LLVM::Context
   end
 
   def pointer(address_space = 0) : Type
-    {% if LibLLVM::IS_LT_150 %}
-      {% raise "Opaque pointers are only supported on LLVM 15.0 or above" %}
-    {% else %}
-      Type.new LibLLVM.pointer_type_in_context(self, address_space)
-    {% end %}
+    Type.new LibLLVM.pointer_type_in_context(self, address_space)
   end
 
   def void_pointer(address_space = 0) : Type
-    {% if LibLLVM::IS_LT_150 %}
-      int8.pointer(address_space)
-    {% else %}
-      pointer(address_space)
-    {% end %}
+    pointer(address_space)
   end
 
   def struct(name : String, packed = false, &) : Type

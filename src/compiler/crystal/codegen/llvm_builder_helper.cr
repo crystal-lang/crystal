@@ -236,11 +236,7 @@ module Crystal
     # evaluated at all and *value* is returned unchanged, because all opaque
     # pointer types (in the same context) are identical
     macro pointer_cast(value, type)
-      {% if LibLLVM::IS_LT_150 %}
-        bit_cast({{ value }}, {{ type }})
-      {% else %}
-        {{ value }}
-      {% end %}
+     {{ value }}
     end
 
     delegate llvm_type, llvm_struct_type, llvm_arg_type, llvm_embedded_type,

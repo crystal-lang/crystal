@@ -92,9 +92,7 @@ lib LibLLVM
   fun array_type = LLVMArrayType(element_type : TypeRef, element_count : UInt) : TypeRef
   fun get_array_length = LLVMGetArrayLength(array_ty : TypeRef) : UInt
   fun pointer_type = LLVMPointerType(element_type : TypeRef, address_space : UInt) : TypeRef
-  {% unless LibLLVM::IS_LT_150 %}
-    fun pointer_type_in_context = LLVMPointerTypeInContext(c : ContextRef, address_space : UInt) : TypeRef
-  {% end %}
+  fun pointer_type_in_context = LLVMPointerTypeInContext(c : ContextRef, address_space : UInt) : TypeRef
   fun vector_type = LLVMVectorType(element_type : TypeRef, element_count : UInt) : TypeRef
   fun get_vector_size = LLVMGetVectorSize(vector_ty : TypeRef) : UInt
 
