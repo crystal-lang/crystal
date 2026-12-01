@@ -105,11 +105,7 @@ class LLVM::Context
   end
 
   def const_bytes(bytes : Bytes) : Value
-    {% if LibLLVM::IS_LT_190 %}
-      Value.new LibLLVM.const_string_in_context(self, bytes, bytes.size, 1)
-    {% else %}
-      Value.new LibLLVM.const_string_in_context2(self, bytes, bytes.size, 1)
-    {% end %}
+    Value.new LibLLVM.const_string_in_context2(self, bytes, bytes.size, 1)
   end
 
   def const_struct(values : Array(LLVM::Value), packed = false) : Value
