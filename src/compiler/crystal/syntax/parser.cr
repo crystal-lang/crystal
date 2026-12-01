@@ -3594,9 +3594,7 @@ module Crystal
           source = source.lchop.lstrip
         end
 
-        verbatim = MacroVerbatim.new(body).at(location).at_end(token_end_location)
-        verbatim.source = source
-        return verbatim
+        return MacroVerbatim.new(body, source).at(location).at_end(token_end_location)
       else
         # will be parsed as a normal expression
       end

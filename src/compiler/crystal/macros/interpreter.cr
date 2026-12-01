@@ -144,19 +144,7 @@ module Crystal
 
     def visit(node : MacroVerbatim)
       # Outputting the source as written keeps its lines in the expansion, so that locations map back to the source.
-      if source = node.source
-        @str << source
-        return false
-      end
-
-      exp = node.exp
-      if exp.is_a?(Expressions)
-        exp.expressions.each do |subexp|
-          subexp.to_s(@str)
-        end
-      else
-        exp.to_s(@str)
-      end
+      @str << node.source
       false
     end
 
