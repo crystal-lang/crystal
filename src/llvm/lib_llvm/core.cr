@@ -181,13 +181,8 @@ lib LibLLVM
   fun get_param = LLVMGetParam(fn : ValueRef, index : UInt) : ValueRef
   fun set_param_alignment = LLVMSetParamAlignment(arg : ValueRef, align : UInt)
 
-  {% if LibLLVM::IS_LT_90 %}
-    fun md_string_in_context = LLVMMDStringInContext(c : ContextRef, str : Char*, s_len : UInt) : ValueRef
-    fun md_node_in_context = LLVMMDNodeInContext(c : ContextRef, mds : ValueRef*, count : UInt) : ValueRef
-  {% else %}
-    fun md_string_in_context2 = LLVMMDStringInContext2(c : ContextRef, str : Char*, s_len : SizeT) : MetadataRef
-    fun md_node_in_context2 = LLVMMDNodeInContext2(c : ContextRef, mds : MetadataRef*, count : SizeT) : MetadataRef
-  {% end %}
+  fun md_string_in_context2 = LLVMMDStringInContext2(c : ContextRef, str : Char*, s_len : SizeT) : MetadataRef
+  fun md_node_in_context2 = LLVMMDNodeInContext2(c : ContextRef, mds : MetadataRef*, count : SizeT) : MetadataRef
   fun metadata_as_value = LLVMMetadataAsValue(c : ContextRef, md : MetadataRef) : ValueRef
   fun value_as_metadata = LLVMValueAsMetadata(val : ValueRef) : MetadataRef
   {% unless LibLLVM::IS_LT_240 %}
@@ -232,12 +227,8 @@ lib LibLLVM
   fun get_insert_block = LLVMGetInsertBlock(builder : BuilderRef) : BasicBlockRef
   fun dispose_builder = LLVMDisposeBuilder(builder : BuilderRef)
 
-  {% if LibLLVM::IS_LT_90 %}
-    fun set_current_debug_location = LLVMSetCurrentDebugLocation(builder : BuilderRef, l : ValueRef)
-  {% else %}
-    fun get_current_debug_location2 = LLVMGetCurrentDebugLocation2(builder : BuilderRef) : MetadataRef
-    fun set_current_debug_location2 = LLVMSetCurrentDebugLocation2(builder : BuilderRef, loc : MetadataRef)
-  {% end %}
+  fun get_current_debug_location2 = LLVMGetCurrentDebugLocation2(builder : BuilderRef) : MetadataRef
+  fun set_current_debug_location2 = LLVMSetCurrentDebugLocation2(builder : BuilderRef, loc : MetadataRef)
   fun get_current_debug_location = LLVMGetCurrentDebugLocation(builder : BuilderRef) : ValueRef
 
   fun build_ret_void = LLVMBuildRetVoid(BuilderRef) : ValueRef

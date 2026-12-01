@@ -356,11 +356,7 @@ class LLVM::Builder
   end
 
   def set_current_debug_location(metadata : Metadata, context : Context)
-    {% if LibLLVM::IS_LT_90 %}
-      LibLLVM.set_current_debug_location(self, context.metadata_to_value(metadata))
-    {% else %}
-      LibLLVM.set_current_debug_location2(self, metadata)
-    {% end %}
+    LibLLVM.set_current_debug_location2(self, metadata)
   end
 
   @[Deprecated("Use a `LLVM::Metadata` for `metadata` instead")]
@@ -369,11 +365,7 @@ class LLVM::Builder
   end
 
   def clear_current_debug_location
-    {% if LibLLVM::IS_LT_90 %}
-      LibLLVMExt.clear_current_debug_location(self)
-    {% else %}
-      LibLLVM.set_current_debug_location2(self, nil)
-    {% end %}
+    LibLLVM.set_current_debug_location2(self, nil)
   end
 
   def set_metadata(value, kind, node)
@@ -385,11 +377,7 @@ class LLVM::Builder
   end
 
   def current_debug_location_metadata : Metadata
-    {% if LibLLVM::IS_LT_90 %}
-      Metadata.new(LibLLVM.value_as_metadata(LibLLVM.get_current_debug_location(self)))
-    {% else %}
-      Metadata.new(LibLLVM.get_current_debug_location2(self))
-    {% end %}
+    Metadata.new(LibLLVM.get_current_debug_location2(self))
   end
 
   def to_unsafe

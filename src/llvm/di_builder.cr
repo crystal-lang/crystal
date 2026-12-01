@@ -131,7 +131,7 @@ class LLVM::DIBuilder
       end
     {% end %}
 
-    Metadata.new {{ LibLLVM::IS_LT_90 ? LibLLVMExt : LibLLVM }}.di_builder_create_enumerator(
+    Metadata.new LibLLVM.di_builder_create_enumerator(
       self, name, name.bytesize, value.to_i64!, is_unsigned)
   end
 

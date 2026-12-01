@@ -441,20 +441,12 @@ module LLVM
     BitField            = 1 << 19
     NoReturn            = 1 << 20
 
-    {% if LibLLVM::IS_LT_90 %}
-      MainSubprogram = 1 << 21
-    {% end %}
-
     PassByValue         = 1 << 22
     TypePassByReference = 1 << 23
     EnumClass           = 1 << 24
     Thunk               = 1 << 25
 
-    {% if LibLLVM::IS_LT_90 %}
-      Trivial = 1 << 26
-    {% else %}
-      NonTrivial = 1 << 26
-    {% end %}
+    NonTrivial = 1 << 26
 
     BigEndian    = 1 << 27
     LittleEndian = 1 << 28

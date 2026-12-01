@@ -55,11 +55,10 @@ lib LibLLVM
     builder : DIBuilderRef, file : MetadataRef, parameter_types : MetadataRef*,
     num_parameter_types : UInt, flags : LLVM::DIFlags,
   ) : MetadataRef
-  {% unless LibLLVM::IS_LT_90 %}
-    fun di_builder_create_enumerator = LLVMDIBuilderCreateEnumerator(
-      builder : DIBuilderRef, name : Char*, name_len : SizeT, value : Int64, is_unsigned : Bool,
-    ) : MetadataRef
-  {% end %}
+  fun di_builder_create_enumerator = LLVMDIBuilderCreateEnumerator(
+    builder : DIBuilderRef, name : Char*, name_len : SizeT, value : Int64, is_unsigned : Bool,
+  ) : MetadataRef
+
   {% unless LibLLVM::IS_LT_210 %}
     fun di_builder_create_enumerator_of_arbitrary_precision = LLVMDIBuilderCreateEnumeratorOfArbitraryPrecision(
       builder : DIBuilderRef, name : Char*, name_len : SizeT, size_in_bits : UInt64, words : UInt64*, is_unsigned : Bool,
