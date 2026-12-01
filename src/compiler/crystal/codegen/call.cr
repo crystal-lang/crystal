@@ -578,7 +578,7 @@ class Crystal::CodeGenVisitor
               memcpy(final_value_casted, cast2, size_t(size), align, int1(0))
               @last = final_value
             else
-              @last = load abi_return.type, pointer_cast(cast1, abi_return.type.pointer)
+              @last = load abi_return.type, cast1
             end
           end
         in .indirect?

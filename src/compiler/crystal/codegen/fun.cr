@@ -144,7 +144,7 @@ class Crystal::CodeGenVisitor
           clear_current_debug_location if @debug.line_numbers?
           void_ptr = context.fun.params.first
           closure_type = llvm_typer.copy_type(context.closure_type.not_nil!)
-          closure_ptr = pointer_cast void_ptr, closure_type.pointer
+          closure_ptr = void_ptr
           setup_closure_vars target_def, context.closure_vars.not_nil!, self.context, closure_type, closure_ptr
         else
           context.reset_closure
@@ -590,7 +590,7 @@ class Crystal::CodeGenVisitor
           context.vars[arg.name] = LLVMVar.new(value, var_type)
         else
           pointer = alloca(llvm_type(var_type), arg.name)
-          casted_pointer = pointer_cast pointer, value.type.pointer
+          casted_pointer = pointer
           store value, casted_pointer
           pointer = declare_debug_for_function_argument(arg.name, var_type, index + 1, pointer, location) unless target_def.naked?
           context.vars[arg.name] = LLVMVar.new(pointer, var_type)
