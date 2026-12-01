@@ -10,11 +10,6 @@ lib LibLLVMExt
   alias UInt = LibC::UInt
   alias SizeT = LibC::SizeT
 
-  {% if LibLLVM::IS_LT_90 %}
-    fun di_builder_create_enumerator = LLVMExtDIBuilderCreateEnumerator(builder : LibLLVM::DIBuilderRef, name : Char*, name_len : SizeT, value : Int64, is_unsigned : LibLLVM::Bool) : LibLLVM::MetadataRef
-    fun clear_current_debug_location = LLVMExtClearCurrentDebugLocation(b : LibLLVM::BuilderRef)
-  {% end %}
-
   fun create_operand_bundle = LLVMExtCreateOperandBundle(tag : Char*, tag_len : SizeT,
                                                          args : LibLLVM::ValueRef*,
                                                          num_args : UInt) : LibLLVM::OperandBundleRef
