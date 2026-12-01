@@ -2,20 +2,10 @@ require "./llvm/**"
 require "c/string"
 
 module LLVM
-  # Returns the runtime version of LLVM.
-  #
-  # Starting with LLVM 16, this method returns the version as reported by
-  # `LLVMGetVersion` at runtime. Older versions of LLVM do not expose this
-  # information, so the value falls back to `LibLLVM::VERSION` which is
-  # determined at compile time and might slightly be out of sync to the
-  # dynamic library loaded at runtime.
+  # Returns the runtime version of LLVM from `LLVMGetVersion`.
   def self.version
-    {% if LibLLVM.has_method?(:get_version) %}
-      LibLLVM.get_version(out major, out minor, out patch)
-      "#{major}.#{minor}.#{patch}"
-    {% else %}
-      LibLLVM::VERSION
-    {% end %}
+    LibLLVM.get_version(out major, out minor, out patch)
+    "#{major}.#{minor}.#{patch}"
   end
 
   {% for target in LibLLVM::ALL_TARGETS %}
