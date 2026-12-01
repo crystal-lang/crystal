@@ -399,13 +399,8 @@ describe "Code gen: primitives" do
       require "c/stdarg"
 
       lib LibIntrinsics
-        {% if #{LibLLVM::IS_LT_190} %}
-          fun va_start = "llvm.va_start"(ap : Void*)
-          fun va_end = "llvm.va_end"(ap : Void*)
-        {% else %}
-          fun va_start = "llvm.va_start.p0"(ap : Void*)
-          fun va_end = "llvm.va_end.p0"(ap : Void*)
-        {% end %}
+        fun va_start = "llvm.va_start.p0"(ap : Void*)
+        fun va_end = "llvm.va_end.p0"(ap : Void*)
       end
 
       struct VaList
