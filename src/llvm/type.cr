@@ -53,11 +53,7 @@ struct LLVM::Type
   end
 
   def pointer(address_space = 0) : LLVM::Type
-    {% if LibLLVM::IS_LT_150 %}
-      Type.new LibLLVM.pointer_type(self, address_space)
-    {% else %}
-      Type.new LibLLVM.pointer_type_in_context(LibLLVM.get_type_context(self), address_space)
-    {% end %}
+    Type.new LibLLVM.pointer_type_in_context(LibLLVM.get_type_context(self), address_space)
   end
 
   def array(count) : LLVM::Type
@@ -103,11 +99,7 @@ struct LLVM::Type
     when Kind::Array, Kind::Vector
       Type.new LibLLVM.get_element_type(self)
     when Kind::Pointer
-      {% if LibLLVM::IS_LT_150 %}
-        Type.new LibLLVM.get_element_type(self)
-      {% else %}
-        raise "Typed pointers are unavailable on LLVM 15.0 or above"
-      {% end %}
+      raise "Typed pointers are unavailable on LLVM 15.0 or above"
     else
       raise "Not a sequential type"
     end

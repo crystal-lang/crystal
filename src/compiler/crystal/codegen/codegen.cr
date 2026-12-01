@@ -121,9 +121,6 @@ module Crystal
         ret = builder.call(main.type, main.func, [argc, argv])
         unless node.type.void? || node.type.nil_type?
           out_ptr = func.params[0]
-          {% if LibLLVM::IS_LT_150 %}
-            out_ptr = builder.bit_cast out_ptr, main.type.return_type.pointer
-          {% end %}
           builder.store(ret, out_ptr)
         end
         builder.ret
@@ -2599,11 +2596,7 @@ module Crystal
     end
 
     private def c_memset_fun
-      name = {% if LibLLVM::IS_LT_150 %}
-               "llvm.memset.p0i8.i#{@program.size_bit_width}"
-             {% else %}
-               "llvm.memset.p0.i#{@program.size_bit_width}"
-             {% end %}
+      name = "llvm.memset.p0.i#{@program.size_bit_width}"
 
       fetch_typed_fun(@llvm_mod, name) do
         arg_types = [@llvm_context.void_pointer, @llvm_context.int8, size_t, @llvm_context.int1]
@@ -2612,11 +2605,7 @@ module Crystal
     end
 
     private def c_memcpy_fun
-      name = {% if LibLLVM::IS_LT_150 %}
-               "llvm.memcpy.p0i8.p0i8.i#{@program.size_bit_width}"
-             {% else %}
-               "llvm.memcpy.p0.p0.i#{@program.size_bit_width}"
-             {% end %}
+      name = "llvm.memcpy.p0.p0.i#{@program.size_bit_width}"
 
       fetch_typed_fun(@llvm_mod, name) do
         arg_types = [@llvm_context.void_pointer, @llvm_context.void_pointer, size_t, @llvm_context.int1]
