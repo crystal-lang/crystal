@@ -382,17 +382,15 @@ module LLVM
     RenderScript
     BLISS
 
-    {% unless LibLLVM::IS_LT_160 %}
-      Kotlin
-      Zig
-      Crystal
-      C_plus_plus_17
-      C_plus_plus_20
-      C17
-      Fortran18
-      Ada2005
-      Ada2012
-    {% end %}
+    Kotlin
+    Zig
+    Crystal
+    C_plus_plus_17
+    C_plus_plus_20
+    C17
+    Fortran18
+    Ada2005
+    Ada2012
 
     # Vendor extensions:
 
