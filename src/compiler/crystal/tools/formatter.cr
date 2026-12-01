@@ -89,6 +89,7 @@ module Crystal
     @doc_comments : Array(CommentInfo)
     @current_doc_comment : CommentInfo?
     @hash_in_same_line : Set(ASTNode)
+    @shebang : String?
     @heredoc_fixes : Array(HeredocFix)
     @assign_length : Int32?
     @current_hash : ASTNode?
@@ -102,11 +103,8 @@ module Crystal
     property subformat_nesting = 0
 
     def initialize(source, @flags : Array(String)? = nil)
-      @output = IO::Memory.new(source.bytesize)
-
       @lexer = Lexer.new(source)
-
-      skip_shebang(source)
+      @shebang = skip_shebang(source)
 
       @lexer.comments_enabled = true
       @lexer.count_whitespace = true
@@ -117,6 +115,7 @@ module Crystal
       @column = 0
       @token = @lexer.next_token
 
+      @output = IO::Memory.new(source.bytesize)
       @line_output = IO::Memory.new
       @wrote_newline = false
       @wrote_double_newlines = false
@@ -156,12 +155,18 @@ module Crystal
     private def skip_shebang(source)
       return unless source.starts_with?("#!")
 
-      io = IO::Memory.new(source)
-      while true
-        line = io.gets(chomp: false) || break
-        break unless line.starts_with?("#!")
-        @output << line
-        @lexer.reader.pos = @lexer.reader.pos + line.bytesize
+      String.build do |shebang|
+        io = IO::Memory.new(source)
+        while true
+          line = io.gets(chomp: false) || break
+          break unless line.starts_with?("#!")
+          shebang << line
+          @lexer.reader.pos = @lexer.reader.pos + line.bytesize
+        end
+        if @lexer.reader.current_char == '\n'
+          @lexer.reader.next_char
+          shebang << "\n"
+        end
       end
     end
 
@@ -4940,7 +4945,11 @@ module Crystal
           line.rstrip
         end
       end
-      result = lines.join('\n') + '\n'
+      result = String.build do |io|
+        io << @shebang
+        lines.join(io, '\n')
+        io.puts
+      end
       result = "" if result == "\n"
       result
     end
