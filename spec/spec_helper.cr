@@ -377,10 +377,6 @@ def run(
 end
 
 def test_c(c_code, crystal_code, return_type : T.class, *, file = __FILE__) forall T
-  {% if LibLLVM::IS_LT_110 %}
-    pending! "`LLVM::JITCompiler` does not support loading symbols from object files"
-  {% end %}
-
   with_temp_c_object_file(c_code, file: file) do |o_filename|
     run(<<-CRYSTAL, T, obj_paths: [o_filename])
       @[Link(ldflags: #{o_filename.inspect})]

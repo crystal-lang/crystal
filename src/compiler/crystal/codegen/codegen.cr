@@ -90,9 +90,7 @@ module Crystal
 
     def evaluate(node, return_type : T.class, debug = Debug::Default, obj_paths = nil) : T forall T
       llvm_context =
-        {% if LibLLVM::IS_LT_110 %}
-          LLVM::Context.new
-        {% elsif LibLLVM::IS_LT_210 %}
+        {% if LibLLVM::IS_LT_210 %}
           begin
             ts_ctx = LLVM::Orc::ThreadSafeContext.new
             ts_ctx.context
@@ -135,13 +133,7 @@ module Crystal
 
       result = uninitialized T
 
-      {% if LibLLVM::IS_LT_110 %}
-        LLVM::JITCompiler.new(llvm_mod) do |jit|
-          func_ptr = jit.function_address("__evaluate_wrapper")
-          func = Proc(T*, Nil).new(func_ptr, Pointer(Void).null)
-          func.call(pointerof(result))
-        end
-      {% else %}
+      {% begin %}
         lljit_builder = LLVM::Orc::LLJITBuilder.new
         lljit = LLVM::Orc::LLJIT.new(lljit_builder)
 
