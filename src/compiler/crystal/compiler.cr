@@ -791,8 +791,10 @@ module Crystal
         optimization_mode = @optimization_mode
         optimization_mode = OptimizationMode::O2 if optimization_mode.os? || optimization_mode.oz?
 
+        # Merging identical functions avoids optimizing the same function multiple times
         LLVM::PassBuilderOptions.new do |options|
-          LLVM.run_passes(llvm_mod, "default<#{optimization_mode}>", target_machine, options)
+          options.set_merge_functions(true)
+          LLVM.run_passes(llvm_mod, "mergefunc,default<#{optimization_mode}>", target_machine, options)
         end
       {% end %}
     end
