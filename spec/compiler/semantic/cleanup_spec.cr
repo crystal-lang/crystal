@@ -31,8 +31,9 @@ describe "cleanup" do
   end
 
   it "keeps side effects before a no-return argument in a proc literal (#17999)" do
-    # raise is stubbed because semantic specs don't load the prelude, and the
-    # old cleanup fallback would otherwise fail with an undefined method error.
+    # The current compiler replaces the body with `raise("can't execute ...")`,
+    # so `raise` must be defined for the reproduction to be semantically valid.
+    # A fixed compiler doesn't need this stub.
     assert_after_cleanup <<-CRYSTAL, <<-CRYSTAL2
       def raise(message)
       end
