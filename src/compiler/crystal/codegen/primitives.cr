@@ -1466,14 +1466,6 @@ class Crystal::CodeGenVisitor
     failure_node.raise "must be atomic" if failure_ordering.not_atomic?
     failure_node.raise "cannot be unordered" if failure_ordering.unordered?
     failure_node.raise "cannot include release semantics" if failure_ordering.release? || failure_ordering.acquire_release?
-
-    {% if LibLLVM::IS_LT_130 %}
-      # Atomic(T) macros enforce this rule to provide a consistent public API
-      # regardless of which LLVM version crystal was compiled with. The compiler,
-      # however, only needs to make sure that the codegen is correct for the LLVM
-      # version
-      failure_node.raise "shall be no stronger than success ordering" if failure_ordering > success_ordering
-    {% end %}
   end
 
   def bool_from_bool_literal(node)

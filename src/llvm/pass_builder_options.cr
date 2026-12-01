@@ -1,5 +1,3 @@
-{% skip_file if LibLLVM::IS_LT_130 %}
-
 class LLVM::PassBuilderOptions
   def initialize
     @options = LibLLVM.create_pass_builder_options

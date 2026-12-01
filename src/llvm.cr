@@ -131,11 +131,9 @@ module LLVM
     end
   end
 
-  {% unless LibLLVM::IS_LT_130 %}
-    def self.run_passes(module mod : Module, passes : String, target_machine : TargetMachine, options : PassBuilderOptions)
-      LibLLVM.run_passes(mod, passes, target_machine, options)
-    end
-  {% end %}
+  def self.run_passes(module mod : Module, passes : String, target_machine : TargetMachine, options : PassBuilderOptions)
+    LibLLVM.run_passes(mod, passes, target_machine, options)
+  end
 
   DEBUG_METADATA_VERSION = 3
 end

@@ -352,13 +352,6 @@ module Crystal
     end
 
     private def codegen(program, node : ASTNode, sources, output_filename)
-      {% if LibLLVM::IS_LT_130 %}
-        if @codegen_target.aarch64?
-          stderr.puts "Error: Target #{@codegen_target} requires a Crystal compiler built with LLVM 13 or a later version."
-          exit 1
-        end
-      {% end %}
-
       llvm_modules = @progress_tracker.stage("Codegen (crystal)") do
         program.codegen node, debug: debug, frame_pointers: frame_pointers,
           single_module: @single_module || @cross_compile || !@emit_targets.none?
@@ -785,18 +778,14 @@ module Crystal
     {% end %}
 
     protected def optimize(llvm_mod, target_machine)
-      {% if LibLLVM::IS_LT_130 %}
-        optimize_with_pass_manager(llvm_mod)
-      {% else %}
-        optimization_mode = @optimization_mode
-        optimization_mode = OptimizationMode::O2 if optimization_mode.os? || optimization_mode.oz?
+      optimization_mode = @optimization_mode
+      optimization_mode = OptimizationMode::O2 if optimization_mode.os? || optimization_mode.oz?
 
-        # Merging identical functions avoids optimizing the same function multiple times
-        LLVM::PassBuilderOptions.new do |options|
-          options.set_merge_functions(true)
-          LLVM.run_passes(llvm_mod, "mergefunc,default<#{optimization_mode}>", target_machine, options)
-        end
-      {% end %}
+      # Merging identical functions avoids optimizing the same function multiple times
+      LLVM::PassBuilderOptions.new do |options|
+        options.set_merge_functions(true)
+        LLVM.run_passes(llvm_mod, "mergefunc,default<#{optimization_mode}>", target_machine, options)
+      end
     end
 
     private def run_linker(linker_name, command, args)
