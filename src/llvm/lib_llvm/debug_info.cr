@@ -9,22 +9,13 @@ lib LibLLVM
   fun dispose_di_builder = LLVMDisposeDIBuilder(builder : DIBuilderRef)
   fun di_builder_finalize = LLVMDIBuilderFinalize(builder : DIBuilderRef)
 
-  {% if LibLLVM::IS_LT_110 %}
-    fun di_builder_create_compile_unit = LLVMDIBuilderCreateCompileUnit(
-      builder : DIBuilderRef, lang : LLVM::DwarfSourceLanguage, file_ref : MetadataRef, producer : Char*,
-      producer_len : SizeT, is_optimized : Bool, flags : Char*, flags_len : SizeT, runtime_ver : UInt,
-      split_name : Char*, split_name_len : SizeT, kind : DWARFEmissionKind, dwo_id : UInt,
-      split_debug_inlining : Bool, debug_info_for_profiling : Bool,
-    ) : MetadataRef
-  {% else %}
-    fun di_builder_create_compile_unit = LLVMDIBuilderCreateCompileUnit(
-      builder : DIBuilderRef, lang : LLVM::DwarfSourceLanguage, file_ref : MetadataRef, producer : Char*,
-      producer_len : SizeT, is_optimized : Bool, flags : Char*, flags_len : SizeT, runtime_ver : UInt,
-      split_name : Char*, split_name_len : SizeT, kind : DWARFEmissionKind, dwo_id : UInt,
-      split_debug_inlining : Bool, debug_info_for_profiling : Bool, sys_root : Char*,
-      sys_root_len : SizeT, sdk : Char*, sdk_len : SizeT,
-    ) : MetadataRef
-  {% end %}
+  fun di_builder_create_compile_unit = LLVMDIBuilderCreateCompileUnit(
+    builder : DIBuilderRef, lang : LLVM::DwarfSourceLanguage, file_ref : MetadataRef, producer : Char*,
+    producer_len : SizeT, is_optimized : Bool, flags : Char*, flags_len : SizeT, runtime_ver : UInt,
+    split_name : Char*, split_name_len : SizeT, kind : DWARFEmissionKind, dwo_id : UInt,
+    split_debug_inlining : Bool, debug_info_for_profiling : Bool, sys_root : Char*,
+    sys_root_len : SizeT, sdk : Char*, sdk_len : SizeT,
+  ) : MetadataRef
 
   fun di_builder_create_file = LLVMDIBuilderCreateFile(
     builder : DIBuilderRef, filename : Char*, filename_len : SizeT,
