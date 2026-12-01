@@ -68,9 +68,6 @@ jobs:
         with:
           crystal: "1.22.3"
 
-      - name: Build libllvm_ext
-        run: make -B deps
-
       - name: Check LLVM source files
         run: bin/crystal scripts/generate_llvm_attribute_kind.cr
 
