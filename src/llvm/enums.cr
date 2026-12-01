@@ -150,11 +150,7 @@ module LLVM
       typed_attrs = [] of Attribute
       typed_attrs << ByVal
       typed_attrs << StructRet
-
-      unless LibLLVM::IS_LT_130
-        # LLVM 13 mandates type params for inalloca
-        typed_attrs << InAlloca
-      end
+      typed_attrs << InAlloca
 
       typed_attrs
     end

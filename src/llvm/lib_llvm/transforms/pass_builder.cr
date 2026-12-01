@@ -1,5 +1,3 @@
-{% skip_file if LibLLVM::IS_LT_130 %}
-
 require "../target_machine"
 require "../types"
 

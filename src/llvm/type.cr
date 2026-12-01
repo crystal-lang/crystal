@@ -190,31 +190,17 @@ struct LLVM::Type
   end
 
   def inline_asm(asm_string, constraints, has_side_effects = false, is_align_stack = false, can_throw = false, dialect : InlineAsmDialect = InlineAsmDialect::ATT)
-    value =
-      {% if LibLLVM::IS_LT_130 %}
-        LibLLVM.get_inline_asm(
-          self,
-          asm_string,
-          asm_string.bytesize,
-          constraints,
-          constraints.bytesize,
-          (has_side_effects ? 1 : 0),
-          (is_align_stack ? 1 : 0),
-          dialect,
-        )
-      {% else %}
-        LibLLVM.get_inline_asm(
-          self,
-          asm_string,
-          asm_string.bytesize,
-          constraints,
-          constraints.bytesize,
-          (has_side_effects ? 1 : 0),
-          (is_align_stack ? 1 : 0),
-          dialect,
-          (can_throw ? 1 : 0)
-        )
-      {% end %}
+    value = LibLLVM.get_inline_asm(
+      self,
+      asm_string,
+      asm_string.bytesize,
+      constraints,
+      constraints.bytesize,
+      (has_side_effects ? 1 : 0),
+      (is_align_stack ? 1 : 0),
+      dialect,
+      (can_throw ? 1 : 0)
+    )
     Value.new value
   end
 

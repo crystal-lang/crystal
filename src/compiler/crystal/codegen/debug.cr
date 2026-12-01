@@ -64,17 +64,6 @@ module Crystal
     end
 
     private def current_debug_file
-      # These debug files are only used for `DIBuilder#create_union_type`, even
-      # though they are unneeded here, just as struct types don't need a file;
-      # LLVM 12 or below produces an assertion failure that is now removed
-      # (https://github.com/llvm/llvm-project/commit/ad60802a7187aa39b0374536be3fa176fe3d6256)
-      {% if LibLLVM::IS_LT_130 %}
-        filename = @current_debug_location.try(&.filename) || "??"
-        debug_files_cache[filename] ||= begin
-          file, dir = file_and_dir(filename)
-          di_builder.create_file(file, dir)
-        end
-      {% end %}
     end
 
     def get_debug_type(type, original_type : Type)
