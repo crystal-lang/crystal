@@ -37,7 +37,6 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          - {llvm_version: 16, runs-on: ubuntu-22.04, codename: jammy}
           - {llvm_version: 17, runs-on: ubuntu-24.04, codename: noble}
           - {llvm_version: 18, runs-on: ubuntu-24.04, codename: noble}
           - {llvm_version: 19, runs-on: ubuntu-24.04, codename: noble}

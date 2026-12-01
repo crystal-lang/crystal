@@ -310,18 +310,6 @@ lib LibLLVM
   fun get_buffer_size = LLVMGetBufferSize(mem_buf : MemoryBufferRef) : SizeT
   fun dispose_memory_buffer = LLVMDisposeMemoryBuffer(mem_buf : MemoryBufferRef)
 
-  {% if LibLLVM::IS_LT_170 %}
-    fun get_global_pass_registry = LLVMGetGlobalPassRegistry : PassRegistryRef
-
-    fun pass_manager_create = LLVMCreatePassManager : PassManagerRef
-    fun create_function_pass_manager_for_module = LLVMCreateFunctionPassManagerForModule(m : ModuleRef) : PassManagerRef
-    fun run_pass_manager = LLVMRunPassManager(pm : PassManagerRef, m : ModuleRef) : Bool
-    fun initialize_function_pass_manager = LLVMInitializeFunctionPassManager(fpm : PassManagerRef) : Bool
-    fun run_function_pass_manager = LLVMRunFunctionPassManager(fpm : PassManagerRef, f : ValueRef) : Bool
-    fun finalize_function_pass_manager = LLVMFinalizeFunctionPassManager(fpm : PassManagerRef) : Bool
-    fun dispose_pass_manager = LLVMDisposePassManager(pm : PassManagerRef)
-  {% end %}
-
   fun start_multithreaded = LLVMStartMultithreaded : Bool
   fun stop_multithreaded = LLVMStopMultithreaded
   fun is_multithreaded = LLVMIsMultithreaded : Bool
