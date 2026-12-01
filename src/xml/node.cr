@@ -1,18 +1,50 @@
-struct XML::Node
+require "weak_ref"
+
+class XML::Node
   LOOKS_LIKE_XPATH = /^(\.\/|\/|\.\.|\.$)/
 
-  # Creates a new node.
-  def initialize(node : LibXML::Attr*)
-    initialize(node.as(LibXML::Node*))
+  # Every Node must keep a reference to its document XML::Node. To keep things
+  # simple, a document XML::Node merely references itself. An unlinked node must
+  # still reference its original document XML::Node until adopted into another
+  # document's tree (the libxml nodes keep a pointer to their libxml doc).
+  #
+  # NOTE: when a libxml node is moved to another document, then the @document
+  # reference of its XML::Node and any instantiated descendant must be updated
+  # to pointer to the new document Node.
+  @document : Document
+
+  # :nodoc:
+  def self.new(node : LibXML::Node*, document : Document) : self
+    if node == document.@node
+      # should never happen, but just in case
+      return document
+    end
+
+    if obj = document.cached?(node)
+      return obj
+    end
+
+    obj = new(node_: node, document_: document)
+    document.cache[node] = WeakRef.new(obj)
+    obj
   end
 
-  # :ditto:
-  def initialize(node : LibXML::Doc*)
-    initialize(node.as(LibXML::Node*))
+  # :nodoc:
+  @[Deprecated]
+  def self.new(node : LibXML::Node*) : self
+    new(node, Document.new(node.value.doc))
   end
 
-  # :ditto:
-  def initialize(@node : LibXML::Node*)
+  # :nodoc:
+  @[Deprecated]
+  def self.new(node : LibXML::Attr*) : self
+    new(node.as(LibXML::Node*), Document.new(node.value.doc))
+  end
+
+  # Must never be called directly, use the constructors above.
+  private def initialize(*, node_ : LibXML::Node*, document_ : self)
+    @node = node_.as(LibXML::Node*)
+    @document = document_
   end
 
   # Gets the attribute content for the *attribute* given by name.
@@ -36,7 +68,7 @@ struct XML::Node
 
   # Deletes attribute given by *name*.
   # Returns attributes value, or `nil` if attribute not found.
-  def delete(name : String)
+  def delete(name : String) : String?
     attributes.delete(name)
   end
 
@@ -46,35 +78,38 @@ struct XML::Node
   end
 
   # Returns attributes of this node as an `XML::Attributes`.
-  def attributes
+  def attributes : XML::Attributes
     Attributes.new(self)
   end
 
   # Returns `true` if this is an attribute node.
-  def attribute?
+  def attribute? : Bool
     type == XML::Node::Type::ATTRIBUTE_NODE
   end
 
   # Returns `true` if this is a `CDATA` section node.
-  def cdata?
+  def cdata? : Bool
     type == XML::Node::Type::CDATA_SECTION_NODE
   end
 
   # Gets the list of children for this node as a `XML::NodeSet`.
-  def children
+  def children : XML::NodeSet
     child = @node.value.children
+    return NodeSet.new unless child
 
-    set = LibXML.xmlXPathNodeSetCreate(child)
-
-    if child
-      child = child.value.next
-      while child
-        LibXML.xmlXPathNodeSetAddUnique(set, child)
-        child = child.value.next
-      end
+    size = 1
+    while child = child.value.next
+      size += 1
     end
 
-    NodeSet.new(document, set)
+    child = @node.value.children
+    nodes = Slice(Node).new(size) do
+      node = Node.new(child, document)
+      child = child.value.next
+      node
+    end
+
+    NodeSet.new(nodes)
   end
 
   # Returns `true` if this is a comment node.
@@ -85,24 +120,42 @@ struct XML::Node
   # Returns the content for this Node. An empty string is
   # returned if the node has no content.
   def content : String
-    content = LibXML.xmlNodeGetContent(self)
-    content ? String.new(content) : ""
+    XML.node_content_to_string(to_unsafe)
   end
 
   # Sets the Node's content to a Text node containing string.
   # The string gets XML escaped, not interpreted as markup.
   def content=(content)
-    content = escape(content.to_s)
+    check_no_null_byte(content)
+
+    if fragment? || element? || attribute?
+      # libxml will immediately free all the children nodes, while we may have
+      # live references to a child or a descendant; explicitly unlink all the
+      # children before replacing the node's contents
+      child = @node.value.children
+      while child
+        # save next pointer before unlinking, as `xmlUnlinkNode` clears it
+        next_child = child.value.next
+        if node = document.cached?(child)
+          node.unlink
+        else
+          document.unlinked_nodes << child
+          LibXML.xmlUnlinkNode(child)
+        end
+        child = next_child
+      end
+    end
+
     LibXML.xmlNodeSetContent(self, content)
   end
 
-  # Gets the document for this Node as a `XML::Node`.
-  def document
-    Node.new @node.value.doc
+  # Gets the document for this node.
+  def document : Document
+    @document
   end
 
   # Returns `true` if this is a Document or HTML Document node.
-  def document?
+  def document? : Bool
     case type
     when XML::Node::Type::DOCUMENT_NODE,
          XML::Node::Type::HTML_DOCUMENT_NODE
@@ -113,37 +166,27 @@ struct XML::Node
   end
 
   # Returns the encoding of this node's document.
-  def encoding
-    if document?
-      encoding = @node.as(LibXML::Doc*).value.encoding
-      encoding ? String.new(encoding) : nil
-    else
-      document.encoding
-    end
+  def encoding : String?
+    document.encoding
   end
 
   # Returns the version of this node's document.
-  def version
-    if document?
-      version = @node.as(LibXML::Doc*).value.version
-      version ? String.new(version) : nil
-    else
-      document.version
-    end
+  def version : String?
+    document.version
   end
 
   # Returns `true` if this is an Element node.
-  def element?
+  def element? : Bool
     type == XML::Node::Type::ELEMENT_NODE
   end
 
   # Returns the first child node of this node that is an element.
   # Returns `nil` if not found.
-  def first_element_child
+  def first_element_child : XML::Node?
     child = @node.value.children
     while child
       if child.value.type == XML::Node::Type::ELEMENT_NODE
-        return Node.new(child)
+        return Node.new(child, document)
       end
       child = child.value.next
     end
@@ -151,7 +194,7 @@ struct XML::Node
   end
 
   # Returns `true` if this is a DocumentFragment.
-  def fragment?
+  def fragment? : Bool
     type == XML::Node::Type::DOCUMENT_FRAG_NODE
   end
 
@@ -159,40 +202,14 @@ struct XML::Node
   def_hash object_id
 
   # Returns the content for this Node.
-  def inner_text
+  def inner_text : String
     content
   end
 
   # Returns detailed information for this node including node type, name, attributes and children.
   def inspect(io : IO) : Nil
-    io << "#<XML::"
-    case type
-    when XML::Node::Type::NONE               then io << "None"
-    when XML::Node::Type::ELEMENT_NODE       then io << "Element"
-    when XML::Node::Type::ATTRIBUTE_NODE     then io << "Attribute"
-    when XML::Node::Type::TEXT_NODE          then io << "Text"
-    when XML::Node::Type::CDATA_SECTION_NODE then io << "CData"
-    when XML::Node::Type::ENTITY_REF_NODE    then io << "EntityRef"
-    when XML::Node::Type::ENTITY_NODE        then io << "Entity"
-    when XML::Node::Type::PI_NODE            then io << "ProcessingInstruction"
-    when XML::Node::Type::COMMENT_NODE       then io << "Comment"
-    when XML::Node::Type::DOCUMENT_NODE      then io << "Document"
-    when XML::Node::Type::DOCUMENT_TYPE_NODE then io << "DocumentType"
-    when XML::Node::Type::DOCUMENT_FRAG_NODE then io << "DocumentFragment"
-    when XML::Node::Type::NOTATION_NODE      then io << "Notation"
-    when XML::Node::Type::HTML_DOCUMENT_NODE then io << "HTMLDocument"
-    when XML::Node::Type::DTD_NODE           then io << "DTD"
-    when XML::Node::Type::ELEMENT_DECL       then io << "Element"
-    when XML::Node::Type::ATTRIBUTE_DECL     then io << "AttributeDecl"
-    when XML::Node::Type::ENTITY_DECL        then io << "EntityDecl"
-    when XML::Node::Type::NAMESPACE_DECL     then io << "NamespaceDecl"
-    when XML::Node::Type::XINCLUDE_START     then io << "XIncludeStart"
-    when XML::Node::Type::XINCLUDE_END       then io << "XIncludeEnd"
-    when XML::Node::Type::DOCB_DOCUMENT_NODE then io << "DOCBDocument"
-    end
-
-    io << ":0x"
-    object_id.to_s(16, io)
+    io << "#<XML::" << type_name << ":0x"
+    object_id.to_s(io, 16)
 
     if text?
       io << ' '
@@ -204,7 +221,7 @@ struct XML::Node
       end
 
       if attribute?
-        io << " value="
+        io << " content="
         content.inspect(io)
       else
         attributes = self.attributes
@@ -224,31 +241,136 @@ struct XML::Node
     io << '>'
   end
 
+  def pretty_print(pp : PrettyPrint) : Nil
+    pp.surround("#<XML::#{type_name}:0x#{object_id.to_s(16)}", ">", left_break: nil, right_break: nil) do
+      if text?
+        pp.breakable
+        content.pretty_print(pp)
+      else
+        unless document?
+          pp.breakable
+          pp.group do
+            pp.text "name="
+            pp.nest do
+              pp.breakable ""
+              name.pretty_print(pp)
+            end
+          end
+        end
+
+        if attribute?
+          pp.breakable
+          pp.group do
+            pp.text "content="
+            pp.nest do
+              pp.breakable ""
+              content.pretty_print(pp)
+            end
+          end
+        else
+          attributes = self.attributes
+          unless attributes.empty?
+            pp.breakable
+            pp.group do
+              pp.text "attributes="
+              pp.nest do
+                pp.breakable ""
+                attributes.pretty_print(pp)
+              end
+            end
+          end
+
+          children = self.children
+          unless children.empty?
+            pp.breakable
+            pp.group do
+              pp.text "children="
+              pp.nest do
+                pp.breakable ""
+                children.pretty_print(pp)
+              end
+            end
+          end
+        end
+      end
+    end
+  end
+
+  private def type_name
+    case type
+    when XML::Node::Type::NONE               then "None"
+    when XML::Node::Type::ELEMENT_NODE       then "Element"
+    when XML::Node::Type::ATTRIBUTE_NODE     then "Attribute"
+    when XML::Node::Type::TEXT_NODE          then "Text"
+    when XML::Node::Type::CDATA_SECTION_NODE then "CData"
+    when XML::Node::Type::ENTITY_REF_NODE    then "EntityRef"
+    when XML::Node::Type::ENTITY_NODE        then "Entity"
+    when XML::Node::Type::PI_NODE            then "ProcessingInstruction"
+    when XML::Node::Type::COMMENT_NODE       then "Comment"
+    when XML::Node::Type::DOCUMENT_NODE      then "Document"
+    when XML::Node::Type::DOCUMENT_TYPE_NODE then "DocumentType"
+    when XML::Node::Type::DOCUMENT_FRAG_NODE then "DocumentFragment"
+    when XML::Node::Type::NOTATION_NODE      then "Notation"
+    when XML::Node::Type::HTML_DOCUMENT_NODE then "HTMLDocument"
+    when XML::Node::Type::DTD_NODE           then "DTD"
+    when XML::Node::Type::ELEMENT_DECL       then "Element"
+    when XML::Node::Type::ATTRIBUTE_DECL     then "AttributeDecl"
+    when XML::Node::Type::ENTITY_DECL        then "EntityDecl"
+    when XML::Node::Type::NAMESPACE_DECL     then "NamespaceDecl"
+    when XML::Node::Type::XINCLUDE_START     then "XIncludeStart"
+    when XML::Node::Type::XINCLUDE_END       then "XIncludeEnd"
+    when XML::Node::Type::DOCB_DOCUMENT_NODE then "DOCBDocument"
+    end
+  end
+
   # Returns the next sibling node or `nil` if not found.
-  def next
+  def next : XML::Node?
     next_node = @node.value.next
-    next_node ? Node.new(next_node) : nil
+    next_node ? Node.new(next_node, document) : nil
   end
 
   # :ditto:
-  def next_sibling
+  def next_sibling : XML::Node?
     self.next
   end
 
   # Returns the next element node sibling or `nil` if not found.
-  def next_element
+  def next_element : XML::Node?
     next_node = @node.value.next
     while next_node
       if next_node.value.type == XML::Node::Type::ELEMENT_NODE
-        return Node.new(next_node)
+        return Node.new(next_node, document)
       end
       next_node = next_node.value.next
     end
     nil
   end
 
+  # Returns the line number in the source document where this Node was parsed,
+  # or `nil` if the information is not available (for example, a Node that was
+  # not parsed from a document).
+  #
+  # Line numbers greater than `65535` are only reported when the document was
+  # parsed with the `XML::ParserOptions::BIG_LINES` option, which is not part of
+  # `XML::ParserOptions.default`.
+  #
+  # ```
+  # doc = XML.parse(<<-XML)
+  #   <?xml version='1.0' encoding='UTF-8'?>
+  #   <people>
+  #     <person/>
+  #   </people>
+  #   XML
+  # doc.root.not_nil!.line_number                              # => 2
+  # doc.root.not_nil!.first_element_child.not_nil!.line_number # => 3
+  # ```
+  def line_number : Int64?
+    line_number = LibXML.xmlGetLineNo(@node)
+    line_number.to_i64 unless line_number == -1
+  end
+
   # Returns the name for this Node.
-  def name
+  def name : String
     if document?
       "document"
     elsif text?
@@ -257,8 +379,8 @@ struct XML::Node
       "#cdata-section"
     elsif fragment?
       "#document-fragment"
-    elsif @node.value && @node.value.name
-      String.new(@node.value.name)
+    elsif name = @node.value.name
+      String.new(name)
     else
       ""
     end
@@ -284,33 +406,43 @@ struct XML::Node
   end
 
   # Returns the namespace for this node or `nil` if not found.
-  def namespace
+  def namespace : Namespace?
     case type
-    when Type::DOCUMENT_NODE, Type::ATTRIBUTE_DECL, Type::DTD_NODE, Type::ELEMENT_DECL
-      nil
-    else
+    # These types use xmlAttr or xmlNode representation which both have a
+    # namespace field.
+    when Type::ATTRIBUTE_NODE, Type::ELEMENT_NODE, Type::TEXT_NODE,
+         Type::CDATA_SECTION_NODE, Type::ENTITY_REF_NODE, Type::PI_NODE,
+         Type::COMMENT_NODE, Type::DOCUMENT_FRAG_NODE, Type::XINCLUDE_START, Type::XINCLUDE_END
       ns = @node.value.ns
       ns ? Namespace.new(document, ns) : nil
     end
   end
 
-  # Returns namespaces in scope for self – those defined on self element
+  # Returns namespaces defined on this node directly.
+  def namespace_definitions : Array(Namespace)
+    namespaces = [] of Namespace
+
+    ns = @node.value.ns_def
+    while ns
+      namespaces << Namespace.new(document, ns)
+      ns = ns.value.next
+    end
+
+    namespaces
+  end
+
+  # Returns namespaces in scope for this node – those defined on this node
   # directly or any ancestor node – as an `Array` of `XML::Namespace` objects.
   #
-  # Default namespaces (`"xmlns="` style) for self are included in this array;
-  # Default namespaces for ancestors, however, are not.
+  # Default namespaces (`"xmlns="` style) for this node are included in this
+  # array; default namespaces for ancestors, however, are not.
   #
   # See also `#namespaces`
-  def namespace_scopes
+  def namespace_scopes : Array(Namespace)
     scopes = [] of Namespace
 
-    ns_list = LibXML.xmlGetNsList(@node.value.doc, @node)
-
-    if ns_list
-      while ns_list.value
-        scopes << Namespace.new(document, ns_list.value)
-        ns_list += 1
-      end
+    each_namespace do |namespace|
+      scopes << namespace
     end
 
     scopes
@@ -321,51 +453,58 @@ struct XML::Node
   #
   # This method returns the same namespaces as `#namespace_scopes`.
   #
-  # Returns namespaces in scope for self – those defined on self element
+  # Returns namespaces in scope for this node – those defined on this node
   # directly or any ancestor node – as a `Hash` of attribute-name/value pairs.
   #
   # NOTE: Note that the keys in this hash XML attributes that would be used to
   # define this namespace, such as `"xmlns:prefix"`, not just the prefix.
-  def namespaces
+  def namespaces : Hash(String, String?)
     namespaces = {} of String => String?
-
-    ns_list = LibXML.xmlGetNsList(@node.value.doc, @node)
-
-    if ns_list
-      while ns_list.value
-        namespace = Namespace.new(document, ns_list.value)
-        prefix = namespace.prefix
-        namespaces[prefix ? "xmlns:#{prefix}" : "xmlns"] = namespace.href
-        ns_list += 1
-      end
+    each_namespace do |namespace|
+      prefix = namespace.prefix ? "xmlns:#{namespace.prefix}" : "xmlns"
+      namespaces[prefix] = namespace.href
     end
-
     namespaces
   end
 
+  protected def each_namespace(& : Namespace ->)
+    ns_list = LibXML.xmlGetNsList(@node.value.doc, @node)
+    return unless ns_list
+
+    begin
+      ns = ns_list
+      while ns.value
+        yield Namespace.new(document, ns.value)
+        ns += 1
+      end
+    ensure
+      XML.free(ns_list.as(Void*))
+    end
+  end
+
   # Returns the address of underlying `LibXML::Node*` in memory.
-  def object_id
+  def object_id : UInt64
     @node.address
   end
 
   # Returns the parent node or `nil` if not found.
-  def parent
+  def parent : XML::Node?
     parent = @node.value.parent
-    parent ? Node.new(parent) : nil
+    parent ? Node.new(parent, document) : nil
   end
 
   # Returns the previous sibling node or `nil` if not found.
-  def previous
+  def previous : XML::Node?
     prev_node = @node.value.prev
-    prev_node ? Node.new(prev_node) : nil
+    prev_node ? Node.new(prev_node, document) : nil
   end
 
   # Returns the previous sibling node that is an element or `nil` if not found.
-  def previous_element
+  def previous_element : XML::Node?
     prev_node = @node.value.prev
     while prev_node
       if prev_node.value.type == XML::Node::Type::ELEMENT_NODE
-        return Node.new(prev_node)
+        return Node.new(prev_node, document)
       end
       prev_node = prev_node.value.prev
     end
@@ -374,7 +513,7 @@ struct XML::Node
 
   # Returns the previous sibling node or `nil` if not found.
   # Same with `#previous`.
-  def previous_sibling
+  def previous_sibling : XML::Node?
     previous
   end
 
@@ -384,13 +523,13 @@ struct XML::Node
   end
 
   # Returns the root node for this document or `nil`.
-  def root
+  def root : XML::Node?
     root = LibXML.xmlDocGetRootElement(@node.value.doc)
-    root ? Node.new(root) : nil
+    root ? Node.new(root, document) : nil
   end
 
   # Same as `#content`.
-  def text
+  def text : String
     content
   end
 
@@ -400,7 +539,7 @@ struct XML::Node
   end
 
   # Returns `true` if this is a Text node.
-  def text?
+  def text? : Bool
     type == XML::Node::Type::TEXT_NODE
   end
 
@@ -414,62 +553,87 @@ struct XML::Node
   # Serialize this Node as XML and return a `String` using default options.
   #
   # See `XML::SaveOptions.xml_default` for default options.
-  def to_xml(indent : Int = 2, indent_text = " ", options : SaveOptions = SaveOptions.xml_default)
+  def to_xml(indent : Int = 2, indent_text = " ", options : SaveOptions = SaveOptions.xml_default) : String
     String.build do |str|
       to_xml str, indent, indent_text, options
     end
   end
 
-  # :nodoc:
-  SAVE_MUTEX = Thread::Mutex.new
-
   # Serialize this Node as XML to *io* using default options.
   #
   # See `XML::SaveOptions.xml_default` for default options.
   def to_xml(io : IO, indent = 2, indent_text = " ", options : SaveOptions = SaveOptions.xml_default)
-    # We need to use a mutex because we modify global libxml variables
-    SAVE_MUTEX.synchronize do
-      oldXmlIndentTreeOutput = LibXML.xmlIndentTreeOutput
-      LibXML.xmlIndentTreeOutput = 1
-
-      oldXmlTreeIndentString = LibXML.xmlTreeIndentString
-      LibXML.xmlTreeIndentString = (indent_text * indent).to_unsafe
-
-      save_ctx = LibXML.xmlSaveToIO(
-        ->(ctx, buffer, len) {
-          Box(IO).unbox(ctx).write Slice.new(buffer, len)
-          len
-        },
-        ->(ctx) {
-          Box(IO).unbox(ctx).flush
-          0
-        },
+    {% if LibXML.has_method?(:xmlSaveSetIndentString) %}
+      # indentation is now always enabled by default (it can be disabled per
+      # save context with the XML_SAVE_NO_INDENT option); the indent string is
+      # explicitly set on the save context (no more global default)
+      ctxt = LibXML.xmlSaveToIO(
+        ->Node.write_callback,
+        ->Node.close_callback,
         Box(IO).box(io),
         @node.value.doc.value.encoding,
         options)
-      LibXML.xmlSaveTree(save_ctx, self)
-      LibXML.xmlSaveClose(save_ctx)
-
-      LibXML.xmlIndentTreeOutput = oldXmlIndentTreeOutput
-      LibXML.xmlTreeIndentString = oldXmlTreeIndentString
-    end
+      LibXML.xmlSaveSetIndentString(ctxt, indent_text * indent)
+      LibXML.xmlSaveTree(ctxt, self)
+      LibXML.xmlSaveClose(ctxt)
+    {% else %}
+      # indentation is disabled by default and it can only be enabled globally
+      # for the current thread (no per context value)
+      XML.with_indent_tree_output(true) do
+        # the indent string will be copied to the save context... from the
+        # default thread local value; at least we can reset the thread local
+        # immediately after creating the save context
+        ctxt = XML.with_tree_indent_string(indent_text * indent) do
+          LibXML.xmlSaveToIO(
+            ->Node.write_callback,
+            ->Node.close_callback,
+            Box(IO).box(io),
+            @node.value.doc.value.encoding,
+            options)
+        end
+        LibXML.xmlSaveTree(ctxt, self)
+        LibXML.xmlSaveClose(ctxt)
+      end
+    {% end %}
 
     io
   end
 
-  # Returns underlying `LibXML::Node*` instance.
+  protected def self.write_callback(data : Void*, buffer : UInt8*, len : LibC::Int) : LibC::Int
+    io = Box(IO).unbox(data)
+    buf = Slice.new(buffer, len)
+
+    {% if LibXML.has_method?(:xmlSaveSetIndentString) %}
+      io.write_string(buf)
+    {% else %}
+      XML.save_indent_tree_output { io.write_string(buf) }
+    {% end %}
+
+    len
+  end
+
+  protected def self.close_callback(data : Void*) : LibC::Int
+    # no need to save the indent tree output thread local, even though we flush
+    # and the current fiber might swapcontext: libxml is closing the output and
+    # won't write to the IO anymore
+    Box(IO).unbox(data).flush
+    LibC::Int.new(0)
+  end
+
+  # :nodoc:
   def to_unsafe
     @node
   end
 
   # Returns the type for this Node as `XML::Node::Type`.
-  def type
+  def type : XML::Node::Type
     @node.value.type
   end
 
   # Removes the node from the XML document.
-  def unlink
-    LibXML.xmlUnlinkNode(self)
+  def unlink : Nil
+    document.unlinked_nodes << @node
+    LibXML.xmlUnlinkNode(@node)
   end
 
   # Returns `true` if this is an xml Document node.
@@ -483,7 +647,15 @@ struct XML::Node
   # Raises `XML::Error` on evaluation error.
   def xpath(path, namespaces = nil, variables = nil)
     ctx = XPathContext.new(self)
-    ctx.register_namespaces namespaces if namespaces
+
+    if namespaces
+      ctx.register_namespaces namespaces
+    else
+      root.try &.each_namespace do |namespace|
+        ctx.register_namespace namespace.prefix || "xmlns", namespace.href
+      end
+    end
+
     ctx.register_variables variables if variables
     ctx.evaluate(path)
   end
@@ -557,31 +729,34 @@ struct XML::Node
     xpath(path, namespaces, variables).as(String)
   end
 
-  # :nodoc:
-  def errors=(errors)
-    @node.value._private = errors.as(Void*)
+  @[Deprecated("Use XML::Document#errors instead.")]
+  def errors : Array(XML::Error)?
+    document.errors
   end
 
-  # Returns the list of `XML::Error` found when parsing this document.
-  # Returns `nil` if no errors were found.
-  def errors
-    ptr = @node.value._private
-    ptr ? (ptr.as(Array(XML::Error))) : nil
-  end
-
-  private SUBSTITUTIONS = {
-    '>'  => "&gt;",
-    '<'  => "&lt;",
-    '"'  => "&quot;",
-    '\'' => "&apos;",
-    '&'  => "&amp;",
-  }
-
-  private def escape(string)
-    if string.includes? '\0'
+  private def check_no_null_byte(string)
+    if string.includes? Char::ZERO
       raise XML::Error.new("Cannot escape string containing null character", 0)
     end
+  end
 
-    string.gsub(SUBSTITUTIONS)
+  # these helpers must only be called on document nodes:
+
+  protected def cached?(node : LibXML::Node*) : Node?
+    cache[node]?.try(&.value)
+  end
+
+  protected def unlink_cached_children(node : LibXML::Node*) : Nil
+    child = node.value.children
+    while child
+      # save next pointer before unlinking, as `xmlUnlinkNode` clears it
+      next_child = child.value.next
+      if obj = cached?(child)
+        obj.unlink
+      else
+        unlink_cached_children(child)
+      end
+      child = next_child
+    end
   end
 end

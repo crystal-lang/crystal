@@ -1,5 +1,8 @@
 require "spec"
 require "http/headers"
+require "json"
+require "yaml"
+require "../../support/wasm32"
 
 describe HTTP::Headers do
   it "is empty" do
@@ -20,7 +23,7 @@ describe HTTP::Headers do
 
   it "raises an error if header value contains invalid character" do
     expect_raises ArgumentError do
-      headers = HTTP::Headers{"invalid-header" => "\r\nLocation: http://example.com"}
+      HTTP::Headers{"invalid-header" => "\r\nLocation: http://example.com"}
     end
   end
 
@@ -68,12 +71,39 @@ describe HTTP::Headers do
   it "deletes" do
     headers = HTTP::Headers{"Foo" => "bar"}
     headers.delete("foo").should eq("bar")
-    headers.empty?.should be_true
+    headers.should be_empty
   end
 
-  it "equals another hash" do
-    headers = HTTP::Headers{"Foo" => "bar"}
-    headers.should eq({"foo" => "bar"})
+  describe "#==" do
+    it "equals other instance" do
+      a = HTTP::Headers{"Foo" => "bar"}
+      b = HTTP::Headers{"Foo" => "bar"}
+      c = HTTP::Headers{"Foo" => "baz"}
+      a.should eq b
+      a.hash.should eq b.hash
+      a.should_not eq c
+      a.hash.should_not eq c.hash
+    end
+
+    it "case-insensitive keys" do
+      a = HTTP::Headers{"Foo" => "bar"}
+      b = HTTP::Headers{"foo" => "bar"}
+      c = HTTP::Headers{"voo" => "bar"}
+      a.should eq b
+      a.hash.should eq b.hash
+      a.should_not eq c
+      a.hash.should_not eq c.hash
+    end
+
+    it "different internal representation" do
+      a = HTTP::Headers{"Foo" => "bar"}
+      b = HTTP::Headers{"Foo" => ["bar"]}
+      c = HTTP::Headers{"Foo" => ["bar", "baz"]}
+      a.should eq b
+      a.hash.should eq b.hash
+      a.should_not eq c
+      a.hash.should_not eq c.hash
+    end
   end
 
   it "dups" do
@@ -96,18 +126,96 @@ describe HTTP::Headers do
     headers["baz"]?.should be_nil
   end
 
-  it "adds string" do
-    headers = HTTP::Headers.new
-    headers.add("foo", "bar")
-    headers.add("foo", "baz")
-    headers["foo"].should eq("bar,baz")
+  describe "#[]=(String)" do
+    it "raises on invalid name" do
+      headers = HTTP::Headers.new
+      expect_raises(ArgumentError, "Invalid header name") do
+        headers[""] = "bar"
+      end
+      expect_raises(ArgumentError, "Invalid header name") do
+        headers["ä"] = "bar"
+      end
+      expect_raises(ArgumentError, "Invalid header name") do
+        headers["Foo: foo\r\nBar"] = "bar"
+      end
+    end
   end
 
-  it "adds array of string" do
-    headers = HTTP::Headers.new
-    headers.add("foo", "bar")
-    headers.add("foo", ["baz", "qux"])
-    headers["foo"].should eq("bar,baz,qux")
+  describe "#[]=(Array)" do
+    it "raises on invalid name" do
+      headers = HTTP::Headers.new
+      expect_raises(ArgumentError, "Invalid header name") do
+        headers[""] = ["bar"]
+      end
+      expect_raises(ArgumentError, "Invalid header name") do
+        headers["ä"] = ["bar"]
+      end
+      expect_raises(ArgumentError, "Invalid header name") do
+        headers["Foo: foo\r\nBar"] = ["bar"]
+      end
+    end
+  end
+
+  describe "#add(String)" do
+    it "adds string" do
+      headers = HTTP::Headers.new
+      headers.add("foo", "bar")
+      headers.add("foo", "baz")
+      headers["foo"].should eq("bar,baz")
+    end
+
+    it "raises on invalid name" do
+      headers = HTTP::Headers.new
+      expect_raises(ArgumentError, "Invalid header name") do
+        headers.add("", "bar")
+      end
+      expect_raises(ArgumentError, "Invalid header name") do
+        headers.add("ä", "bar")
+      end
+      expect_raises(ArgumentError, "Invalid header name") do
+        headers.add("Foo: foo\r\nBar", "bar")
+      end
+    end
+  end
+
+  describe "#add(Array)" do
+    it "adds array of string" do
+      headers = HTTP::Headers.new
+      headers.add("foo", "bar")
+      headers.add("foo", ["baz", "qux"])
+      headers["foo"].should eq("bar,baz,qux")
+    end
+
+    it "raises on invalid name" do
+      headers = HTTP::Headers.new
+      expect_raises(ArgumentError, "Invalid header name") do
+        headers.add("", ["bar"])
+      end
+      expect_raises(ArgumentError, "Invalid header name") do
+        headers.add("ä", ["bar"])
+      end
+      expect_raises(ArgumentError, "Invalid header name") do
+        headers.add("Foo: foo\r\nBar", ["bar"])
+      end
+    end
+  end
+
+  describe "#add?(String)" do
+    it "returns false on invalid name" do
+      headers = HTTP::Headers.new
+      headers.add?("", "bar").should be_false
+      headers.add?("ä", "bar").should be_false
+      headers.add?("Foo: foo\r\nBar", "bar").should be_false
+    end
+  end
+
+  describe "#add?(Array)" do
+    it "returns false on invalid name" do
+      headers = HTTP::Headers.new
+      headers.add?("", ["bar"]).should be_false
+      headers.add?("ä", ["bar"]).should be_false
+      headers.add?("Foo: foo\r\nBar", ["bar"]).should be_false
+    end
   end
 
   it "gets all values" do
@@ -123,9 +231,91 @@ describe HTTP::Headers do
     headers.to_s.should eq(%(HTTP::Headers{"Foo_quux" => "bar", "Baz-Quux" => ["a", "b"]}))
   end
 
-  it "merges and return self" do
+  it "#serialize" do
+    headers = HTTP::Headers{"Foo_quux" => "bar", "Baz-Quux" => ["a", "b"]}
+    headers.serialize.should eq("Foo_quux: bar\r\nBaz-Quux: a\r\nBaz-Quux: b\r\n")
+  end
+
+  describe "serializes" do
+    it "#to_json" do
+      HTTP::Headers{"Foo_quux" => "bar", "Baz-Quux" => ["a", "b"]}.to_json.should eq <<-JSON
+      {"Foo_quux":"bar","Baz-Quux":["a","b"]}
+      JSON
+    end
+
+    pending_wasm32 "#to_yaml" do
+      HTTP::Headers{"Foo_quux" => "bar", "Baz-Quux" => ["a", "b"]}.to_yaml.should eq <<-YAML
+      ---
+      Foo_quux: bar
+      Baz-Quux:
+      - a
+      - b\n
+      YAML
+    end
+  end
+
+  describe "#merge" do
+    it "merges into a new Headers instance" do
+      headers = HTTP::Headers{"one" => "1", "two" => "2"}
+      new_headers = headers.merge({"three" => "3"})
+
+      new_headers.should eq HTTP::Headers{
+        "one"   => "1",
+        "two"   => "2",
+        "three" => "3",
+      }
+      headers["three"]?.should be_nil
+      new_headers.should_not be headers
+    end
+
+    it "merges other hash" do
+      headers = HTTP::Headers{"foo" => "bar", "boo" => "baz"}
+      new_headers = headers.merge({"foo" => "baz", "qux" => "quux"})
+      new_headers.should eq HTTP::Headers{
+        "foo" => "baz",
+        "boo" => "baz",
+        "qux" => "quux",
+      }
+    end
+
+    it "raises an error if header value contains invalid character" do
+      headers = HTTP::Headers.new
+      expect_raises ArgumentError do
+        headers.merge({"invalid-header" => "\r\nLocation: http://example.com"})
+      end
+    end
+  end
+
+  describe "#merge!" do
+    it "merges and return self" do
+      headers = HTTP::Headers.new
+      headers.should be headers.merge!({"foo" => "bar"})
+    end
+
+    it "merges other headers" do
+      headers = HTTP::Headers{"foo" => "bar", "boo" => "baz"}
+      headers.merge!(HTTP::Headers{"foo" => "baz", "qux" => "quux"})
+      headers.should eq HTTP::Headers{"foo" => "baz", "boo" => "baz", "qux" => "quux"}
+    end
+
+    it "merges other hash" do
+      headers = HTTP::Headers{"foo" => "bar", "boo" => "baz"}
+      headers.merge!({"foo" => "baz", "qux" => "quux"})
+      headers.should eq HTTP::Headers{"foo" => "baz", "boo" => "baz", "qux" => "quux"}
+    end
+
+    it "raises an error if header value contains invalid character" do
+      headers = HTTP::Headers.new
+      expect_raises ArgumentError do
+        headers.merge!({"invalid-header" => "\r\nLocation: http://example.com"})
+      end
+    end
+  end
+
+  it "dispatch with union type (#16622)" do
     headers = HTTP::Headers.new
-    headers.should be headers.merge!({"foo" => "bar"})
+    headers.merge!(HTTP::Headers.new)
+    headers["foo"] = "bar".as(String | Array(String))
   end
 
   it "matches word" do

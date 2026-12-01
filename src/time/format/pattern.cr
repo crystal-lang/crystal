@@ -54,6 +54,8 @@ struct Time::Format
           month_zero_padded
         when 'M'
           minute
+        when 'n'
+          char '\n'
         when 'N'
           second_fraction
         when 'p'
@@ -68,6 +70,8 @@ struct Time::Format
           unix_seconds
         when 'S'
           second
+        when 't'
+          char '\t'
         when 'T', 'X'
           twenty_four_hour_time_with_seconds
         when 'u'
@@ -82,6 +86,8 @@ struct Time::Format
           year
         when 'z'
           time_zone
+        when 'Z'
+          time_zone_name
         when '_'
           case char = reader.next_char
           when 'm'
@@ -112,6 +118,8 @@ struct Time::Format
             short_month_name_upcase
           when 'B'
             month_name_upcase
+          when 'Z'
+            time_zone_name(zone: true)
           else
             char '%'
             char '^'

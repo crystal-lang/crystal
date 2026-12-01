@@ -9,11 +9,13 @@ describe IO::Stapled do
     writer.to_s.should eq "peter"
   end
 
-  it "loops back" do
-    io = IO::Stapled.new(*IO.pipe)
-    io.puts "linus"
-    io.gets.should eq "linus"
-  end
+  {% unless flag?(:wasip1) || flag?(:wasip2) %}
+    it "loops back" do
+      io = IO::Stapled.new(*IO.pipe)
+      io.puts "linus"
+      io.gets.should eq "linus"
+    end
+  {% end %}
 
   describe "#close" do
     it "does not close underlying IOs" do
@@ -76,37 +78,55 @@ describe IO::Stapled do
     io.peek.should eq Bytes.empty
   end
 
-  describe ".pipe" do
-    it "creates a bidirectional pipe" do
-      a, b = IO::Stapled.pipe
-      begin
-        a.sync_close?.should be_true
-        b.sync_close?.should be_true
-        a.puts "john"
-        b.gets.should eq "john"
-        b.puts "paul"
-        a.gets.should eq "paul"
-      ensure
-        a.close
-        b.close
-      end
-    end
-
-    it "with block creates a bidirectional pipe" do
-      ext_a, ext_b = nil, nil
-      IO::Stapled.pipe do |a, b|
-        ext_a, ext_b = a, b
-        a.sync_close?.should be_true
-        b.sync_close?.should be_true
-        a.puts "john"
-        b.gets.should eq "john"
-        b.puts "paul"
-        a.gets.should eq "paul"
-        a.sync_close = false
-        b.sync_close = false
-      end
-      ext_a.not_nil!.closed?.should be_true
-      ext_b.not_nil!.closed?.should be_true
-    end
+  it "#skip delegates to reader" do
+    reader = IO::Memory.new "cletus"
+    io = IO::Stapled.new reader, IO::Memory.new
+    io.peek.should eq "cletus".to_slice
+    io.skip(4)
+    io.peek.should eq "us".to_slice
   end
+
+  it "#skip_to_end delegates to reader" do
+    reader = IO::Memory.new "cletus"
+    io = IO::Stapled.new reader, IO::Memory.new
+    io.peek.should eq "cletus".to_slice
+    io.skip_to_end
+    io.peek.should eq Bytes.empty
+  end
+
+  {% unless flag?(:wasip1) || flag?(:wasip2) %}
+    describe ".pipe" do
+      it "creates a bidirectional pipe" do
+        a, b = IO::Stapled.pipe
+        begin
+          a.sync_close?.should be_true
+          b.sync_close?.should be_true
+          a.puts "john"
+          b.gets.should eq "john"
+          b.puts "paul"
+          a.gets.should eq "paul"
+        ensure
+          a.close
+          b.close
+        end
+      end
+
+      it "with block creates a bidirectional pipe" do
+        ext_a, ext_b = nil, nil
+        IO::Stapled.pipe do |a, b|
+          ext_a, ext_b = a, b
+          a.sync_close?.should be_true
+          b.sync_close?.should be_true
+          a.puts "john"
+          b.gets.should eq "john"
+          b.puts "paul"
+          a.gets.should eq "paul"
+          a.sync_close = false
+          b.sync_close = false
+        end
+        ext_a.should_not(be_nil).closed?.should be_true
+        ext_b.should_not(be_nil).closed?.should be_true
+      end
+    end
+  {% end %}
 end

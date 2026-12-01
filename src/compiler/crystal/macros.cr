@@ -1,3 +1,162 @@
+{% skip_file unless flag?(:docs) %}
+
+# Defines string related macro methods.
+#
+# Many `StringLiteral` methods can be called from `SymbolLiteral` and `MacroId`,
+# because they are delegated to `StringLiteral`.
+# So, their documentations should be shared between `StringLiteral` and others.
+private macro def_string_methods(klass)
+  # Returns a `MacroId` for this string's contents.
+  def id : MacroId
+  end
+
+  # Similar to `String#[]`.
+  def [](range : RangeLiteral) : {{klass}}
+  end
+
+  # Similar to `String#matches?`.
+  def =~(range : RegexLiteral) : BoolLiteral
+  end
+
+  # Similar to `String#+`.
+  def +(other : StringLiteral | CharLiteral) : {{klass}}
+  end
+
+  # Similar to `String#bytesize`.
+  def bytesize : NumberLiteral
+  end
+
+  # Similar to `String#camelcase`.
+  def camelcase(*, lower : BoolLiteral = false) : {{klass}}
+  end
+
+  # Similar to `String#capitalize`.
+  def capitalize : {{klass}}
+  end
+
+  # Similar to `String#chars`.
+  def chars : ArrayLiteral(CharLiteral)
+  end
+
+  # Similar to `String#chomp`.
+  def chomp : {{klass}}
+  end
+
+  # Similar to `String#count`.
+  def count(other : CharLiteral) : NumberLiteral
+  end
+
+  # Similar to `String#downcase`.
+  def downcase : {{klass}}
+  end
+
+  # Similar to `String#empty?`.
+  def empty? : BoolLiteral
+  end
+
+  # Similar to `String#ends_with?`.
+  def ends_with?(other : StringLiteral | CharLiteral) : BoolLiteral
+  end
+
+  # Similar to `String#gsub(pattern, options, &)`.
+  #
+  # NOTE: The special variables `$~` and `$1`, `$2`, ... are not supported.
+  def gsub(regex : RegexLiteral, & : StringLiteral, ArrayLiteral(StringLiteral | NilLiteral) -> _) : {{klass}}
+  end
+
+  # Similar to `String#gsub`.
+  def gsub(regex : RegexLiteral, replacement : StringLiteral) : {{klass}}
+  end
+
+  # Similar to `String#includes?`.
+  def includes?(search : StringLiteral | CharLiteral) : BoolLiteral
+  end
+
+  # Matches the given *regex* against this string and returns a capture hash, or
+  # `nil` if a match cannot be found.
+  #
+  # The capture hash has the same form as `Regex::MatchData#to_h`.
+  def match(regex : RegexLiteral) : HashLiteral(NumberLiteral | StringLiteral, StringLiteral | NilLiteral)
+  end
+
+  # Returns an array of capture hashes for each match of *regex* in this string.
+  #
+  # Capture hashes have the same form as `Regex::MatchData#to_h`.
+  def scan(regex : RegexLiteral) : ArrayLiteral(HashLiteral(NumberLiteral | StringLiteral, StringLiteral | NilLiteral))
+  end
+
+  # Similar to `String#size`.
+  def size : NumberLiteral
+  end
+
+  # Similar to `String#lines`.
+  def lines : ArrayLiteral(StringLiteral)
+  end
+
+  # Similar to `String#split()`.
+  def split : ArrayLiteral(StringLiteral)
+  end
+
+  # Similar to `String#split(String)`.
+  def split(node : StringLiteral) : ArrayLiteral(StringLiteral)
+  end
+
+  # Similar to `String#split(Char)`.
+  def split(node : CharLiteral) : ArrayLiteral(StringLiteral)
+  end
+
+  # Similar to `String#split(Regex)`.
+  def split(node : RegexLiteral) : ArrayLiteral(StringLiteral)
+  end
+
+  # Similar to `String#split(String)`.
+  @[Deprecated("Use `#split(StringLiteral)` instead")]
+  def split(node : ASTNode) : ArrayLiteral(StringLiteral)
+  end
+
+  # Similar to `String#starts_with?`.
+  def starts_with?(other : StringLiteral | CharLiteral) : BoolLiteral
+  end
+
+  # Similar to `String#strip`.
+  def strip : {{klass}}
+  end
+
+  # Similar to `String#titleize`.
+  def titleize : {{klass}}
+  end
+
+  # Similar to `String#to_i`.
+  def to_i(base = 10)
+  end
+
+  # Returns an expression that evaluates to a slice literal containing the
+  # UTF-16 code units of this string, plus an extra trailing null character.
+  # This null character is not part of the slice, but ensures that calling
+  # `#to_unsafe` always results in a properly null-terminated C string.
+  #
+  # ```
+  # {{ "abc😂".to_utf16 }} # => ::Slice(::UInt16).literal(97, 98, 99, 55357, 56834, 0)[0, 5]
+  # ```
+  #
+  # WARNING: The return value is not necessarily a literal node.
+  @[Experimental("Slice literals are still under development. Join the discussion at [#2886](https://github.com/crystal-lang/crystal/issues/2886).")]
+  def to_utf16 : ASTNode
+  end
+
+  # Similar to `String#tr`.
+  def tr(from : StringLiteral, to : StringLiteral) : {{klass}}
+  end
+
+  # Similar to `String#underscore`.
+  def underscore : {{klass}}
+  end
+
+  # Similar to `String#upcase`.
+  def upcase : {{klass}}
+  end
+end
+
 # The `Macros` module is a fictitious module used to document macros
 # and macro methods.
 #
@@ -36,8 +195,51 @@ module Crystal::Macros
   def flag?(name) : BoolLiteral
   end
 
+  # Returns whether a [compile-time flag](https://crystal-lang.org/docs/syntax_and_semantics/compile_time_flags.html)
+  # is set for the *host* platform, which can differ from the target platform
+  # (`flag?`) during cross-compilation.
+  #
+  # ```
+  # {{ host_flag?(:win32) }} # true or false
+  # ```
+  def host_flag?(name) : BoolLiteral
+  end
+
+  # Parses *type_name* into a `Path`, `Generic` (also used for unions), `ProcNotation`, or `Metaclass`.
+  #
+  # The `#resolve` method could then be used to resolve the value into a `TypeNode`, if the *type_name* represents a type,
+  # otherwise the value of the constant.
+  #
+  # A compile time error is raised if the type/constant does not actually exist,
+  # or if a required generic argument was not provided.
+  #
+  # ```
+  # class Foo; end
+  #
+  # struct Some::Namespace::Foo; end
+  #
+  # module Bar(T); end
+  #
+  # MY_CONST = 1234
+  #
+  # {{ parse_type("Foo").resolve.class? }}                                   # => true
+  # {{ parse_type("Some::Namespace::Foo").resolve.struct? }}                 # => true
+  # {{ parse_type("Foo|Some::Namespace::Foo").resolve.union_types.size }}    # => 2
+  # {{ parse_type("Bar(Int32)|Foo").resolve.union_types[0].type_vars.size }} # => 1
+  # {{ parse_type("MY_CONST").resolve }}                                     # => 1234
+  #
+  # {{ parse_type("MissingType").resolve }}   # Error: undefined constant MissingType
+  # {{ parse_type("UNKNOWN_CONST").resolve }} # Error: undefined constant UNKNOWN_CONST
+  # ```
+  def parse_type(type_name : StringLiteral) : Path | Generic | ProcNotation | Metaclass
+  end
+
   # Prints AST nodes at compile-time. Useful for debugging macros.
   def puts(*expressions) : Nop
+  end
+
+  # Prints AST nodes at compile-time. Useful for debugging macros.
+  def print(*expressions) : Nop
   end
 
   # Same as `puts`.
@@ -58,15 +260,36 @@ module Crystal::Macros
 
   # Executes a system command and returns the output as a `MacroId`.
   # Gives a compile-time error if the command failed to execute.
+  #
+  # It is impossible to call this method with any regular call syntax. There is an associated literal type which calls the method with the literal content as command:
+  #
+  # ```
+  # {{ `echo hi` }} # => "hi\n"
+  # ```
+  #
+  # See [`Command` literals](https://crystal-lang.org/reference/syntax_and_semantics/literals/command.html) in the language reference.
   def `(command) : MacroId
   end
 
-  # :ditto:
+  # Executes a system command and returns the output as a `MacroId`.
+  # Gives a compile-time error if the command failed to execute.
+  #
+  # ```
+  # {{ system("echo hi") }} # => "hi\n"
+  # ```
   def system(command) : MacroId
   end
 
   # Gives a compile-time error with the given *message*.
   def raise(message) : NoReturn
+  end
+
+  # Emits a compile-time warning with the given *message*.
+  def warning(message : StringLiteral) : NilLiteral
+  end
+
+  # Returns `true` if the given *filename* exists, `false` otherwise.
+  def file_exists?(filename) : BoolLiteral
   end
 
   # Reads a file and returns a `StringLiteral` with its contents.
@@ -94,8 +317,8 @@ module Crystal::Macros
   #
   # The file denoted by *filename* must be a valid Crystal program.
   # This macro invocation passes *args* to the program as regular
-  # program arguments. The program must output a valid Crystal expression.
-  # This output is the result of this macro invocation, as a `MacroId`.
+  # program arguments. This output is the result of this macro invocation,
+  # as a `MacroId`.
   #
   # The `run` macro is useful when the subset of available macro methods
   # are not enough for your purposes and you need something more powerful.
@@ -147,6 +370,43 @@ module Crystal::Macros
   # end
   # ```
   def skip_file : Nop
+  end
+
+  # Returns the size of the given *type* as number of bytes.
+  #
+  # For definition purposes, a type is considered to be **stable** if its size
+  # and alignment do not change as new code is being processed. Currently, all
+  # Crystal types are stable, _except_ the following:
+  #
+  # * Structs, e.g. `Bytes`
+  # * `ReferenceStorage` instances
+  # * Modules, e.g. `Math` (however, `Math.class` is stable)
+  # * Uninstantiated generic types, e.g. `Array`
+  # * `StaticArray`, `Tuple`, `NamedTuple` instances with unstable element types
+  # * Unions containing any unstable types
+  #
+  # *type* must be a constant referring to a stable type. It cannot be evaluated
+  # at macro evaluation time, nor a `typeof` expression.
+  #
+  # ```
+  # {{ sizeof(Int32) }} # => 4
+  # {{ sizeof(Void*) }} # usually 4 or 8
+  # ```
+  def __crystal_pseudo_sizeof(type) : NumberLiteral
+  end
+
+  # Returns the alignment of the given *type* as number of bytes.
+  #
+  # *type* must be a constant referring to a stable type. It cannot be evaluated
+  # at macro evaluation time, nor a `typeof` expression.
+  #
+  # See `sizeof` for the definition of a stable type.
+  #
+  # ```
+  # {{ alignof(Int32) }} # => 4
+  # {{ alignof(Void*) }} # usually 4 or 8
+  # ```
+  def __crystal_pseudo_alignof(type) : NumberLiteral
   end
 
   # This is the base class of all AST nodes. This methods are
@@ -250,9 +510,47 @@ module Crystal::Macros
     def !=(other : ASTNode) : BoolLiteral
     end
 
-    # Gives a compile-time error with the given *message*. This will
-    # highlight this node in the error message.
+    # Gives a compile-time error with the given *message*.
+    # This will highlight this node in the error message.
     def raise(message) : NoReturn
+    end
+
+    # Emits a compile-time warning with the given *message*.
+    # This will highlight this node in the warning message.
+    def warning(message : StringLiteral) : NilLiteral
+    end
+
+    # Returns a `StringLiteral` that contains the documentation comments attached to this node, or an empty string if there are none.
+    #
+    # WARNING: The return value will be an empty string when executed outside of the `crystal docs` command.
+    def doc : StringLiteral
+    end
+
+    # Returns a `MacroId` that contains the documentation comments attached to this node, or an empty `MacroId` if there are none.
+    # Each line is prefixed with a `#` character to allow the output to be used directly within another node's documentation comment.
+    #
+    # A common use case is combining this method with the `@caller` macro instance variable in order to allow [merging macro expansion and call comments](https://crystal-lang.org/reference/syntax_and_semantics/macros/index.html#merging-expansion-and-call-comments).
+    #
+    # WARNING: The return value will be empty when executed outside of the `crystal docs` command.
+    def doc_comment : MacroId
+    end
+
+    # Returns `true` if this node's type is the given *type* or any of its
+    # subclasses.
+    #
+    # *type* always refers to an AST node type, never a type in the program.
+    #
+    # ```
+    # {{ 1.is_a?(NumberLiteral) }} # => true
+    # {{ 1.is_a?(BoolLiteral) }}   # => false
+    # {{ 1.is_a?(ASTNode) }}       # => true
+    # {{ 1.is_a?(Int32) }}         # => false
+    # ```
+    def __crystal_pseudo_is_a?(type : TypeNode) : BoolLiteral
+    end
+
+    # Returns `true` if this node is a `NilLiteral` or `Nop`.
+    def __crystal_pseudo_nil? : BoolLiteral
     end
   end
 
@@ -272,6 +570,10 @@ module Crystal::Macros
 
   # Any number literal.
   class NumberLiteral < ASTNode
+    # Returns `true` if value is 0, `false` otherwise.
+    def zero? : BoolLiteral
+    end
+
     # Compares this node's value to another node's value.
     def <(other : NumberLiteral) : BoolLiteral
     end
@@ -354,8 +656,16 @@ module Crystal::Macros
     def ~ : NumberLiteral
     end
 
+    # Same as `Int#chr`
+    def chr : CharLiteral
+    end
+
     # The type of the literal: `:i32`, `:u16`, `:f32`, `:f64`, etc.
     def kind : SymbolLiteral
+    end
+
+    # Returns the value of this number without a type suffix.
+    def to_number : MacroId
     end
   end
 
@@ -364,21 +674,15 @@ module Crystal::Macros
     # Returns a `MacroId` for this character's contents.
     def id : MacroId
     end
+
+    # Similar to `Char#ord`.
+    def ord : NumberLiteral
+    end
   end
 
   # A string literal.
   class StringLiteral < ASTNode
-    # Returns a `MacroId` for this string's contents.
-    def id : MacroId
-    end
-
-    # Similar to `String#[]`.
-    def [](range : RangeLiteral) : StringLiteral
-    end
-
-    # Similar to `String#=~`.
-    def =~(range : RegexLiteral) : BoolLiteral
-    end
+    def_string_methods StringLiteral
 
     # Similar to `String#>`
     def >(other : StringLiteral | MacroId) : BoolLiteral
@@ -388,88 +692,8 @@ module Crystal::Macros
     def <(other : StringLiteral | MacroId) : BoolLiteral
     end
 
-    # Similar to `String#+`.
-    def +(other : StringLiteral | CharLiteral) : StringLiteral
-    end
-
-    # Similar to `String#camelcase`.
-    def camelcase(*, lower : BoolLiteral = false) : StringLiteral
-    end
-
-    # Similar to `String#capitalize`.
-    def capitalize : StringLiteral
-    end
-
-    # Similar to `String#chars`.
-    def chars : ArrayLiteral(CharLiteral)
-    end
-
-    # Similar to `String#chomp`.
-    def chomp : StringLiteral
-    end
-
-    # Similar to `String#count`.
-    def count(other : CharLiteral) : NumberLiteral
-    end
-
-    # Similar to `String#downcase`.
-    def downcase : StringLiteral
-    end
-
-    # Similar to `String#empty?`.
-    def empty? : BoolLiteral
-    end
-
-    # Similar to `String#ends_with?`.
-    def ends_with?(other : StringLiteral | CharLiteral) : BoolLiteral
-    end
-
-    # Similar to `String#gsub`.
-    def gsub(regex : RegexLiteral, replacement : StringLiteral) : StringLiteral
-    end
-
-    # Similar to `String#includes?`.
-    def includes?(search : StringLiteral | CharLiteral) : BoolLiteral
-    end
-
-    # Similar to `String#size`.
-    def size : NumberLiteral
-    end
-
-    # Similar to `String#lines`.
-    def lines : ArrayLiteral(StringLiteral)
-    end
-
-    # Similar to `String#split`.
-    def split : ArrayLiteral(StringLiteral)
-    end
-
-    # Similar to `String#split`.
-    def split(node : ASTNode) : ArrayLiteral(StringLiteral)
-    end
-
-    # Similar to `String#starts_with?`.
-    def starts_with?(other : StringLiteral | CharLiteral) : BoolLiteral
-    end
-
-    # Similar to `String#strip`.
-    def strip : StringLiteral
-    end
-
-    # Similar to `String#to_i`.
-    def to_i(base = 10)
-    end
-
-    # Similar to `String#tr`.
-    def tr(from : StringLiteral, to : StringLiteral) : StringLiteral
-    end
-
-    # Similar to `String#underscore`.
-    def underscore : StringLiteral
-    end
-
-    # Similar to `String#upcase`.
-    def upcase : StringLiteral
+    # Similar to `String#*`.
+    def *(other : NumberLiteral) : StringLiteral
     end
   end
 
@@ -485,95 +709,17 @@ module Crystal::Macros
 
   # A symbol literal.
   class SymbolLiteral < ASTNode
-    # Returns a `MacroId` for this symbol's contents.
-    def id : MacroId
-    end
-
-    # Similar to `String#[]`.
-    def [](range : RangeLiteral) : SymbolLiteral
-    end
-
-    # Similar to `String#=~`.
-    def =~(range : RegexLiteral) : BoolLiteral
-    end
-
-    # Similar to `String#+`.
-    def +(other : StringLiteral | CharLiteral) : SymbolLiteral
-    end
-
-    # Similar to `String#capitalize`.
-    def capitalize : SymbolLiteral
-    end
-
-    # Similar to `String#chars`.
-    def chars : ArrayLiteral(CharLiteral)
-    end
-
-    # Similar to `String#chomp`.
-    def chomp : SymbolLiteral
-    end
-
-    # Similar to `String#downcase`.
-    def downcase : SymbolLiteral
-    end
-
-    # Similar to `String#empty?`.
-    def empty? : BoolLiteral
-    end
-
-    # Similar to `String#ends_with?`.
-    def ends_with?(other : StringLiteral | CharLiteral) : BoolLiteral
-    end
-
-    # Similar to `String#gsub`.
-    def gsub(regex : RegexLiteral, replacement : StringLiteral) : SymbolLiteral
-    end
-
-    # Similar to `String#includes?`.
-    def includes?(search : StringLiteral | CharLiteral) : BoolLiteral
-    end
-
-    # Similar to `String#size`.
-    def size : NumberLiteral
-    end
-
-    # Similar to `String#lines`.
-    def lines : ArrayLiteral(StringLiteral)
-    end
-
-    # Similar to `String#split`.
-    def split : ArrayLiteral(StringLiteral)
-    end
-
-    # Similar to `String#split`.
-    def split(node : ASTNode) : ArrayLiteral(StringLiteral)
-    end
-
-    # Similar to `String#starts_with?`.
-    def starts_with?(other : StringLiteral | CharLiteral) : BoolLiteral
-    end
-
-    # Similar to `String#strip`.
-    def strip : SymbolLiteral
-    end
-
-    # Similar to `String#tr`.
-    def tr(from : StringLiteral, to : StringLiteral) : SymbolLiteral
-    end
-
-    # Similar to `String#upcase`.
-    def upcase : SymbolLiteral
-    end
+    def_string_methods SymbolLiteral
   end
 
   # An array literal.
   class ArrayLiteral < ASTNode
     # Similar to `Enumerable#any?`
-    def any?(&block) : BoolLiteral
+    def any?(&) : BoolLiteral
     end
 
     # Similar to `Enumerable#all?`
-    def all?(&block) : BoolLiteral
+    def all?(&) : BoolLiteral
     end
 
     # Returns a `MacroId` with all of this array's elements joined
@@ -595,7 +741,7 @@ module Crystal::Macros
     end
 
     # Similar to `Enumerable#find`
-    def find(&block) : ASTNode | NilLiteral
+    def find(&) : ASTNode | NilLiteral
     end
 
     # Similar to `Array#first`, but returns a `NilLiteral` if the array is empty.
@@ -619,27 +765,35 @@ module Crystal::Macros
     end
 
     # Similar to `Enumerable#map`
-    def map(&block) : ArrayLiteral
+    def map(&) : ArrayLiteral
     end
 
     # Similar to `Enumerable#map_with_index`
-    def map_with_index(&block) : ArrayLiteral
+    def map_with_index(&) : ArrayLiteral
+    end
+
+    # Similar to `Array#each`
+    def each(&) : NilLiteral
+    end
+
+    # Similar to `Enumerable#each_with_index`
+    def each_with_index(&) : NilLiteral
     end
 
     # Similar to `Enumerable#select`
-    def select(&block) : ArrayLiteral
+    def select(&) : ArrayLiteral
     end
 
     # Similar to `Enumerable#reject`
-    def reject(&block) : ArrayLiteral
+    def reject(&) : ArrayLiteral
     end
 
     # Similar to `Enumerable#reduce`
-    def reduce(&block) : ASTNode
+    def reduce(&) : ASTNode
     end
 
     # Similar to `Enumerable#reduce`
-    def reduce(memo : ASTNode, &block) : ASTNode
+    def reduce(memo : ASTNode, &) : ASTNode
     end
 
     # Similar to `Array#shuffle`
@@ -651,19 +805,27 @@ module Crystal::Macros
     end
 
     # Similar to `Array#sort_by`
-    def sort_by(&block) : ArrayLiteral
+    def sort_by(&) : ArrayLiteral
     end
 
     # Similar to `Array#uniq`
     def uniq : ArrayLiteral
     end
 
-    # Similar to `Array#[]`, but returns `NilLiteral` on out of bounds.
+    # Similar to `Array#[]?(Int)`.
     def [](index : NumberLiteral) : ASTNode
     end
 
+    # Similar to `Array#[]?(Range)`.
+    def [](index : RangeLiteral) : ArrayLiteral(ASTNode) | NilLiteral
+    end
+
+    # Similar to `Array#[]?(Int, Int)`.
+    def [](start : NumberLiteral, count : NumberLiteral) : ArrayLiteral(ASTNode) | NilLiteral
+    end
+
     # Similar to `Array#[]=`.
-    def []=(index : NumberLiteral, value : ASTNode)
+    def []=(index : NumberLiteral, value : ASTNode) : ASTNode
     end
 
     # Similar to `Array#unshift`.
@@ -680,6 +842,14 @@ module Crystal::Macros
 
     # Similar to `Array#+`.
     def +(other : ArrayLiteral) : ArrayLiteral
+    end
+
+    # Similar to `Array#-`.
+    def -(other : ArrayLiteral) : ArrayLiteral
+    end
+
+    # Similar to `Array#*`
+    def *(other : NumberLiteral) : ArrayLiteral
     end
 
     # Returns the type specified at the end of the array literal, if any.
@@ -699,6 +869,10 @@ module Crystal::Macros
   class HashLiteral < ASTNode
     # Similar to `Hash#clear`
     def clear : HashLiteral
+    end
+
+    # Similar to `Hash#each`
+    def each(&) : NilLiteral
     end
 
     # Similar to `Hash#empty?`
@@ -722,15 +896,35 @@ module Crystal::Macros
     end
 
     # Similar to `Hash#map`
-    def map : ArrayLiteral
+    def map(&) : ArrayLiteral
     end
 
-    # Similar to `Hash#[]`
+    # Similar to `Hash#select`
+    def select(&) : HashLiteral
+    end
+
+    # Returns a new `HashLiteral` with only the provided *keys*.
+    def select(*keys : ASTNode) : HashLiteral
+    end
+
+    # Similar to `Hash#reject`
+    def reject(&) : HashLiteral
+    end
+
+    # Returns a new `HashLiteral` without the provided *keys*.
+    def reject(*keys : ASTNode) : HashLiteral
+    end
+
+    # Similar to `Hash#[]?`
     def [](key : ASTNode) : ASTNode
     end
 
     # Similar to `Hash#[]=`
-    def []=(key : ASTNode) : ASTNode
+    def []=(key : ASTNode, value : ASTNode) : ASTNode
+    end
+
+    # Similar to `Hash#has_hey?`
+    def has_key?(key : ASTNode) : BoolLiteral
     end
 
     # Returns the type specified at the end of the Hash literal, if any.
@@ -764,6 +958,14 @@ module Crystal::Macros
 
   # A named tuple literal.
   class NamedTupleLiteral < ASTNode
+    # Similar to `NamedTuple#each`
+    def each(&) : NilLiteral
+    end
+
+    # Similar to `NamedTuple#each_with_index`
+    def each_with_index(&) : NilLiteral
+    end
+
     # Similar to `NamedTuple#empty?`
     def empty? : BoolLiteral
     end
@@ -785,7 +987,23 @@ module Crystal::Macros
     end
 
     # Similar to `NamedTuple#map`
-    def map : ArrayLiteral
+    def map(&) : ArrayLiteral
+    end
+
+    # Similar to `Hash#select`
+    def select(&) : NamedTupleLiteral
+    end
+
+    # Returns a new `NamedTupleLiteral` with only the provided *keys*.
+    def select(*keys : SymbolLiteral | StringLiteral | MacroId) : NamedTupleLiteral
+    end
+
+    # Similar to `Hash#reject`
+    def reject(&) : NamedTupleLiteral
+    end
+
+    # Returns a new `NamedTupleLiteral` without the provided *keys*.
+    def reject(*keys : SymbolLiteral | StringLiteral | MacroId) : NamedTupleLiteral
     end
 
     # Similar to `HashLiteral#double_splat`
@@ -797,7 +1015,11 @@ module Crystal::Macros
     end
 
     # Adds or replaces a key.
-    def []=(key : SymbolLiteral | StringLiteral | MacroId) : ASTNode
+    def []=(key : SymbolLiteral | StringLiteral | MacroId, value : ASTNode) : ASTNode
+    end
+
+    # Similar to `NamedTuple#has_key?`
+    def has_key?(key : SymbolLiteral | StringLiteral | MacroId) : ASTNode
     end
   end
 
@@ -805,6 +1027,10 @@ module Crystal::Macros
   class RangeLiteral < ASTNode
     # Similar to `Range#begin`
     def begin : ASTNode
+    end
+
+    # Similar to `Range#each`
+    def each(&) : NilLiteral
     end
 
     # Similar to `Range#end`
@@ -817,7 +1043,7 @@ module Crystal::Macros
 
     # Similar to `Enumerable#map` for a `Range`.
     # Only works on ranges of `NumberLiteral`s considered as integers.
-    def map : ArrayLiteral
+    def map(&) : ArrayLiteral
     end
 
     # Similar to `Enumerable#to_a` for a `Range`.
@@ -842,6 +1068,140 @@ module Crystal::Macros
   #
   # Its macro methods are nearly the same as `ArrayLiteral`.
   class TupleLiteral < ASTNode
+    # Similar to `Enumerable#any?`
+    def any?(&) : BoolLiteral
+    end
+
+    # Similar to `Enumerable#all?`
+    def all?(&) : BoolLiteral
+    end
+
+    # Returns a `MacroId` with all of this tuple's elements joined
+    # by commas.
+    #
+    # If *trailing_string* is given, it will be appended to
+    # the result unless this tuple is empty. This lets you
+    # splat a tuple and optionally write a trailing comma
+    # if needed.
+    def splat(trailing_string : StringLiteral = nil) : MacroId
+    end
+
+    # Similar to `Tuple#empty?`
+    def empty? : BoolLiteral
+    end
+
+    # Similar to `Enumerable#find`
+    def find(&) : ASTNode | NilLiteral
+    end
+
+    # Similar to `Tuple#first`, but returns a `NilLiteral` if the tuple is empty.
+    def first : ASTNode | NilLiteral
+    end
+
+    # Similar to `Enumerable#includes?(obj)`.
+    def includes?(node : ASTNode) : BoolLiteral
+    end
+
+    # Similar to `Enumerable#join`
+    def join(separator) : StringLiteral
+    end
+
+    # Similar to `Tuple#last`, but returns a `NilLiteral` if the tuple is empty.
+    def last : ASTNode | NilLiteral
+    end
+
+    # Similar to `Tuple#size`
+    def size : NumberLiteral
+    end
+
+    # Similar to `Enumerable#map`
+    def map(&) : TupleLiteral
+    end
+
+    # Similar to `Enumerable#map_with_index`
+    def map_with_index(&) : TupleLiteral
+    end
+
+    # Similar to `Tuple#each`
+    def each(&) : NilLiteral
+    end
+
+    # Similar to `Enumerable#each_with_index`
+    def each_with_index(&) : NilLiteral
+    end
+
+    # Similar to `Enumerable#select`
+    def select(&) : TupleLiteral
+    end
+
+    # Similar to `Enumerable#reject`
+    def reject(&) : TupleLiteral
+    end
+
+    # Similar to `Enumerable#reduce`
+    def reduce(&) : ASTNode
+    end
+
+    # Similar to `Enumerable#reduce`
+    def reduce(memo : ASTNode, &) : ASTNode
+    end
+
+    # Similar to `Array#shuffle`
+    def shuffle : TupleLiteral
+    end
+
+    # Similar to `Array#sort`
+    def sort : TupleLiteral
+    end
+
+    # Similar to `Array#sort_by`
+    def sort_by(&) : TupleLiteral
+    end
+
+    # Similar to `Array#uniq`
+    def uniq : TupleLiteral
+    end
+
+    # Similar to `Tuple#[]?(Int)`.
+    def [](index : NumberLiteral) : ASTNode
+    end
+
+    # Similar to `Tuple#[]?(Range)`.
+    def [](index : RangeLiteral) : TupleLiteral | NilLiteral
+    end
+
+    # Similar to `Array#[]?(Int, Int)`, but returns another `TupleLiteral`
+    # instead of an `ArrayLiteral`.
+    def [](start : NumberLiteral, count : NumberLiteral) : TupleLiteral | NilLiteral
+    end
+
+    # Similar to `Array#[]=`.
+    def []=(index : NumberLiteral, value : ASTNode) : ASTNode
+    end
+
+    # Similar to `Array#unshift`.
+    def unshift(value : ASTNode) : TupleLiteral
+    end
+
+    # Similar to `Array#push`.
+    def push(value : ASTNode) : TupleLiteral
+    end
+
+    # Similar to `Array#<<`.
+    def <<(value : ASTNode) : TupleLiteral
+    end
+
+    # Similar to `Tuple#+`.
+    def +(other : TupleLiteral) : TupleLiteral
+    end
+
+    # Similar to `Array#-`.
+    def -(other : TupleLiteral) : TupleLiteral
+    end
+
+    # Similar to `Tuple#*`
+    def *(other : NumberLiteral) : TupleLiteral
+    end
   end
 
   # A fictitious node representing a variable or instance
@@ -877,10 +1237,19 @@ module Crystal::Macros
     # attached to this variable, or an empty `ArrayLiteral` if there are none.
     def annotations(type : TypeNode) : ArrayLiteral(Annotation)
     end
+
+    # Returns an array of all annotations attached to this
+    # variable, or an empty `ArrayLiteral` if there are none.
+    def annotations : ArrayLiteral(Annotation)
+    end
   end
 
   # An annotation on top of a type or variable.
   class Annotation < ASTNode
+    # Returns the name of this annotation.
+    def name : Path
+    end
+
     # Returns the value of a positional argument,
     # or NilLiteral if out of bounds.
     def [](index : NumberLiteral) : ASTNode
@@ -942,6 +1311,10 @@ module Crystal::Macros
 
     # Returns this call's receiver, if any.
     def receiver : ASTNode | Nop
+    end
+
+    # Returns `true` if this call refers to a global method (starts with `::`).
+    def global? : BoolLiteral
     end
 
     # Returns this call's arguments.
@@ -1065,6 +1438,21 @@ module Crystal::Macros
 
   # A def argument.
   class Arg < ASTNode
+    # Returns the last `Annotation` with the given `type`
+    # attached to this arg or `NilLiteral` if there are none.
+    def annotation(type : TypeNode) : Annotation | NilLiteral
+    end
+
+    # Returns an array of annotations with the given `type`
+    # attached to this arg, or an empty `ArrayLiteral` if there are none.
+    def annotations(type : TypeNode) : ArrayLiteral(Annotation)
+    end
+
+    # Returns an array of all annotations attached to this
+    # arg, or an empty `ArrayLiteral` if there are none.
+    def annotations : ArrayLiteral(Annotation)
+    end
+
     # Returns the external name of this argument.
     #
     # For example, for `def write(to file)` returns `to`.
@@ -1094,6 +1482,16 @@ module Crystal::Macros
 
     # Returns the output type, or nil if there is no return type.
     def output : ASTNode | NilLiteral
+    end
+
+    # Resolves this proc notation to a `TypeNode` if it denotes a type,
+    # or otherwise gives a compile-time error.
+    def resolve : ASTNode
+    end
+
+    # Resolves this proc notation to a `TypeNode` if it denotes a type,
+    # or otherwise returns a `NilLiteral`.
+    def resolve? : ASTNode | NilLiteral
     end
   end
 
@@ -1127,6 +1525,11 @@ module Crystal::Macros
     def return_type : ASTNode | Nop
     end
 
+    # Returns the free variables of this method, or an empty `ArrayLiteral` if
+    # there are none.
+    def free_vars : ArrayLiteral(MacroId)
+    end
+
     # Returns the body of this method.
     def body : ASTNode
     end
@@ -1136,18 +1539,48 @@ module Crystal::Macros
     def receiver : ASTNode | Nop
     end
 
+    # Returns `true` is this method is declared as abstract, `false` otherwise.
+    def abstract? : BoolLiteral
+    end
+
     # Returns the visibility of this def: `:public`, `:protected` or `:private`.
     def visibility : SymbolLiteral
     end
 
     # Returns the last `Annotation` with the given `type`
-    # attached to this variable or `NilLiteral` if there are none.
+    # attached to this method or `NilLiteral` if there are none.
     def annotation(type : TypeNode) : Annotation | NilLiteral
     end
 
     # Returns an array of annotations with the given `type`
-    # attached to this variable, or an empty `ArrayLiteral` if there are none.
+    # attached to this method, or an empty `ArrayLiteral` if there are none.
     def annotations(type : TypeNode) : ArrayLiteral(Annotation)
+    end
+
+    # Returns an array of all annotations attached to this
+    # method, or an empty `ArrayLiteral` if there are none.
+    def annotations : ArrayLiteral(Annotation)
+    end
+  end
+
+  # A fictitious node representing the body of a `Def` marked with
+  # `@[Primitive]`.
+  class Primitive < ASTNode
+    # Returns the name of the primitive.
+    #
+    # This is identical to the argument to the associated `@[Primitive]`
+    # annotation.
+    #
+    # ```
+    # module Foo
+    #   @[Primitive(:abc)]
+    #   def foo
+    #   end
+    # end
+    #
+    # {{ Foo.methods.first.body.name }} # => :abc
+    # ```
+    def name : SymbolLiteral
     end
   end
 
@@ -1198,15 +1631,55 @@ module Crystal::Macros
   end
 
   # A `sizeof` expression.
+  #
+  # Every expression `node` is equivalent to:
+  #
+  # ```
+  # sizeof({{ node.exp }})
+  # ```
   class SizeOf < UnaryExpression
   end
 
   # An `instance_sizeof` expression.
+  #
+  # Every expression `node` is equivalent to:
+  #
+  # ```
+  # instance_sizeof({{ node.exp }})
+  # ```
   class InstanceSizeOf < UnaryExpression
+  end
+
+  # A `alignof` expression.
+  #
+  # Every expression `node` is equivalent to:
+  #
+  # ```
+  # alignof({{ node.exp }})
+  # ```
+  class AlignOf < UnaryExpression
+  end
+
+  # An `instance_alignof` expression.
+  #
+  # Every expression `node` is equivalent to:
+  #
+  # ```
+  # instance_alignof({{ node.exp }})
+  # ```
+  class InstanceAlignOf < UnaryExpression
   end
 
   # An `out` expression.
   class Out < UnaryExpression
+  end
+
+  # A splat expression: `*exp`.
+  class Splat < UnaryExpression
+  end
+
+  # A double splat expression: `**exp`.
+  class DoubleSplat < UnaryExpression
   end
 
   # An `offsetof` expression.
@@ -1215,8 +1688,8 @@ module Crystal::Macros
     def type : ASTNode
     end
 
-    # Returns the instance variable used in this `offsetof` expression.
-    def instance_var : ASTNode
+    # Returns the offset argument used in this `offsetof` expression.
+    def offset : ASTNode
     end
   end
 
@@ -1260,7 +1733,7 @@ module Crystal::Macros
     end
   end
 
-  # A `when` inside a `case`.
+  # A `when` or `in` inside a `case` or `select`.
   class When < ASTNode
     # Returns the conditions of this `when`.
     def conds : ArrayLiteral
@@ -1268,6 +1741,10 @@ module Crystal::Macros
 
     # Returns the body of this `when`.
     def body : ASTNode
+    end
+
+    # Returns `true` if this is an `in`, or `false` if this is a `when`.
+    def exhaustive? : BoolLiteral
     end
   end
 
@@ -1282,13 +1759,39 @@ module Crystal::Macros
     end
 
     # Returns the `else` of this `case`.
-    def else : ArrayLiteral(When)
+    def else : ASTNode
+    end
+
+    # Returns whether this `case` is exhaustive (`case ... in`).
+    def exhaustive? : BoolLiteral
     end
   end
 
   # A `select` expression.
-  # class Select < ASTNode
+  #
+  # Every expression `node` is equivalent to:
+  #
+  # ```
+  # select
+  # {% for when_clause in node.whens %}
+  #   {{ when_clause }}
+  # {% end %}
+  # {% else_clause = node.else %}
+  # {% unless else_clause.is_a?(Nop) %}
+  #   else
+  #     {{ else_clause }}
+  # {% end %}
   # end
+  # ```
+  class Select < ASTNode
+    # Returns the `when`s of this `select`.
+    def whens : ArrayLiteral(When)
+    end
+
+    # Returns the `else` of this `select`.
+    def else : ASTNode
+    end
+  end
 
   # Node that represents an implicit object in:
   #
@@ -1306,6 +1809,11 @@ module Crystal::Macros
 
     # Returns `true` if this is a global path (starts with `::`)
     def global? : BoolLiteral
+    end
+
+    # Returns `true` if this is a global path (starts with `::`)
+    @[Deprecated("Use `#global?` instead")]
+    def global : BoolLiteral
     end
 
     # Resolves this path to a `TypeNode` if it denotes a type, to
@@ -1328,12 +1836,353 @@ module Crystal::Macros
   end
 
   # A class definition.
+  #
+  # Every class definition `node` is equivalent to:
+  #
+  # ```
+  # {% begin %}
+  #   {% "abstract".id if node.abstract? %} {{ node.kind }} {{ node.name }} {% if superclass = node.superclass %}< {{ superclass }}{% end %}
+  #     {{ node.body }}
+  #   end
+  # {% end %}
+  # ```
   class ClassDef < ASTNode
+    # Returns whether this node defines an abstract class or struct.
+    def abstract? : BoolLiteral
+    end
+
+    # Returns the keyword used to define this type.
+    #
+    # For `ClassDef` this is either `class` or `struct`.
+    def kind : MacroId
+    end
+
+    # Returns the name of this type definition.
+    #
+    # If this node defines a generic type, and *generic_args* is true, returns a
+    # `Generic` whose type arguments are `MacroId`s, possibly with a `Splat` at
+    # the splat index. Otherwise, this method returns a `Path`.
+    def name(*, generic_args : BoolLiteral = true) : Path | Generic
+    end
+
+    # Returns the superclass of this type definition, or a `Nop` if one isn't
+    # specified.
+    def superclass : ASTNode
+    end
+
+    # Returns the body of this type definition.
+    def body : ASTNode
+    end
+
+    # Returns an array of `MacroId`s of this type definition's generic type
+    # parameters.
+    #
+    # On a non-generic type definition, returns an empty array.
+    def type_vars : ArrayLiteral
+    end
+
+    # Returns the splat index of this type definition's generic type parameters.
+    #
+    # Returns `nil` if this type definition isn't generic or if there isn't a
+    # splat parameter.
+    def splat_index : NumberLiteral | NilLiteral
+    end
+
+    # Returns `true` if this node defines a struct, `false` if this node defines
+    # a class.
+    def struct? : BoolLiteral
+    end
   end
 
   # A module definition.
-  # class ModuleDef < ASTNode
+  #
+  # Every module definition `node` is equivalent to:
+  #
+  # ```
+  # {% begin %}
+  #   {{ node.kind }} {{ node.name }}
+  #     {{ node.body }}
+  #   end
+  # {% end %}
+  # ```
+  class ModuleDef < ASTNode
+    # Returns the keyword used to define this type.
+    #
+    # For `ModuleDef` this is always `module`.
+    def kind : MacroId
+    end
+
+    # Returns the name of this type definition.
+    #
+    # If this node defines a generic type, and *generic_args* is true, returns a
+    # `Generic` whose type arguments are `MacroId`s, possibly with a `Splat` at
+    # the splat index. Otherwise, this method returns a `Path`.
+    def name(*, generic_args : BoolLiteral = true) : Path | Generic
+    end
+
+    # Returns the body of this type definition.
+    def body : ASTNode
+    end
+
+    # Returns an array of `MacroId`s of this type definition's generic type
+    # parameters.
+    #
+    # On a non-generic type definition, returns an empty array.
+    def type_vars : ArrayLiteral
+    end
+
+    # Returns the splat index of this type definition's generic type parameters.
+    #
+    # Returns `nil` if this type definition isn't generic or if there isn't a
+    # splat parameter.
+    def splat_index : NumberLiteral | NilLiteral
+    end
+  end
+
+  # An enum definition.
+  #
+  # ```
+  # {% begin %}
+  #   {{ node.kind }} {{ node.name }} {% if base_type = node.base_type %}: {{ base_type }}{% end %}
+  #     {{ node.body }}
+  #   end
+  # {% end %}
+  # ```
+  class EnumDef < ASTNode
+    # Returns the keyword used to define this type.
+    #
+    # For `EnumDef` this is always `enum`.
+    def kind : MacroId
+    end
+
+    # Returns the name of this type definition.
+    #
+    # *generic_args* has no effect. It exists solely to match the interface of
+    # other related AST nodes.
+    def name(*, generic_args : BoolLiteral = true) : Path
+    end
+
+    # Returns the base type of this enum definition, or a `Nop` if one isn't
+    # specified.
+    def base_type : ASTNode
+    end
+
+    # Returns the body of this type definition.
+    def body : ASTNode
+    end
+  end
+
+  # An annotation definition.
+  #
+  # Every annotation definition `node` is equivalent to:
+  #
+  # ```
+  # {% begin %}
+  #   {{ node.kind }} {{ node.name }}
+  #     {{ node.body }}
+  #   end
+  # {% end %}
+  # ```
+  class AnnotationDef < ASTNode
+    # Returns the keyword used to define this type.
+    #
+    # For `AnnotationDef` this is always `annotation`.
+    def kind : MacroId
+    end
+
+    # Returns the name of this type definition.
+    #
+    # *generic_args* has no effect. It exists solely to match the interface of
+    # other related AST nodes.
+    def name(*, generic_args : BoolLiteral = true) : Path
+    end
+
+    # Returns the body of this type definition.
+    #
+    # Currently this is always a `Nop`, because annotation definitions cannot
+    # contain anything at all.
+    def body : Nop
+    end
+  end
+
+  # A lib definition.
+  #
+  # Every lib definition `node` is equivalent to:
+  #
+  # ```
+  # {% begin %}
+  #   {{ node.kind }} {{ node.name }}
+  #     {{ node.body }}
+  #   end
+  # {% end %}
+  # ```
+  class LibDef < ASTNode
+    # Returns the keyword used to define this type.
+    #
+    # For `LibDef` this is always `lib`.
+    def kind : MacroId
+    end
+
+    # Returns the name of this type definition.
+    #
+    # *generic_args* has no effect. It exists solely to match the interface of
+    # other related AST nodes.
+    def name(*, generic_args : BoolLiteral = true) : Path
+    end
+
+    # Returns the body of this type definition.
+    def body : ASTNode
+    end
+  end
+
+  # A struct or union definition inside a lib.
+  #
+  # Every type definition `node` is equivalent to:
+  #
+  # ```
+  # {% begin %}
+  #   {{ node.kind }} {{ node.name }}
+  #     {{ node.body }}
+  #   end
+  # {% end %}
+  # ```
+  class CStructOrUnionDef < ASTNode
+    # Returns whether this node defines a C union.
+    def union? : BoolLiteral
+    end
+
+    # Returns the keyword used to define this type.
+    #
+    # For `CStructOrUnionDef` this is either `struct` or `union`.
+    def kind : MacroId
+    end
+
+    # Returns the name of this type definition.
+    #
+    # *generic_args* has no effect. It exists solely to match the interface of
+    # other related AST nodes.
+    def name(*, generic_args : BoolLiteral = true) : Path
+    end
+
+    # Returns the body of this type definition.
+    def body : ASTNode
+    end
+  end
+
+  # A function declaration inside a lib, or a top-level C function definition.
+  #
+  # Every function `node` is equivalent to:
+  #
+  # ```
+  # fun {{ node.name }} {% if real_name = node.real_name %}= {{ real_name }}{% end %}(
+  #   {% for arg in node.args %} {{ arg }}, {% end %}
+  #   {% if node.variadic? %} ... {% end %}
+  # ) {% if return_type = node.return_type %}: {{ return_type }}{% end %}
+  # {% if node.has_body? %}
+  #   {{ body }}
   # end
+  # {% end %}
+  # ```
+  class FunDef < ASTNode
+    # Returns the name of the function in Crystal.
+    def name : MacroId
+    end
+
+    # Returns the real C name of the function, if any.
+    def real_name : StringLiteral | Nop
+    end
+
+    # Returns the parameters of the function.
+    #
+    # This does not include the variadic parameter.
+    def args : ArrayLiteral(Arg)
+    end
+
+    # Returns whether the function is variadic.
+    def variadic? : BoolLiteral
+    end
+
+    # Returns the return type of the function, if specified.
+    def return_type : ASTNode | Nop
+    end
+
+    # Returns the body of the function, if any.
+    #
+    # Both top-level funs and lib funs may return a `Nop`. Instead, `#has_body?`
+    # can be used to distinguish between the two.
+    #
+    # ```
+    # macro body_class(x)
+    #   {{ (x.is_a?(LibDef) ? x.body : x).body.class_name }}
+    # end
+    #
+    # body_class(lib MyLib
+    #   fun foo
+    # end) # => "Nop"
+    #
+    # body_class(fun foo
+    # end) # => "Nop"
+    # ```
+    def body : ASTNode | Nop
+    end
+
+    # Returns whether this function has a body.
+    #
+    # Top-level funs have a body, whereas lib funs do not.
+    #
+    # ```
+    # macro has_body(x)
+    #   {{ (x.is_a?(LibDef) ? x.body : x).has_body? }}
+    # end
+    #
+    # has_body(lib MyLib
+    #   fun foo
+    # end) # => false
+    #
+    # has_body(fun foo
+    # end) # => true
+    # ```
+    def has_body? : BoolLiteral
+    end
+  end
+
+  # A typedef inside a lib.
+  #
+  # Every typedef `node` is equivalent to:
+  #
+  # ```
+  # type {{ node.name }} = {{ node.type }}
+  # ```
+  class TypeDef < ASTNode
+    # Returns the name of the typedef.
+    def name : Path
+    end
+
+    # Returns the name of the type this typedef is equivalent to.
+    def type : ASTNode
+    end
+  end
+
+  # An external variable declaration inside a lib.
+  #
+  # Every variable `node` is equivalent to:
+  #
+  # ```
+  # ${{ node.name }} {% if real_name = node.real_name %}= {{ real_name }}{% end %} : {{ node.type }}
+  # ```
+  class ExternalVar < ASTNode
+    # Returns the name of the variable in Crystal, without the preceding `$`.
+    def name : MacroId
+    end
+
+    # Returns the real C name of the variable, if any.
+    def real_name : StringLiteral | Nop
+    end
+
+    # Returns the name of the variable's type.
+    def type : ASTNode
+    end
+  end
 
   # A `while` expression
   class While < ASTNode
@@ -1406,11 +2255,39 @@ module Crystal::Macros
     end
   end
 
-  # class Rescue < ASTNode
-  # end
+  # A `rescue` clause inside an exception handler.
+  class Rescue < ASTNode
+    # Returns this `rescue` clause's body.
+    def body : ASTNode
+    end
 
-  # class ExceptionHandler < ASTNode
-  # end
+    # Returns this `rescue` clause's exception types, if any.
+    def types : ArrayLiteral | NilLiteral
+    end
+
+    # Returns the variable name of the rescued exception, if any.
+    def name : MacroId | Nop
+    end
+  end
+
+  # A `begin ... end` expression with `rescue`, `else` and `ensure` clauses.
+  class ExceptionHandler < ASTNode
+    # Returns this exception handler's main body.
+    def body : ASTNode
+    end
+
+    # Returns this exception handler's `rescue` clauses, if any.
+    def rescues : ArrayLiteral(Rescue) | NilLiteral
+    end
+
+    # Returns this exception handler's `else` clause body, if any.
+    def else : ASTNode | Nop
+    end
+
+    # Returns this exception handler's `ensure` clause body, if any.
+    def ensure : ASTNode | Nop
+    end
+  end
 
   # A proc method, written like:
   # ```
@@ -1426,6 +2303,10 @@ module Crystal::Macros
     # Returns the body of this proc.
     def body : ASTNode
     end
+
+    # Returns the return type of this proc, if specified.
+    def return_type : ASTNode | Nop
+    end
   end
 
   # A proc pointer, like `->my_var.some_method(String)`
@@ -1440,6 +2321,11 @@ module Crystal::Macros
 
     # Returns the name of the method this proc points to.
     def name : MacroId
+    end
+
+    # Returns true if this proc pointer refers to a global method (starts with
+    # `::` and does not have a receiver).
+    def global? : BoolLiteral
     end
   end
 
@@ -1460,59 +2346,105 @@ module Crystal::Macros
     end
   end
 
-  # class Self < ASTNode
-  # end
+  # The `self` expression. May appear in code, such as in an instance method,
+  # and in type names.
+  class Self < ASTNode
+  end
 
-  # abstract class ControlExpression < ASTNode
-  # end
+  # The base class of control expressions.
+  abstract class ControlExpression < ASTNode
+    # Returns the argument to this control expression, if any.
+    #
+    # If multiple arguments are present, they are wrapped inside a single
+    # `TupleLiteral`.
+    def exp : ASTNode | Nop
+    end
+  end
 
-  # class Return < ControlExpression
-  # end
+  # A `return` expression.
+  class Return < ControlExpression
+  end
 
-  # class Break < ControlExpression
-  # end
+  # A `break` expression.
+  class Break < ControlExpression
+  end
 
-  # class Next < ControlExpression
-  # end
+  # A `next` expression.
+  class Next < ControlExpression
+  end
 
-  # class Yield < ASTNode
-  # end
+  # A `yield` expression.
+  class Yield < ASTNode
+    # Returns the arguments to this `yield`.
+    def expressions : ArrayLiteral
+    end
 
-  # class Include < ASTNode
-  # end
+    # Returns the scope of this `yield`, if any.
+    #
+    # This refers to the part after `with` in a `with ... yield` expression.
+    def scope : ASTNode | Nop
+    end
+  end
 
-  # class Extend < ASTNode
-  # end
+  # An `include` statement.
+  #
+  # Every statement `node` is equivalent to:
+  #
+  # ```
+  # include {{ node.name }}
+  # ```
+  class Include < ASTNode
+    # Returns the name of the type being included.
+    def name : ASTNode
+    end
+  end
 
-  # class LibDef < ASTNode
-  # end
+  # An `extend` statement.
+  #
+  # Every statement `node` is equivalent to:
+  #
+  # ```
+  # extend {{ node.name }}
+  # ```
+  class Extend < ASTNode
+    # Returns the name of the type being extended.
+    def name : ASTNode
+    end
+  end
 
-  # class FunDef < ASTNode
-  # end
+  # An `alias` statement.
+  #
+  # Every statement `node` is equivalent to:
+  #
+  # ```
+  # alias {{ node.name }} = {{ node.type }}
+  # ```
+  class Alias < ASTNode
+    # Returns the name of the alias.
+    def name : Path
+    end
 
-  # class TypeDef < ASTNode
-  # end
+    # Returns the name of the type this alias is equivalent to.
+    def type : ASTNode
+    end
+  end
 
-  # abstract class CStructOrUnionDef < ASTNode
-  # end
+  # A metaclass in a type expression: `T.class`
+  class Metaclass < ASTNode
+    # Returns the node representing the instance type of this metaclass.
+    def instance : ASTNode
+    end
 
-  # class StructDef < CStructOrUnionDef
-  # end
+    # Resolves this metaclass to a `TypeNode` if it denotes a type,
+    # or otherwise gives a compile-time error.
+    def resolve : ASTNode
+    end
 
-  # class UnionDef < CStructOrUnionDef
-  # end
-
-  # class EnumDef < ASTNode
-  # end
-
-  # class ExternalVar < ASTNode
-  # end
-
-  # class Alias < ASTNode
-  # end
-
-  # class Metaclass < ASTNode
-  # end
+    # Resolves this metaclass to a `TypeNode` if it denotes a type,
+    # or otherwise returns a `NilLiteral`.
+    def resolve? : ASTNode | NilLiteral
+    end
+  end
 
   # A cast call: `obj.as(to)`
   class Cast < ASTNode
@@ -1536,49 +2468,225 @@ module Crystal::Macros
     end
   end
 
-  # class TypeOf < ASTNode
-  # end
+  # A `typeof` expression.
+  #
+  # Every expression *node* is equivalent to:
+  #
+  # ```
+  # typeof({{ node.args.splat }})
+  # ```
+  class TypeOf < ASTNode
+    # Returns the arguments to this `typeof`.
+    def args : ArrayLiteral(ASTNode)
+    end
+  end
 
-  # class Attribute < ASTNode
-  # end
+  # A macro expression.
+  #
+  # Every expression *node* is equivalent to:
+  #
+  # ```
+  # {% if node.output? %}
+  #   \{{ {{ node.exp }} }}
+  # {% else %}
+  #   \{% {{ node.exp }} %}
+  # {% end %}
+  # ```
+  class MacroExpression < ASTNode
+    # Returns the expression inside this node.
+    def exp : ASTNode
+    end
 
-  # A macro expression,
-  # surrounded by {{ ... }} (output = true)
-  # or by {% ... %} (output = false)
-  # class MacroExpression < ASTNode
-  # end
+    # Returns whether this node interpolates the expression's result.
+    def output? : BoolLiteral
+    end
+  end
 
-  # Free text that is part of a macro
-  # class MacroLiteral < ASTNode
-  # end
+  # Free text that is part of a macro.
+  class MacroLiteral < ASTNode
+    # Returns the text of the literal.
+    def value : MacroId
+    end
+  end
 
-  # if inside a macro
-  # class MacroIf < ASTNode
-  # end
+  # An `if`/`unless` inside a macro, e.g.
+  #
+  # ```
+  # {% if cond %}
+  #   puts "Then"
+  # {% else %}
+  #   puts "Else"
+  # {% end %}
+  #
+  # {% unless cond %}
+  #   puts "Then"
+  # {% else %}
+  #   puts "Else"
+  # {% end %}
+  # ```
+  class MacroIf < ASTNode
+    # The condition of the `if` clause.
+    def cond : ASTNode
+    end
 
-  # for inside a macro:
-  # class MacroFor < ASTNode
-  # end
+    # The `then` branch of the `if`.
+    def then : ASTNode
+    end
 
-  # class Underscore < ASTNode
-  # end
+    # The `else` branch of the `if`.
+    def else : ASTNode
+    end
 
-  # A splat expression: `*exp`.
-  class Splat < ASTNode
-    # Returns the splatted expression.
+    # Returns `true` if this node represents an `unless` conditional, otherwise returns `false`.
+    def is_unless? : BoolLiteral
+    end
+  end
+
+  # A `for` loop inside a macro, e.g.
+  #
+  # ```
+  # {% for x in exp %}
+  #   puts {{x}}
+  # {% end %}
+  # ```
+  class MacroFor < ASTNode
+    # The variables declared after `for`.
+    def vars : ArrayLiteral(Var)
+    end
+
+    # The expression after `in`.
+    def exp : ASTNode
+    end
+
+    # The body of the `for` loop.
+    def body : ASTNode
+    end
+  end
+
+  # A macro fresh variable.
+  #
+  # Every variable `node` is equivalent to:
+  #
+  # ```
+  # {{ "%#{name}".id }}{% if expressions = node.expressions %}{{ "{#{expressions.splat}}".id }}{% end %}
+  # ```
+  class MacroVar < ASTNode
+    # Returns the name of the fresh variable.
+    def name : MacroId
+    end
+
+    # Returns the associated indices of the fresh variable.
+    def expressions : ArrayLiteral
+    end
+  end
+
+  # A verbatim expression.
+  #
+  # Every expression `node` is equivalent to:
+  #
+  # ```
+  # \{% verbatim do %}
+  #   {{ node.exp }}
+  # \{% end %}
+  # ```
+  class MacroVerbatim < UnaryExpression
+  end
+
+  # The `_` expression. May appear in code, such as an assignment target, and in
+  # type names.
+  class Underscore < ASTNode
+  end
+
+  # A pseudo constant used to provide information about source code location.
+  #
+  # Usually this node is resolved by the compiler. It appears unresolved when
+  # used as a default parameter value:
+  #
+  # ```
+  # # the `__FILE__` here is a `MagicConstant`
+  # def foo(file = __FILE__)
+  #   # the `__LINE__` here becomes a `NumberLiteral`
+  #   __LINE__
+  # end
+  # ```
+  class MagicConstant < ASTNode
+  end
+
+  # An inline assembly expression.
+  #
+  # Every assembly `node` is equivalent to:
+  #
+  # ```
+  # asm(
+  #   {{ node.text }} :
+  #   {{ node.outputs.splat }} :
+  #   {{ node.inputs.splat }} :
+  #   {{ node.clobbers.splat }} :
+  #   {% if node.volatile? %} "volatile", {% end %}
+  #   {% if node.alignstack? %} "alignstack", {% end %}
+  #   {% if node.intel? %} "intel", {% end %}
+  #   {% if node.can_throw? %} "unwind", {% end %}
+  # )
+  # ```
+  class Asm < ASTNode
+    # Returns the template string for this assembly expression.
+    def text : StringLiteral
+    end
+
+    # Returns an array of output operands for this assembly expression.
+    def outputs : ArrayLiteral(AsmOperand)
+    end
+
+    # Returns an array of input operands for this assembly expression.
+    def inputs : ArrayLiteral(AsmOperand)
+    end
+
+    # Returns an array of clobbered register names for this assembly expression.
+    def clobbers : ArrayLiteral(StringLiteral)
+    end
+
+    # Returns whether the assembly expression contains side effects that are
+    # not listed in `#outputs`, `#inputs`, and `#clobbers`.
+    def volatile? : BoolLiteral
+    end
+
+    # Returns whether the assembly expression requires stack alignment code.
+    def alignstack? : BoolLiteral
+    end
+
+    # Returns `true` if the template string uses the Intel syntax, `false` if it
+    # uses the AT&T syntax.
+    def intel? : BoolLiteral
+    end
+
+    # Returns whether the assembly expression might unwind the stack.
+    def can_throw? : BoolLiteral
+    end
+  end
+
+  # An output or input operand for an `Asm` node.
+  #
+  # Every operand `node` is equivalent to:
+  #
+  # ```
+  # {{ node.constraint }}({{ node.exp }})
+  # ```
+  class AsmOperand < ASTNode
+    # Returns the constraint string of this operand.
+    def constraint : StringLiteral
+    end
+
+    # Returns the associated output or input argument of this operand.
     def exp : ASTNode
     end
   end
 
-  # class MagicConstant < ASTNode
-  # end
-
-  # A fictitious node representing an idenfitifer like, `foo`, `Bar` or `something_else`.
+  # A fictitious node representing an identifier like, `foo`, `Bar` or `something_else`.
   #
-  # The parser doesn't create this nodes. Instead, you create them by invoking `id`
+  # The parser doesn't create these nodes. Instead, you create them by invoking `id`
   # on some nodes. For example, invoking `id` on a `StringLiteral` returns a `MacroId`
   # for the string's content. Similarly, invoking ID on a `SymbolLiteral`, `Call`, `Var` and `Path`
-  # return MacroIds for the node's content.
+  # returns a MacroId for the node's content.
   #
   # This allows you to treat strings, symbols, variables and calls uniformly. For example:
   #
@@ -1603,7 +2711,7 @@ module Crystal::Macros
   # end
   # ```
   #
-  # If we hand't use `id`, the generated code would have been this:
+  # If we hadn't used `id`, the generated code would have been this:
   #
   # ```text
   # def unicorns
@@ -1621,107 +2729,114 @@ module Crystal::Macros
   #
   # The last two definitions are invalid and so will give a compile-time error.
   class MacroId < ASTNode
-    # Returns self.
-    def id : MacroId
+    def_string_methods MacroId
+
+    # Similar to `String#>`
+    def >(other : StringLiteral | MacroId) : BoolLiteral
     end
 
-    # Similar to `String#[]`.
-    def [](range : RangeLiteral) : MacroId
-    end
-
-    # Similar to `String#=~`.
-    def =~(range : RegexLiteral) : BoolLiteral
-    end
-
-    # Similar to `String#+`.
-    def +(other : StringLiteral | CharLiteral) : MacroId
-    end
-
-    # Similar to `String#capitalize`.
-    def capitalize : MacroId
-    end
-
-    # Similar to `String#chars`.
-    def chars : ArrayLiteral(CharLiteral)
-    end
-
-    # Similar to `String#chomp`.
-    def chomp : MacroId
-    end
-
-    # Similar to `String#downcase`.
-    def downcase : MacroId
-    end
-
-    # Similar to `String#empty?`.
-    def empty? : BoolLiteral
-    end
-
-    # Similar to `String#ends_with?`.
-    def ends_with?(other : StringLiteral | CharLiteral) : BoolLiteral
-    end
-
-    # Similar to `String#gsub`.
-    def gsub(regex : RegexLiteral, replacement : StringLiteral) : MacroId
-    end
-
-    # Similar to `String#includes?`.
-    def includes?(search : StringLiteral | CharLiteral) : BoolLiteral
-    end
-
-    # Similar to `String#size`.
-    def size : NumberLiteral
-    end
-
-    # Similar to `String#lines`.
-    def lines : ArrayLiteral(StringLiteral)
-    end
-
-    # Similar to `String#split`.
-    def split : ArrayLiteral(StringLiteral)
-    end
-
-    # Similar to `String#split`.
-    def split(node : ASTNode) : ArrayLiteral(StringLiteral)
-    end
-
-    # Similar to `String#starts_with?`.
-    def starts_with?(other : StringLiteral | CharLiteral) : BoolLiteral
-    end
-
-    # Similar to `String#strip`.
-    def strip : MacroId
-    end
-
-    # Similar to `String#tr`.
-    def tr(from : StringLiteral, to : StringLiteral) : MacroId
-    end
-
-    # Similar to `String#upcase`.
-    def upcase : MacroId
+    # Similar to `String#<`
+    def <(other : StringLiteral | MacroId) : BoolLiteral
     end
   end
 
   # Represents a type in the program, like `Int32` or `String`.
   class TypeNode < ASTNode
-    # Returns `true` if this type is abstract.
+    # Returns `true` if `self` is abstract, otherwise `false`.
+    #
+    # ```
+    # module One; end
+    #
+    # abstract struct Two; end
+    #
+    # class Three; end
+    #
+    # abstract class Four; end
+    #
+    # {{One.abstract?}}   # => false
+    # {{Two.abstract?}}   # => true
+    # {{Three.abstract?}} # => false
+    # {{Four.abstract?}}  # => true
+    # ```
     def abstract? : BoolLiteral
     end
 
-    # Returns `true` if this type is a union type, `false` otherwise.
+    # Returns `true` if `self` is a union type, otherwise `false`.
     #
-    # See also: `union_types`.
+    # See also: `#union_types`.
+    #
+    # ```
+    # {{String.union?}}              # => false
+    # {{String?.union?}}             # => true
+    # {{Union(String, Bool).union?}} # => true
+    # ```
     def union? : BoolLiteral
     end
 
-    # Returns `true` if this type is nilable (if it has `Nil` amongst its types).
+    # Returns `true` if `nil` is an instance of `self`, otherwise `false`.
+    #
+    # ```
+    # {{String.nilable?}}                   # => false
+    # {{String?.nilable?}}                  # => true
+    # {{Union(String, Bool, Nil).nilable?}} # => true
+    # {{NoReturn.nilable?}}                 # => false
+    # {{Value.nilable?}}                    # => true
+    # ```
     def nilable? : BoolLiteral
+    end
+
+    # Returns `true` if `self` is a `module`, otherwise `false`.
+    #
+    # ```
+    # module One; end
+    #
+    # class Two; end
+    #
+    # struct Three; end
+    #
+    # {{One.module?}}   # => true
+    # {{Two.module?}}   # => false
+    # {{Three.module?}} # => false
+    # ```
+    def module? : BoolLiteral
+    end
+
+    # Returns `true` if `self` is a `class`, otherwise `false`.
+    #
+    # ```
+    # module One; end
+    #
+    # class Two; end
+    #
+    # struct Three; end
+    #
+    # {{One.class?}}   # => false
+    # {{Two.class?}}   # => true
+    # {{Three.class?}} # => false
+    # ```
+    def class? : BoolLiteral
+    end
+
+    # Returns `true` if `self` is a `struct`, otherwise `false`.
+    #
+    # ```
+    # module One; end
+    #
+    # class Two; end
+    #
+    # struct Three; end
+    #
+    # {{One.struct?}}   # => false
+    # {{Two.struct?}}   # => false
+    # {{Three.struct?}} # => true
+    # ```
+    def struct? : BoolLiteral
     end
 
     # Returns the types forming a union type, if this is a union type.
     # Otherwise returns this single type inside an array literal (so you can safely call `union_types` on any type and treat all types uniformly).
     #
-    # See also: `union?`.
+    # See also: `#union?`.
     def union_types : ArrayLiteral(TypeNode)
     end
 
@@ -1745,6 +2860,7 @@ module Crystal::Macros
     end
 
     # Returns the instance variables of this type.
+    # Can only be called from within methods (not top-level code), otherwise will return an empty list.
     def instance_vars : ArrayLiteral(MetaVar)
     end
 
@@ -1795,26 +2911,29 @@ module Crystal::Macros
     def methods : ArrayLiteral(Def)
     end
 
+    # Returns the instance methods defined by this type, including those inherited from ancestors and base types (`Reference`, `Value`, and `Object`).
+    def all_methods : ArrayLiteral(Def)
+    end
+
     # Returns `true` if this type has a method. For example `default_options`
     # (the name you pass to this method is `"default_options"` or `:default_options`
     # in this cases).
     def has_method?(name : StringLiteral | SymbolLiteral) : BoolLiteral
     end
 
-    # Returns `true` if this type has an attribute. For example `@[Flags]`
-    # or `@[Packed]` (the name you pass to this method is `"Flags"` or `"Packed"`
-    # in these cases).
-    def has_attribute?(name : StringLiteral | SymbolLiteral) : BoolLiteral
-    end
-
     # Returns the last `Annotation` with the given `type`
-    # attached to this variable or `NilLiteral` if there are none.
+    # attached to this type or `NilLiteral` if there are none.
     def annotation(type : TypeNode) : Annotation | NilLiteral
     end
 
     # Returns an array of annotations with the given `type`
-    # attached to this variable, or an empty `ArrayLiteral` if there are none.
+    # attached to this type, or an empty `ArrayLiteral` if there are none.
     def annotations(type : TypeNode) : ArrayLiteral(Annotation)
+    end
+
+    # Returns an array of all annotations attached to this
+    # type, or an empty `ArrayLiteral` if there are none.
+    def annotations : ArrayLiteral(Annotation)
     end
 
     # Returns the number of elements in this tuple type or tuple metaclass type.
@@ -1864,7 +2983,7 @@ module Crystal::Macros
     # {{ Bar.overrides?(Foo, "one") }} # => true
     # {{ Bar.overrides?(Foo, "two") }} # => false
     # ```
-    def overrides?(type : TypeNode, method : StringLiteral | SymbolLiteral | MacroId) : Bool
+    def overrides?(type : TypeNode, method : StringLiteral | SymbolLiteral | MacroId) : BoolLiteral
     end
 
     # Returns `self`. This method exists so you can safely call `resolve` on a node and resolve it to a type, even if it's a type already.
@@ -1873,6 +2992,18 @@ module Crystal::Macros
 
     # Returns `self`. This method exists so you can safely call `resolve` on a node and resolve it to a type, even if it's a type already.
     def resolve? : TypeNode
+    end
+
+    # Return `true` if `self` is private and `false` otherwise.
+    def private? : BoolLiteral
+    end
+
+    # Return `true` if `self` is public and `false` otherwise.
+    def public? : BoolLiteral
+    end
+
+    # Returns visibility of `self` as `:public` or `:private?`
+    def visibility : SymbolLiteral
     end
 
     # Returns `true` if *other* is an ancestor of `self`.
@@ -1891,6 +3022,25 @@ module Crystal::Macros
     # Returns `true` if *other* is the same as `self` or if
     # `self` is an ancestor of *other*.
     def >=(other : TypeNode) : BoolLiteral
+    end
+
+    # Returns whether `self` contains any inner pointers.
+    #
+    # Primitive types, except `Void`, are expected to not contain inner pointers.
+    # `Proc` and `Pointer` contain inner pointers.
+    # Unions, structs and collection types (tuples, static arrays)
+    # have inner pointers if any of their contained types has inner pointers.
+    # All other types, including classes, are expected to contain inner pointers.
+    #
+    # Types that do not have inner pointers may opt to use atomic allocations,
+    # i.e. `GC.malloc_atomic` rather than `GC.malloc`. The compiler ensures
+    # that, for any type `T`:
+    #
+    # * `Pointer(T).malloc` is atomic if and only if `T` has no inner pointers;
+    # * `T.allocate` is atomic if and only if `T` is a reference type and
+    #   `ReferenceStorage(T)` has no inner pointers.
+    # NOTE: Like `#instance_vars` this method must be called from within a method. The result may be incorrect when used in top-level code.
+    def has_inner_pointers? : BoolLiteral
     end
   end
 end

@@ -47,6 +47,63 @@ describe Log::Builder do
     log.level.should eq(s(:info))
   end
 
+  it "does not alter user-provided broadcast backend" do
+    builder = Log::Builder.new
+    a = Log::MemoryBackend.new
+    b = Log::MemoryBackend.new
+
+    broadcast = Log::BroadcastBackend.new
+    broadcast.append(a, :fatal)
+    previous_backends = broadcast.@backends.dup
+
+    builder.bind("db", :trace, broadcast)
+    builder.bind("db", :info, b)
+
+    log = builder.for("db")
+
+    backend = log.backend.should be_a(Log::BroadcastBackend)
+    backend.should_not be broadcast
+    broadcast.@backends.should eq(previous_backends)
+  end
+
+  it "creates a log for broadcast backend" do
+    builder = Log::Builder.new
+    a = Log::MemoryBackend.new
+    b = Log::MemoryBackend.new
+
+    broadcast = Log::BroadcastBackend.new
+    broadcast.append(a, :fatal)
+
+    builder.bind("db", :trace, broadcast)
+    builder.bind("db", :info, b)
+
+    log = builder.for("db")
+
+    backend = log.backend.should be_a(Log::BroadcastBackend)
+    backend.@backends.should eq({broadcast => s(:trace), b => s(:info)})
+    log.source.should eq("db")
+    log.level.should eq(s(:trace))
+  end
+
+  it "creates a log for same broadcast backend added multiple times" do
+    builder = Log::Builder.new
+    a = Log::MemoryBackend.new
+
+    broadcast = Log::BroadcastBackend.new
+    broadcast.append(a, :fatal)
+
+    builder.bind("db", :trace, broadcast)
+    builder.bind("db", :info, broadcast)
+
+    log = builder.for("db")
+
+    backend = log.backend.should be_a(Log::BroadcastBackend)
+    backend.should be(broadcast)
+    backend.@backends.should eq({a => s(:fatal)})
+    log.source.should eq("db")
+    log.level.should eq(s(:info))
+  end
+
   it "uses last level for a source x backend" do
     builder = Log::Builder.new
     a = Log::MemoryBackend.new
@@ -105,13 +162,13 @@ describe Log::Builder do
     builder = Log::Builder.new
     a = Log::MemoryBackend.new
     builder.bind("*", :fatal, a)
-    builder.bind("db.*", :warning, a)
+    builder.bind("db.*", :warn, a)
     builder.bind("db", :error, a)
     builder.bind("db.pool", :none, a)
 
     builder.for("").level.should eq(s(:fatal))
     builder.for("db").level.should eq(s(:error))
-    builder.for("db.query").level.should eq(s(:warning))
+    builder.for("db.query").level.should eq(s(:warn))
     builder.for("db.pool").level.should eq(s(:none))
   end
 
@@ -130,10 +187,10 @@ describe Log::Builder do
     log.level.should eq(s(:none))
 
     a = Log::MemoryBackend.new
-    builder.bind("*", :warning, a)
+    builder.bind("*", :warn, a)
 
     log.backend.should be(a)
-    log.level.should eq(s(:warning))
+    log.level.should eq(s(:warn))
   end
 
   it "removes all logs backends on .clear" do

@@ -1,4 +1,5 @@
 require "../spec_helper"
+require "../../support/string"
 
 private class BufferedWrapper < IO
   include IO::Buffered
@@ -12,19 +13,19 @@ private class BufferedWrapper < IO
     @called_unbuffered_read = false
   end
 
-  def self.new(io)
+  def self.new(io, &)
     buffered_io = new(io)
     yield buffered_io
     buffered_io.flush
     io
   end
 
-  private def unbuffered_read(slice : Bytes)
+  private def unbuffered_read(slice : Bytes) : Int32
     @called_unbuffered_read = true
     @io.read(slice)
   end
 
-  private def unbuffered_write(slice : Bytes)
+  private def unbuffered_write(slice : Bytes) : Nil
     @io.write(slice)
   end
 
@@ -69,6 +70,15 @@ describe "IO::Buffered" do
     expect_raises ArgumentError, "buffer_size" do
       io.buffer_size = 16_384
     end
+  end
+
+  it "can set buffer_size to the same value after first use" do
+    io = BufferedWrapper.new(IO::Memory.new("hello\r\nworld\n"))
+    io.buffer_size = 16_384
+    io.gets
+
+    io.buffer_size = 16_384
+    io.buffer_size.should eq(16_384)
   end
 
   it "does gets" do
@@ -176,22 +186,15 @@ describe "IO::Buffered" do
     io.read_char.should eq('界')
     io.read_char.should be_nil
 
-    io = IO::Memory.new
-    io.write Bytes[0xf8, 0xff, 0xff, 0xff]
-    io.rewind
-    io = BufferedWrapper.new(io)
+    {% for bytes, char in VALID_UTF8_BYTE_SEQUENCES %}
+      BufferedWrapper.new(IO::Memory.new(Bytes{{ bytes }})).read_char.should eq({{ char }})
+    {% end %}
 
-    expect_raises(InvalidByteSequenceError) do
-      io.read_char
-    end
-
-    io = IO::Memory.new
-    io.write_byte 0x81_u8
-    io.rewind
-    io = BufferedWrapper.new(io)
-    expect_raises(InvalidByteSequenceError) do
-      p io.read_char
-    end
+    {% for bytes in INVALID_UTF8_BYTE_SEQUENCES %}
+      expect_raises(InvalidByteSequenceError) do
+        BufferedWrapper.new(IO::Memory.new(Bytes{{ bytes }})).read_char
+      end
+    {% end %}
   end
 
   it "reads byte" do
@@ -409,7 +412,7 @@ describe "IO::Buffered" do
   it "shouldn't call unbuffered read if reading to an empty slice" do
     str = IO::Memory.new("foo")
     io = BufferedWrapper.new(str)
-    io.read(Bytes.new(0))
+    io.read(Bytes[])
     io.called_unbuffered_read.should be_false
   end
 
@@ -426,83 +429,104 @@ describe "IO::Buffered" do
     io.peek.should eq(Bytes.empty)
   end
 
-  it "skips" do
-    str = IO::Memory.new("123456789")
-    io = BufferedWrapper.new(str)
-    io.skip(3)
-    io.read_char.should eq('4')
-  end
+  describe "#skip" do
+    it "skips" do
+      str = IO::Memory.new("123456789")
+      io = BufferedWrapper.new(str)
+      io.skip(3)
+      io.read_char.should eq('4')
+    end
 
-  it "skips big" do
-    str = IO::Memory.new(("a" * 10_000) + "b")
-    io = BufferedWrapper.new(str)
-    io.skip(10_000)
-    io.read_char.should eq('b')
-  end
+    it "zero skip is no-op" do
+      io = BufferedWrapper.new(IO::Memory.new("123456789"))
+      io.skip(0)
+      io.read_char.should eq('1')
+    end
 
-  pending_win32 describe: "encoding" do
-    describe "decode" do
-      it "gets_to_end" do
-        str = "Hello world" * 200
-        base_io = IO::Memory.new(str.encode("UCS-2LE"))
-        io = BufferedWrapper.new(base_io)
-        io.set_encoding("UCS-2LE")
-        io.gets_to_end.should eq(str)
+    it "errors on negative skip" do
+      io = BufferedWrapper.new(IO::Memory.new("123456789"))
+      expect_raises(ArgumentError, "Negative bytes_count") do
+        io.skip(-1)
       end
+      io.read_char.should eq('1')
+    end
 
-      it "gets" do
-        str = "Hello world\nFoo\nBar\n" + ("1234567890" * 1000)
-        base_io = IO::Memory.new(str.encode("UCS-2LE"))
-        io = BufferedWrapper.new(base_io)
-        io.set_encoding("UCS-2LE")
-        io.gets.should eq("Hello world")
-        io.gets.should eq("Foo")
-        io.gets.should eq("Bar")
-      end
-
-      it "gets with chomp = false" do
-        str = "Hello world\nFoo\nBar\n" + ("1234567890" * 1000)
-        base_io = IO::Memory.new(str.encode("UCS-2LE"))
-        io = BufferedWrapper.new(base_io)
-        io.set_encoding("UCS-2LE")
-        io.gets(chomp: false).should eq("Hello world\n")
-        io.gets(chomp: false).should eq("Foo\n")
-        io.gets(chomp: false).should eq("Bar\n")
-      end
-
-      it "gets big string" do
-        str = "Hello\nWorld\n" * 10_000
-        base_io = IO::Memory.new(str.encode("UCS-2LE"))
-        io = BufferedWrapper.new(base_io)
-        io.set_encoding("UCS-2LE")
-        10_000.times do |i|
-          io.gets(chomp: false).should eq("Hello\n")
-          io.gets(chomp: false).should eq("World\n")
-        end
-      end
-
-      it "gets big EUC-JP string" do
-        str = ("好我是人\n" * 1000).encode("EUC-JP")
-        base_io = IO::Memory.new(str)
-        io = BufferedWrapper.new(base_io)
-        io.set_encoding("EUC-JP")
-        1000.times do
-          io.gets(chomp: false).should eq("好我是人\n")
-        end
-      end
-
-      it "reads char" do
-        str = "x\nHello world" + ("1234567890" * 1000)
-        base_io = IO::Memory.new(str.encode("UCS-2LE"))
-        io = BufferedWrapper.new(base_io)
-        io.set_encoding("UCS-2LE")
-        io.gets(chomp: false).should eq("x\n")
-        str = str[2..-1]
-        str.each_char do |char|
-          io.read_char.should eq(char)
-        end
-        io.read_char.should be_nil
-      end
+    it "skips big" do
+      str = IO::Memory.new(("a" * 10_000) + "b")
+      io = BufferedWrapper.new(str)
+      io.skip(10_000)
+      io.read_char.should eq('b')
     end
   end
+
+  {% unless flag?(:without_iconv) %}
+    describe "encoding" do
+      describe "decode" do
+        it "gets_to_end" do
+          str = "Hello world" * 200
+          base_io = IO::Memory.new(str.encode("UCS-2LE"))
+          io = BufferedWrapper.new(base_io)
+          io.set_encoding("UCS-2LE")
+          io.gets_to_end.should eq(str)
+        end
+
+        it "gets" do
+          str = "Hello world\nFoo\nBar\n" + ("1234567890" * 1000)
+          base_io = IO::Memory.new(str.encode("UCS-2LE"))
+          io = BufferedWrapper.new(base_io)
+          io.set_encoding("UCS-2LE")
+          io.gets.should eq("Hello world")
+          io.gets.should eq("Foo")
+          io.gets.should eq("Bar")
+        end
+
+        it "gets with chomp = false" do
+          str = "Hello world\nFoo\nBar\n" + ("1234567890" * 1000)
+          base_io = IO::Memory.new(str.encode("UCS-2LE"))
+          io = BufferedWrapper.new(base_io)
+          io.set_encoding("UCS-2LE")
+          io.gets(chomp: false).should eq("Hello world\n")
+          io.gets(chomp: false).should eq("Foo\n")
+          io.gets(chomp: false).should eq("Bar\n")
+        end
+
+        it "gets big string" do
+          str = "Hello\nWorld\n" * 10_000
+          base_io = IO::Memory.new(str.encode("UCS-2LE"))
+          io = BufferedWrapper.new(base_io)
+          io.set_encoding("UCS-2LE")
+          10_000.times do |i|
+            io.gets(chomp: false).should eq("Hello\n")
+            io.gets(chomp: false).should eq("World\n")
+          end
+        end
+
+        it "gets big EUC-JP string" do
+          {% if flag?(:darwin) && !flag?(:use_libiconv) %}
+            pending!
+          {% end %}
+          str = ("好我是人\n" * 1000).encode("EUC-JP")
+          base_io = IO::Memory.new(str)
+          io = BufferedWrapper.new(base_io)
+          io.set_encoding("EUC-JP")
+          1000.times do
+            io.gets(chomp: false).should eq("好我是人\n")
+          end
+        end
+
+        it "reads char" do
+          str = "x\nHello world" + ("1234567890" * 1000)
+          base_io = IO::Memory.new(str.encode("UCS-2LE"))
+          io = BufferedWrapper.new(base_io)
+          io.set_encoding("UCS-2LE")
+          io.gets(chomp: false).should eq("x\n")
+          str = str[2..-1]
+          str.each_char do |char|
+            io.read_char.should eq(char)
+          end
+          io.read_char.should be_nil
+        end
+      end
+    end
+  {% end %}
 end

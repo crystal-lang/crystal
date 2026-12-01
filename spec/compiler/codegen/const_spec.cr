@@ -10,7 +10,7 @@ describe "Codegen: const" do
   end
 
   it "support constant inside a def" do
-    run("
+    run(<<-CRYSTAL).to_i.should eq(1)
       class Foo
         A = 1
 
@@ -20,11 +20,11 @@ describe "Codegen: const" do
       end
 
       Foo.new.foo
-    ").to_i.should eq(1)
+      CRYSTAL
   end
 
   it "finds nearest constant first" do
-    run("
+    run(<<-CRYSTAL).to_f32.should eq(2.5)
       CONST = 1
 
       class Foo
@@ -36,11 +36,11 @@ describe "Codegen: const" do
       end
 
       Foo.new.foo
-    ").to_f32.should eq(2.5)
+      CRYSTAL
   end
 
   it "allows constants with same name" do
-    run("
+    run(<<-CRYSTAL).to_f32.should eq(2.5)
       CONST = 1
 
       class Foo
@@ -53,18 +53,18 @@ describe "Codegen: const" do
 
       CONST
       Foo.new.foo
-    ").to_f32.should eq(2.5)
+      CRYSTAL
   end
 
   it "constants with expression" do
-    run("
+    run(<<-CRYSTAL).to_i.should eq(2)
       CONST = 1 + 1
       CONST
-    ").to_i.should eq(2)
+      CRYSTAL
   end
 
   it "finds global constant" do
-    run("
+    run(<<-CRYSTAL).to_i.should eq(1)
       CONST = 1
 
       class Foo
@@ -74,7 +74,7 @@ describe "Codegen: const" do
       end
 
       Foo.new.foo
-    ").to_i.should eq(1)
+      CRYSTAL
   end
 
   it "define a constant in lib" do
@@ -86,19 +86,15 @@ describe "Codegen: const" do
   end
 
   it "declare constants in right order" do
-    run(%(
-      require "prelude"
-
+    run(<<-CRYSTAL).to_i.should eq(2)
       CONST1 = 1 + 1
       CONST2 = true ? CONST1 : 0
       CONST2
-      )).to_i.should eq(2)
+      CRYSTAL
   end
 
   it "uses correct types lookup" do
-    run(%(
-      require "prelude"
-
+    run(<<-CRYSTAL).to_i.should eq(1)
       module Moo
         class B
           def foo
@@ -114,13 +110,11 @@ describe "Codegen: const" do
       end
 
       foo
-      )).to_i.should eq(1)
+      CRYSTAL
   end
 
   it "codegens variable assignment in const" do
-    run(%(
-      require "prelude"
-
+    run(<<-CRYSTAL).to_i.should eq(1)
       class Foo
         def initialize(@x : Int32)
         end
@@ -140,13 +134,11 @@ describe "Codegen: const" do
       end
 
       foo
-      )).to_i.should eq(1)
+      CRYSTAL
   end
 
   it "declaring var" do
-    run(%(
-      require "prelude"
-
+    run(<<-CRYSTAL).to_i.should eq(1)
       BAR = begin
         a = 1
         while 1 == 2
@@ -161,13 +153,13 @@ describe "Codegen: const" do
       end
 
       Foo.new.compile
-      )).to_i.should eq(1)
+      CRYSTAL
   end
 
   it "initialize const that might raise an exception" do
-    run("
-      require \"prelude\"
-      CONST = (raise \"OH NO\" if 1 == 2)
+    run(<<-CRYSTAL).to_b.should be_true
+      require "prelude"
+      CONST = (raise "OH NO" if 1 == 2)
 
       def doit
         CONST
@@ -175,11 +167,11 @@ describe "Codegen: const" do
       end
 
       doit.nil?
-    ").to_b.should be_true
+      CRYSTAL
   end
 
   it "allows implicit self in constant, called from another class (bug)" do
-    run(%(
+    run(<<-CRYSTAL).to_i.should eq(1)
       require "prelude"
 
       module Foo
@@ -197,11 +189,11 @@ describe "Codegen: const" do
       end
 
       Bar.new.bar
-      )).to_i.should eq(1)
+      CRYSTAL
   end
 
   it "codegens two consts with same variable name" do
-    run(%(
+    run(<<-CRYSTAL).to_i.should eq(3)
       require "prelude"
 
       CONST1 = begin
@@ -213,13 +205,11 @@ describe "Codegen: const" do
           end
 
       (CONST1 + CONST2).to_i
-      )).to_i.should eq(3)
+      CRYSTAL
   end
 
   it "works with variable declared inside if" do
-    run(%(
-      require "prelude"
-
+    run(<<-CRYSTAL).to_i.should eq(4)
       FOO = begin
         if 1 == 2
           x = 3
@@ -229,13 +219,11 @@ describe "Codegen: const" do
         x
       end
       FOO
-      )).to_i.should eq(4)
+      CRYSTAL
   end
 
   it "codegens constant that refers to another constant that is a struct" do
-    run(%(
-      require "prelude"
-
+    run(<<-CRYSTAL).to_i.should eq(1)
       struct Foo
         X = Foo.new(1)
         Y = X
@@ -249,11 +237,11 @@ describe "Codegen: const" do
       end
 
       Foo::Y.value
-      )).to_i.should eq(1)
+      CRYSTAL
   end
 
   it "codegens constant that is declared later because of virtual dispatch" do
-    run(%(
+    run(<<-CRYSTAL).to_i.should eq(1)
       class Base
         def base
         end
@@ -276,11 +264,11 @@ describe "Codegen: const" do
       end
 
       MyBase.new.base
-      )).to_i.should eq(1)
+      CRYSTAL
   end
 
   it "doesn't crash if constant is used, but class is never instantiated (#1106)" do
-    codegen(%(
+    codegen(<<-CRYSTAL)
       require "prelude"
 
       class Foo
@@ -292,11 +280,11 @@ describe "Codegen: const" do
       end
 
       ->(x : Foo) { x.foo }
-      ))
+      CRYSTAL
   end
 
   it "uses const before declaring it (hoisting)" do
-    run(%(
+    run(<<-CRYSTAL).to_i.should eq(3)
       require "prelude"
 
       x = CONST
@@ -310,11 +298,11 @@ describe "Codegen: const" do
       end
 
       x
-      )).to_i.should eq(3)
+      CRYSTAL
   end
 
   it "uses const before declaring it in another module" do
-    run(%(
+    run(<<-CRYSTAL).to_i.should eq(3)
       require "prelude"
 
       def foo
@@ -334,42 +322,42 @@ describe "Codegen: const" do
       CONST = foo
 
       x
-      )).to_i.should eq(3)
+      CRYSTAL
   end
 
   it "initializes simple const" do
-    run(%(
+    run(<<-CRYSTAL).to_i.should eq(10)
       FOO = 10
       FOO
-      )).to_i.should eq(10)
+      CRYSTAL
   end
 
   it "initializes simple const via another const" do
-    run(%(
+    run(<<-CRYSTAL).to_i.should eq(10)
       BAR = 10
       FOO = BAR
       FOO
-      )).to_i.should eq(10)
+      CRYSTAL
   end
 
   it "initializes ARGC_UNSAFE" do
-    run(%(
+    run(<<-CRYSTAL).to_i.should eq(0)
       ARGC_UNSAFE
-      )).to_i.should eq(0)
+      CRYSTAL
   end
 
   it "gets pointerof constant" do
-    run(%(
+    run(<<-CRYSTAL).to_i.should eq(10)
       require "prelude"
 
       z = pointerof(FOO).value
       FOO = 10
       z
-      )).to_i.should eq(10)
+      CRYSTAL
   end
 
   it "gets pointerof complex constant" do
-    run(%(
+    run(<<-CRYSTAL).to_i.should eq(10)
       require "prelude"
 
       z = pointerof(FOO).value
@@ -378,11 +366,11 @@ describe "Codegen: const" do
         a
       end
       z
-      )).to_i.should eq(10)
+      CRYSTAL
   end
 
   it "gets pointerof constant inside class" do
-    run(%(
+    run(<<-CRYSTAL).to_i.should eq(42)
       require "prelude"
 
       class Foo
@@ -400,32 +388,32 @@ describe "Codegen: const" do
       end
 
       Foo.new.z
-      )).to_i.should eq(42)
+      CRYSTAL
   end
 
   it "inlines simple const" do
-    mod = codegen(%(
+    mod = codegen(<<-CRYSTAL)
       CONST = 1
       CONST
-      ))
+      CRYSTAL
 
     mod.to_s.should_not contain("CONST")
   end
 
   it "inlines enum value" do
-    mod = codegen(%(
+    mod = codegen(<<-CRYSTAL)
       enum Foo
         CONST
       end
 
       Foo::CONST
-      ))
+      CRYSTAL
 
     mod.to_s.should_not contain("CONST")
   end
 
   it "inlines const with math" do
-    mod = codegen(%(
+    mod = codegen(<<-CRYSTAL)
       struct Int32
         def //(other)
           self
@@ -433,44 +421,49 @@ describe "Codegen: const" do
       end
 
       CONST = (((1 + 2) * 3 &+ 1 &* 3 &- 2) // 2) + 42000
-      CONST
-      ))
+
+      def foo
+        CONST
+      end
+
+      foo
+      CRYSTAL
     mod.to_s.should_not contain("CONST")
     mod.to_s.should contain("42005")
   end
 
   it "inlines const referencing another const" do
-    mod = codegen(%(
+    mod = codegen(<<-CRYSTAL)
       OTHER = 1
 
       CONST = OTHER
       CONST
-      ))
+      CRYSTAL
 
     mod.to_s.should_not contain("CONST")
     mod.to_s.should_not contain("OTHER")
   end
 
   it "inlines bool const" do
-    mod = codegen(%(
+    mod = codegen(<<-CRYSTAL)
       CONST = true
       CONST
-      ))
+      CRYSTAL
 
     mod.to_s.should_not contain("CONST")
   end
 
   it "inlines char const" do
-    mod = codegen(%(
+    mod = codegen(<<-CRYSTAL)
       CONST = 'a'
       CONST
-      ))
+      CRYSTAL
 
     mod.to_s.should_not contain("CONST")
   end
 
   it "synchronizes initialization of constants" do
-    run(%(
+    run(<<-CRYSTAL).to_b.should be_true
       require "prelude"
 
       def foo
@@ -504,6 +497,68 @@ describe "Codegen: const" do
       end
 
       test(ch)
-    )).to_b.should be_true
+      CRYSTAL
+  end
+
+  it "runs const side effects (#8862)" do
+    run(<<-CRYSTAL).to_i.should eq(6)
+      require "prelude"
+
+      class Foo
+        @@x = 0
+
+        def self.set
+          @@x = 3
+        end
+
+        def self.x
+          @@x
+        end
+      end
+
+      a = HELLO
+
+      HELLO = begin
+        Foo.set
+        1 &+ 2
+      end
+
+      a &+ Foo.x
+      CRYSTAL
+  end
+
+  it "supports closured vars inside initializers (#10474)" do
+    run(<<-CRYSTAL).to_i.should eq(3)
+      class Foo
+        def bar
+          3
+        end
+      end
+
+      def func(&block : -> Int32)
+        block.call
+      end
+
+      CONST = begin
+        foo = Foo.new
+        func do
+          foo.bar
+        end
+      end
+
+      CONST
+      CRYSTAL
+  end
+
+  it "supports storing function returning nil" do
+    run(<<-CRYSTAL).to_b.should be_true
+      def foo
+        "foo"
+        nil
+      end
+
+      CONST = foo
+      CONST.nil?
+      CRYSTAL
   end
 end

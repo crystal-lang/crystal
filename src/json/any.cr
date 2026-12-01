@@ -14,13 +14,14 @@
 # `Int32`, etc., use the `as_` methods, such as `#as_s`, `#as_i`, which perform
 # a type check against the raw underlying value. This means that invoking `#as_s`
 # when the underlying value is not a String will raise: the value won't automatically
-# be converted (parsed) to a `String`.
+# be converted (parsed) to a `String`. There are also nil-able variants (`#as_i?`, `#as_s?`, ...),
+# which return `nil` when the underlying value type won't match.
 struct JSON::Any
   # All possible JSON types.
-  alias Type = Nil | Bool | Int64 | Float64 | String | Array(Any) | Hash(String, Any)
+  alias Type = Nil | Bool | Int64 | Float64 | String | Array(JSON::Any) | Hash(String, JSON::Any)
 
   # Reads a `JSON::Any` value from the given pull parser.
-  def self.new(pull : JSON::PullParser)
+  def self.new(pull : JSON::PullParser) : self
     case pull.kind
     when .null?
       new pull.read_null
@@ -56,13 +57,23 @@ struct JSON::Any
   def initialize(@raw : Type)
   end
 
+  # :ditto:
+  def self.new(raw : Int) : self
+    # FIXME: Workaround for https://github.com/crystal-lang/crystal/issues/11645
+    new(raw.to_i64)
+  end
+
+  # :ditto:
+  def self.new(raw : Float) : self
+    # FIXME: Workaround for https://github.com/crystal-lang/crystal/issues/11645
+    new(raw.to_f64)
+  end
+
   # Assumes the underlying value is an `Array` or `Hash` and returns its size.
   # Raises if the underlying value is not an `Array` or `Hash`.
   def size : Int
     case object = @raw
-    when Array
-      object.size
-    when Hash
+    when Array, Hash
       object.size
     else
       raise "Expected Array or Hash for #size, not #{object.class}"
@@ -119,33 +130,28 @@ struct JSON::Any
 
   # Traverses the depth of a structure and returns the value.
   # Returns `nil` if not found.
-  def dig?(key : String | Int, *subkeys)
-    if value = self[key]?
-      value.dig?(*subkeys)
-    end
+  def dig?(index_or_key : Int | String, *subkeys : Int | String) : JSON::Any?
+    self[index_or_key]?.try &.dig?(*subkeys)
   end
 
   # :nodoc:
-  def dig?(key : String | Int)
+  def dig?(index_or_key : Int | String) : JSON::Any?
     case @raw
     when Hash, Array
-      self[key]?
+      self[index_or_key]?
     else
       nil
     end
   end
 
   # Traverses the depth of a structure and returns the value, otherwise raises.
-  def dig(key : String | Int, *subkeys)
-    if (value = self[key]) && value.responds_to?(:dig)
-      return value.dig(*subkeys)
-    end
-    raise "JSON::Any value not diggable for key: #{key.inspect}"
+  def dig(index_or_key : Int | String, *subkeys : Int | String) : JSON::Any
+    self[index_or_key].dig(*subkeys)
   end
 
   # :nodoc:
-  def dig(key : String | Int)
-    self[key]
+  def dig(index_or_key : Int | String) : JSON::Any
+    self[index_or_key]
   end
 
   # Checks that the underlying value is `Nil`, and returns `nil`.
@@ -190,28 +196,50 @@ struct JSON::Any
     as_i64 if @raw.is_a?(Int64)
   end
 
-  # Checks that the underlying value is `Float`, and returns its value as an `Float64`.
+  # Checks that the underlying value is `Float` (or `Int`), and returns its value as an `Float64`.
   # Raises otherwise.
   def as_f : Float64
-    @raw.as(Float64)
+    case raw = @raw
+    when Int
+      raw.to_f
+    else
+      raw.as(Float64)
+    end
   end
 
-  # Checks that the underlying value is `Float`, and returns its value as an `Float64`.
+  # Checks that the underlying value is `Float` (or `Int`), and returns its value as an `Float64`.
   # Returns `nil` otherwise.
   def as_f? : Float64?
-    @raw.as?(Float64)
+    case raw = @raw
+    when Int
+      raw.to_f
+    else
+      raw.as?(Float64)
+    end
   end
 
-  # Checks that the underlying value is `Float`, and returns its value as an `Float32`.
+  # Checks that the underlying value is `Float` (or `Int`), and returns its value as an `Float32`.
   # Raises otherwise.
   def as_f32 : Float32
-    @raw.as(Float).to_f32
+    case raw = @raw
+    when Int
+      raw.to_f32
+    else
+      raw.as(Float).to_f32
+    end
   end
 
-  # Checks that the underlying value is `Float`, and returns its value as an `Float32`.
+  # Checks that the underlying value is `Float` (or `Int`), and returns its value as an `Float32`.
   # Returns `nil` otherwise.
   def as_f32? : Float32?
-    as_f32 if @raw.is_a?(Float)
+    case raw = @raw
+    when Int
+      raw.to_f32
+    when Float
+      raw.to_f32
+    else
+      nil
+    end
   end
 
   # Checks that the underlying value is `String`, and returns its value.
@@ -228,34 +256,62 @@ struct JSON::Any
 
   # Checks that the underlying value is `Array`, and returns its value.
   # Raises otherwise.
-  def as_a : Array(Any)
+  def as_a : Array(JSON::Any)
     @raw.as(Array)
   end
 
   # Checks that the underlying value is `Array`, and returns its value.
   # Returns `nil` otherwise.
-  def as_a? : Array(Any)?
+  def as_a? : Array(JSON::Any)?
     as_a if @raw.is_a?(Array)
   end
 
   # Checks that the underlying value is `Hash`, and returns its value.
   # Raises otherwise.
-  def as_h : Hash(String, Any)
+  def as_h : Hash(String, JSON::Any)
     @raw.as(Hash)
   end
 
   # Checks that the underlying value is `Hash`, and returns its value.
   # Returns `nil` otherwise.
-  def as_h? : Hash(String, Any)?
+  def as_h? : Hash(String, JSON::Any)?
     as_h if @raw.is_a?(Hash)
   end
 
-  # :nodoc:
   def inspect(io : IO) : Nil
+    # == Why do we need exec_recursive_hash here? ==
+    # Our goal is to produce something like "JSON::Any([1,2,3])", with the tag only
+    # on the outside. A naive implementation would result in
+    # "JSON::Any([JSON::Any(1), JSON::Any(2), JSON::Any(3)])", because we need to
+    # do raw recursion through Array#inspect and Hash#inspect, which contain more
+    # JSON::Any objects, and there is no way to know whether we are "at the root".
+    # The two options we have are: set a stack-scoped flag indicating that we
+    # shouldn't wrap with "JSON::Any(", or re-implement Array#inspect and
+    # Hash#inspect, both of which require exec_recursive anyways.
+
+    # Once we have a more general method of setting fiber-local variables and flags,
+    # this could be significantly simplified.
+
+    hash = Fiber.current.exec_recursive_hash
+
+    # Here the key doesn't matter, we want to mask *all* invocations
+    # of JSON::Any#inspect below this stack frame
+    inspect_key = {0_u64, :__json_inspect__}
+
+    hash.put(inspect_key, nil) do
+      # here's the root case, where we wrap with JSON::Any(...)
+      io << "JSON::Any("
+      @raw.inspect(io)
+      io << ")"
+      return
+    ensure
+      hash.delete(inspect_key)
+    end
+
+    # This is the non-root case, where we don't wrap with anything.
     @raw.inspect(io)
   end
 
-  # :nodoc:
   def to_s(io : IO) : Nil
     @raw.to_s(io)
   end
@@ -279,22 +335,22 @@ struct JSON::Any
   def_hash raw
 
   # :nodoc:
-  def to_json(json : JSON::Builder)
+  def to_json(json : JSON::Builder) : Nil
     raw.to_json(json)
   end
 
-  def to_yaml(yaml : YAML::Nodes::Builder)
+  def to_yaml(yaml : YAML::Nodes::Builder) : Nil
     raw.to_yaml(yaml)
   end
 
   # Returns a new JSON::Any instance with the `raw` value `dup`ed.
   def dup
-    Any.new(raw.dup)
+    JSON::Any.new(raw.dup)
   end
 
   # Returns a new JSON::Any instance with the `raw` value `clone`ed.
-  def clone
-    Any.new(raw.clone)
+  def clone : JSON::Any
+    JSON::Any.new(raw.clone)
   end
 end
 

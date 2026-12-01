@@ -1,62 +1,4 @@
-require "c/signal"
-require "c/stdlib"
-require "c/sys/resource"
-require "c/unistd"
-
 class Process
-  # Terminate the current process immediately. All open files, pipes and sockets
-  # are flushed and closed, all child processes are inherited by PID 1. This does
-  # not run any handlers registered with `at_exit`, use `::exit` for that.
-  #
-  # *status* is the exit status of the current process.
-  def self.exit(status = 0)
-    LibC.exit(status)
-  end
-
-  # Returns the process identifier of the current process.
-  def self.pid : LibC::PidT
-    LibC.getpid
-  end
-
-  # Returns the process group identifier of the current process.
-  def self.pgid : LibC::PidT
-    pgid(0)
-  end
-
-  # Returns the process group identifier of the process identified by *pid*.
-  def self.pgid(pid : Int32) : LibC::PidT
-    ret = LibC.getpgid(pid)
-    raise RuntimeError.from_errno("getpgid") if ret < 0
-    ret
-  end
-
-  # Returns the process identifier of the parent process of the current process.
-  def self.ppid : LibC::PidT
-    LibC.getppid
-  end
-
-  # Sends a *signal* to the processes identified by the given *pids*.
-  def self.kill(signal : Signal, *pids : Int)
-    pids.each do |pid|
-      ret = LibC.kill(pid, signal.value)
-      raise RuntimeError.from_errno("kill") if ret < 0
-    end
-    nil
-  end
-
-  # Returns `true` if the process identified by *pid* is valid for
-  # a currently registered process, `false` otherwise. Note that this
-  # returns `true` for a process in the zombie or similar state.
-  def self.exists?(pid : Int)
-    ret = LibC.kill(pid, 0)
-    if ret == 0
-      true
-    else
-      return false if Errno.value == Errno::ESRCH
-      raise RuntimeError.from_errno("kill")
-    end
-  end
-
   # A struct representing the CPU current times of the process,
   # in fractions of seconds.
   #
@@ -65,90 +7,129 @@ class Process
   # * *cutime*: CPU time a processes terminated children (and their terminated children) spent in the userland.
   # * *cstime*: CPU time a processes terminated children (and their terminated children) spent in the kernel.
   record Tms, utime : Float64, stime : Float64, cutime : Float64, cstime : Float64
+end
+
+require "crystal/system/process"
+
+class Process
+  # Terminate the current process immediately. All open files, pipes and sockets
+  # are flushed and closed, all child processes are inherited by PID 1. This does
+  # not run any handlers registered with `at_exit`, use `::exit` for that.
+  #
+  # *status* is the exit status of the current process.
+  def self.exit(status : Int32 | Process::Status = 0) : NoReturn
+    Crystal::System::Process.exit(status)
+  end
+
+  # Returns the process identifier of the current process.
+  def self.pid : Int64
+    Crystal::System::Process.pid.to_i64
+  end
+
+  # Returns the process group identifier of the current process.
+  def self.pgid : Int64
+    Crystal::System::Process.pgid.to_i64
+  end
+
+  # Returns the process group identifier of the process identified by *pid*.
+  def self.pgid(pid : Int) : Int64
+    Crystal::System::Process.pgid(pid).to_i64
+  end
+
+  # Returns the process identifier of the parent process of the current process.
+  #
+  # On Windows, the parent is associated only at process creation time, and the
+  # system does not re-parent the current process if the parent terminates; thus
+  # `Process.exists?(Process.ppid)` is not guaranteed to be true.
+  def self.ppid : Int64
+    Crystal::System::Process.ppid.to_i64
+  end
+
+  # Sends *signal* to the process identified by *pid*.
+  def self.signal(signal : Signal, pid : Int) : Nil
+    Crystal::System::Process.signal(pid, signal.value)
+  end
+
+  # Installs *handler* as the new handler for interrupt requests. Removes any
+  # previously set interrupt handler.
+  #
+  # The handler is executed on a fresh fiber every time an interrupt occurs.
+  #
+  # * On Unix-like systems, this traps `SIGINT`.
+  # * On Windows, this captures <kbd>Ctrl</kbd> + <kbd>C</kbd> and
+  #   <kbd>Ctrl</kbd> + <kbd>Break</kbd> signals sent to a console application.
+  @[Deprecated("Use `#on_terminate` instead")]
+  def self.on_interrupt(&handler : ->) : Nil
+    Crystal::System::Process.on_interrupt(&handler)
+  end
+
+  # Installs *handler* as the new handler for termination requests. Removes any
+  # previously set termination handler.
+  #
+  # The handler is executed on a fresh fiber every time an interrupt occurs.
+  #
+  # * On Unix-like systems, this traps `SIGINT`, `SIGHUP` and `SIGTERM`.
+  # * On Windows, this captures <kbd>Ctrl</kbd> + <kbd>C</kbd>,
+  #   <kbd>Ctrl</kbd> + <kbd>Break</kbd>, terminal close, windows logoff
+  #   and shutdown signals sent to a console application.
+  #
+  # ```
+  # wait_channel = Channel(Nil).new
+  #
+  # Process.on_terminate do |reason|
+  #   case reason
+  #   when .interrupted?
+  #     puts "terminating gracefully"
+  #     wait_channel.close
+  #   when .terminal_disconnected?
+  #     puts "reloading configuration"
+  #   when .session_ended?
+  #     puts "terminating forcefully"
+  #     Process.exit
+  #   end
+  # end
+  #
+  # wait_channel.receive?
+  # puts "bye"
+  # ```
+  def self.on_terminate(&handler : ::Process::ExitReason ->) : Nil
+    Crystal::System::Process.on_terminate(&handler)
+  end
+
+  # Ignores all interrupt requests. Removes any custom interrupt handler set
+  # with `#on_terminate`.
+  #
+  # * On Windows, interrupts generated by <kbd>Ctrl</kbd> + <kbd>Break</kbd>
+  #   cannot be ignored in this way.
+  def self.ignore_interrupts! : Nil
+    Crystal::System::Process.ignore_interrupts!
+  end
+
+  # Restores default handling of interrupt requests.
+  def self.restore_interrupts! : Nil
+    Crystal::System::Process.restore_interrupts!
+  end
+
+  # Returns whether a debugger is attached to the current process.
+  #
+  # Currently supported on Windows and Linux. Always returns `false` on other
+  # systems.
+  @[Experimental]
+  def self.debugger_present? : Bool
+    Crystal::System::Process.debugger_present?
+  end
+
+  # Returns `true` if the process identified by *pid* is valid for
+  # a currently registered process, `false` otherwise. Note that this
+  # returns `true` for a process in the zombie or similar state.
+  def self.exists?(pid : Int) : Bool
+    Crystal::System::Process.exists?(pid)
+  end
 
   # Returns a `Tms` for the current process. For the children times, only those
-  # of terminated children are returned.
+  # of terminated children are returned on Unix; they are zero on Windows.
   def self.times : Tms
-    LibC.getrusage(LibC::RUSAGE_SELF, out usage)
-    LibC.getrusage(LibC::RUSAGE_CHILDREN, out child)
-
-    Tms.new(
-      usage.ru_utime.tv_sec.to_f64 + usage.ru_utime.tv_usec.to_f64 / 1e6,
-      usage.ru_stime.tv_sec.to_f64 + usage.ru_stime.tv_usec.to_f64 / 1e6,
-      child.ru_utime.tv_sec.to_f64 + child.ru_utime.tv_usec.to_f64 / 1e6,
-      child.ru_stime.tv_sec.to_f64 + child.ru_stime.tv_usec.to_f64 / 1e6,
-    )
-  end
-
-  # Runs the given block inside a new process and
-  # returns a `Process` representing the new child process.
-  def self.fork : Process
-    {% raise("Process fork is unsupported with multithread mode") if flag?(:preview_mt) %}
-
-    if pid = fork_internal(will_exec: false)
-      new pid
-    else
-      begin
-        yield
-        LibC._exit 0
-      rescue ex
-        ex.inspect_with_backtrace STDERR
-        STDERR.flush
-        LibC._exit 1
-      ensure
-        LibC._exit 254 # not reached
-      end
-    end
-  end
-
-  # Duplicates the current process.
-  # Returns a `Process` representing the new child process in the current process
-  # and `nil` inside the new child process.
-  def self.fork : Process?
-    {% raise("Process fork is unsupported with multithread mode") if flag?(:preview_mt) %}
-
-    if pid = fork_internal(will_exec: false)
-      new pid
-    else
-      nil
-    end
-  end
-
-  # :nodoc:
-  protected def self.fork_internal(*, will_exec : Bool)
-    newmask = uninitialized LibC::SigsetT
-    oldmask = uninitialized LibC::SigsetT
-
-    LibC.sigfillset(pointerof(newmask))
-    ret = LibC.pthread_sigmask(LibC::SIG_SETMASK, pointerof(newmask), pointerof(oldmask))
-    raise RuntimeError.from_errno("Failed to disable signals") unless ret == 0
-
-    case pid = LibC.fork
-    when 0
-      # child:
-      pid = nil
-      if will_exec
-        # reset signal handlers, then sigmask (inherited on exec):
-        Crystal::Signal.after_fork_before_exec
-        LibC.sigemptyset(pointerof(newmask))
-        LibC.pthread_sigmask(LibC::SIG_SETMASK, pointerof(newmask), nil)
-      else
-        {% unless flag?(:preview_mt) %}
-          Process.after_fork_child_callbacks.each(&.call)
-        {% end %}
-        LibC.pthread_sigmask(LibC::SIG_SETMASK, pointerof(oldmask), nil)
-      end
-    when -1
-      # error:
-      errno = Errno.value
-      LibC.pthread_sigmask(LibC::SIG_SETMASK, pointerof(oldmask), nil)
-      raise RuntimeError.from_errno("fork", errno)
-    else
-      # parent:
-      LibC.pthread_sigmask(LibC::SIG_SETMASK, pointerof(oldmask), nil)
-    end
-
-    pid
+    Crystal::System::Process.times
   end
 
   # How to redirect the standard input, output and error IO of a process.
@@ -169,45 +150,186 @@ class Process
   alias ExecStdio = Redirect | IO::FileDescriptor
   alias Env = Nil | Hash(String, Nil) | Hash(String, String?) | Hash(String, String)
 
-  # Executes a process and waits for it to complete.
+  # Executes a child process and waits for it to complete, returning its status.
   #
-  # By default the process is configured without input, output or error.
-  def self.run(command : String, args = nil, env : Env = nil, clear_env : Bool = false, shell : Bool = false,
-               input : Stdio = Redirect::Close, output : Stdio = Redirect::Close, error : Stdio = Redirect::Close, chdir : String? = nil) : Process::Status
+  # See `Process.new` for the meaning of the parameters.
+  #
+  # Returns a `Process::Status` representing the child process' exit status.
+  #
+  # Raises `IO::Error` if the execution itself fails (for example because the
+  # executable does not exist or is not executable).
+  #
+  # Example:
+  #
+  # ```
+  # io = IO::Memory.new
+  # status = Process.run(%w[echo hello], output: io)
+  # io.to_s # => "hello\n"
+  # status  # => Process::Status[0]
+  # ```
+  @[Experimental]
+  def self.run(args : Enumerable(String), *, env : Env? = nil, clear_env : Bool = false,
+               input : Stdio = Redirect::Close, output : Stdio = Redirect::Close, error : Stdio = Redirect::Close, chdir : Path | String? = nil) : Process::Status
+    new(args, env: env, clear_env: clear_env, input: input, output: output, error: error, chdir: chdir).wait
+  end
+
+  # :ditto:
+  @[Experimental]
+  def self.run(*args : String, env : Env? = nil, clear_env : Bool = false,
+               input : Stdio = Redirect::Close, output : Stdio = Redirect::Close, error : Stdio = Redirect::Close, chdir : Path | String? = nil) : Process::Status
+    run(args, env: env, clear_env: clear_env, input: input, output: output, error: error, chdir: chdir)
+  end
+
+  # Executes a child process and waits for it to complete, returning its status.
+  #
+  # See `Process.new` for the meaning of the parameters.
+  #
+  # Returns a `Process::Status` representing the child process' exit status.
+  # The global `$?` variable is set to the returned status.
+  #
+  # Raises `IO::Error` if the execution itself fails (for example because the
+  # executable does not exist or is not executable).
+  #
+  # Example:
+  #
+  # ```
+  # status = Process.run("echo", ["hello"], output: Process::Redirect::Inherit)
+  # # outputs "hello\n"
+  # $?     # => Process::Status[0]
+  # status # => Process::Status[0]
+  # ```
+  def self.run(command : String, args : Enumerable(String)? = nil, env : Env = nil, clear_env : Bool = false, shell : Bool = false,
+               input : Stdio = Redirect::Close, output : Stdio = Redirect::Close, error : Stdio = Redirect::Close, chdir : Path | String? = nil) : Process::Status
     status = new(command, args, env, clear_env, shell, input, output, error, chdir).wait
     $? = status
     status
   end
 
-  # Executes a process, yields the block, and then waits for it to finish.
+  # Executes a child process and waits for it to complete, returning its status.
   #
-  # By default the process is configured to use pipes for input, output and error. These
-  # will be closed automatically at the end of the block.
+  # See `Process.new` for the meaning of the parameters.
+  #
+  # Returns a `Process::Status` representing the child process' exit status.
+  # The global `$?` variable is set to the returned status.
+  #
+  # Returns `nil` if the execution itself fails (for example because the
+  # executable does not exist or is not executable).
+  #
+  # Example:
+  #
+  # ```
+  # Process.run?(["true"])        # => Process::Status[0]
+  # Process.run?(["nonexistent"]) # => nil
+  # ```
+  @[Experimental]
+  def self.run?(args : Enumerable(String), *,
+                env : Env? = nil, clear_env : Bool = false,
+                input : Stdio = Redirect::Close, output : Stdio = Redirect::Close, error : Stdio = Redirect::Close,
+                chdir : Path | String? = nil) : Process::Status?
+    status = new(args, env: env, clear_env: clear_env, input: input, output: output, error: error, chdir: chdir) { return nil }.wait
+    status
+  end
+
+  # :ditto:
+  @[Experimental]
+  def self.run?(*args : String, env : Env? = nil, clear_env : Bool = false,
+                input : Stdio = Redirect::Close, output : Stdio = Redirect::Close, error : Stdio = Redirect::Close,
+                chdir : Path | String? = nil) : Process::Status?
+    run?(args, env: env, clear_env: clear_env, input: input, output: output, error: error, chdir: chdir)
+  end
+
+  # Executes a child process, yields the block, and then waits for it to finish.
+  #
+  # See `Process.new` for the meaning of the parameters.
+  #
+  # By default the process is configured to use pipes for input, output and error.
+  # These will be closed automatically at the end of the block.
+  #
+  # Returns a tuple with the process' exit status and the block's output value.
+  #
+  # Raises `IO::Error` if the execution itself fails (for example because the
+  # executable does not exist or is not executable).
+  #
+  # Example:
+  #
+  # ```
+  # status, result = Process.run(%w[echo hello]) do |process|
+  #   process.output.gets_to_end
+  # end
+  # status # => Process::Status[0]
+  # result # => "hello\n"
+  # ```
+  @[Experimental]
+  def self.run(args : Enumerable(String), *, env : Env = nil, clear_env : Bool = false,
+               input : Stdio = Redirect::Pipe, output : Stdio = Redirect::Pipe, error : Stdio = Redirect::Pipe, chdir : Path | String? = nil, & : Process -> _)
+    process = new(args, env: env, clear_env: clear_env, input: input, output: output, error: error, chdir: chdir)
+    begin
+      value = yield process
+
+      process.close
+      status = process.wait
+      {status, value}
+    rescue ex
+      process.terminate
+      raise ex
+    end
+  end
+
+  # :ditto:
+  @[Experimental]
+  def self.run(*args : String, env : Env? = nil, clear_env : Bool = false,
+               input : Stdio = Redirect::Pipe, output : Stdio = Redirect::Pipe, error : Stdio = Redirect::Pipe, chdir : Path | String? = nil, & : Process -> _)
+    run(args, env: env, clear_env: clear_env, input: input, output: output, error: error, chdir: chdir) do |process|
+      yield process
+    end
+  end
+
+  # Executes a child process, yields the block, and then waits for it to finish.
+  #
+  # See `Process.new` for the meaning of the parameters.
+  #
+  # By default the process is configured to use pipes for input, output and error.
+  # These will be closed automatically at the end of the block.
   #
   # Returns the block's value.
-  def self.run(command : String, args = nil, env : Env = nil, clear_env : Bool = false, shell : Bool = false,
-               input : Stdio = Redirect::Pipe, output : Stdio = Redirect::Pipe, error : Stdio = Redirect::Pipe, chdir : String? = nil)
+  #
+  # Raises `IO::Error` if the execution itself fails (for example because the
+  # executable does not exist or is not executable).
+  #
+  # Example:
+  #
+  # ```
+  # output = Process.run("echo", ["hello"]) do |process|
+  #   process.output.gets_to_end
+  # end
+  # $?     # => Process::Status[0]
+  # output # => "hello\n"
+  # ```
+  def self.run(command : String, args : Enumerable(String)? = nil, env : Env = nil, clear_env : Bool = false, shell : Bool = false,
+               input : Stdio = Redirect::Pipe, output : Stdio = Redirect::Pipe, error : Stdio = Redirect::Pipe, chdir : Path | String? = nil, &)
     process = new(command, args, env, clear_env, shell, input, output, error, chdir)
     begin
       value = yield process
+
+      process.close
       $? = process.wait
       value
     rescue ex
-      process.kill
+      process.terminate
       raise ex
     end
   end
 
   # Replaces the current process with a new one. This function never returns.
-  def self.exec(command : String, args = nil, env : Env = nil, clear_env : Bool = false, shell : Bool = false,
-                input : ExecStdio = Redirect::Inherit, output : ExecStdio = Redirect::Inherit, error : ExecStdio = Redirect::Inherit, chdir : String? = nil)
-    command, args = prepare_args(command, args, shell)
-
+  #
+  # Raises `IO::Error` if executing the command fails (for example if the executable doesn't exist).
+  def self.exec(command : String, args : Enumerable(String)? = nil, env : Env = nil, clear_env : Bool = false, shell : Bool = false,
+                input : ExecStdio = Redirect::Inherit, output : ExecStdio = Redirect::Inherit, error : ExecStdio = Redirect::Inherit, chdir : Path | String? = nil) : NoReturn
     input = exec_stdio_to_fd(input, for: STDIN)
     output = exec_stdio_to_fd(output, for: STDOUT)
     error = exec_stdio_to_fd(error, for: STDERR)
 
-    exec_internal(command, args, env, clear_env, input, output, error, chdir)
+    Crystal::System::Process.replace(command, args, shell, env, clear_env, input, output, error, chdir)
   end
 
   private def self.exec_stdio_to_fd(stdio : ExecStdio, for dst_io : IO::FileDescriptor) : IO::FileDescriptor
@@ -225,95 +347,222 @@ class Process
         File.open(File::NULL, "w")
       end
     else
-      raise "BUG: impossible type in ExecStdio #{stdio.class}"
+      raise "BUG: Impossible type in ExecStdio #{stdio.class}"
     end
   end
 
-  getter pid : Int32
+  # Returns the process identifier of this process.
+  def pid : Int64
+    @process_info.pid.to_i64
+  end
 
-  # A pipe to this process's input. Raises if a pipe wasn't asked when creating the process.
+  # A pipe to this process' input. Raises if a pipe wasn't asked when creating the process.
   getter! input : IO::FileDescriptor
 
-  # A pipe to this process's output. Raises if a pipe wasn't asked when creating the process.
+  # A pipe to this process' output. Raises if a pipe wasn't asked when creating the process.
   getter! output : IO::FileDescriptor
 
-  # A pipe to this process's error. Raises if a pipe wasn't asked when creating the process.
+  # A pipe to this process' error. Raises if a pipe wasn't asked when creating the process.
   getter! error : IO::FileDescriptor
 
-  @waitpid : Channel(Int32)
+  @process_info : Crystal::System::Process
   @wait_count = 0
 
-  # Creates a process, executes it, but doesn't wait for it to complete.
+  # Creates and executes a child process.
   #
-  # To wait for it to finish, invoke `wait`.
+  # This starts a new process for the command given in *args[0]*.
   #
-  # By default the process is configured without input, output or error.
-  def initialize(command : String, args = nil, env : Env = nil, clear_env : Bool = false, shell : Bool = false,
-                 input : Stdio = Redirect::Close, output : Stdio = Redirect::Close, error : Stdio = Redirect::Close, chdir : String? = nil)
-    command, args = Process.prepare_args(command, args, shell)
-
-    fork_input = stdio_to_fd(input, for: STDIN)
-    fork_output = stdio_to_fd(output, for: STDOUT)
-    fork_error = stdio_to_fd(error, for: STDERR)
-
-    reader_pipe, writer_pipe = IO.pipe
-
-    if pid = Process.fork_internal(will_exec: true)
-      @pid = pid
-    else
-      begin
-        reader_pipe.close
-        writer_pipe.close_on_exec = true
-        Process.exec_internal(command, args, env, clear_env, fork_input, fork_output, fork_error, chdir)
-      rescue ex
-        writer_pipe.write_bytes(ex.message.try(&.bytesize) || 0)
-        writer_pipe << ex.message
-        writer_pipe.close
-      ensure
-        LibC._exit 127
-      end
+  # The command is either a path to the executable to run, or the name of an
+  # executable which is then looked up by the operating system.
+  # The lookup uses the `PATH` variable of the current process environment
+  # (i.e. `ENV["PATH"]).
+  # In order to resolve to a specific executable, provide a path instead of
+  # only a command name. `Process.find_executable` can help with looking up a
+  # command in a custom `PATH`.
+  #
+  # The following arguments in *args* are passed as arguments to the child process.
+  #
+  # Raises `IO::Error` if executing *args[0]* fails, for example because the
+  # executable doesn't exist or is not executable.
+  #
+  # *env* provides a mapping of environment variables for the child process.
+  # If *clear_env* is `true`, only these explicit variables are used; if `false`,
+  # the child inherits the parent's environment with *env*  merged.
+  #
+  # *input*, *output*, *error* configure the child process's standard streams.
+  # * `Redirect::Close` passes the null device
+  # * `Redirect::Pipe` creates a pipe that's accessible via `#input`, `#output`
+  #    or `#error`.
+  # * `Redirect::Inherit` to share the parent's streams (`STDIN`, `STDOUT`, `STDERR`).
+  # * An `IO` instance creates a pipe that reads/writes into the given IO.
+  #
+  # *chdir* changes the working directory of the child process. If `nil`, uses
+  # the current working directory of the parent process.
+  #
+  # Example:
+  #
+  # ```
+  # process = Process.new(["echo", "Hello"], output: Process::Redirect::Pipe)
+  # process.output.gets_to_end # => "Hello\n"
+  # process.wait               # => Process::Status[0]
+  # ```
+  #
+  # Similar methods:
+  #
+  # * `Process.run` is a convenient short cut if you just want to run a command
+  #    and wait for it to finish.
+  # * `Process.exec` replaces the current process.
+  @[Experimental]
+  def self.new(args : Enumerable(String), *, env : Env = nil, clear_env : Bool = false,
+               input : Stdio = Redirect::Close, output : Stdio = Redirect::Close, error : Stdio = Redirect::Close, chdir : Path | String? = nil) : self
+    new(args, env: env, clear_env: clear_env, input: input, output: output, error: error, chdir: chdir) do |error, command|
+      raise ::File::Error.from_os_error("Error executing process", error, file: command)
     end
+  end
 
-    writer_pipe.close
-    bytes = uninitialized UInt8[4]
-    if reader_pipe.read(bytes.to_slice) == 4
-      message_size = IO::ByteFormat::SystemEndian.decode(Int32, bytes.to_slice)
-      if message_size > 0
-        message = String.build(message_size) { |io| IO.copy(reader_pipe, io, message_size) }
+  # :ditto:
+  @[Experimental]
+  def self.new(*args : String, env : Env = nil, clear_env : Bool = false,
+               input : Stdio = Redirect::Close, output : Stdio = Redirect::Close, error : Stdio = Redirect::Close, chdir : Path | String? = nil) : self
+    new(args, env: env, clear_env: clear_env, input: input, output: output, error: error, chdir: chdir)
+  end
+
+  # :nodoc:
+  protected def initialize(args : Enumerable(String), *, env : Env = nil, clear_env : Bool = false,
+                           input : Stdio = Redirect::Close, output : Stdio = Redirect::Close, error : Stdio = Redirect::Close, chdir : Path | String? = nil, &)
+    raise File::NotFoundError.new("Error executing process: No command", file: "") if args.empty?
+
+    begin
+      fork_input = stdio_to_fd(input, for: STDIN)
+      fork_output = stdio_to_fd(output, for: STDOUT)
+      fork_error = stdio_to_fd(error, for: STDERR)
+
+      prepared_args = Crystal::System::Process.prepare_args(args)
+      pid = Crystal::System::Process.spawn(prepared_args, false, env, clear_env, fork_input, fork_output, fork_error, chdir.try &.to_s) do |error, command|
+        yield error, command
       end
-      reader_pipe.close
-      raise RuntimeError.new("Error executing process: #{message}")
+      process_info = Crystal::System::Process.new(pid)
+    rescue exc
+      close
+      raise exc
+    ensure
+      fork_input.close if fork_input && !fork_input.in?(input, STDIN)
+      fork_output.close if fork_output && !fork_output.in?(output, STDOUT)
+      fork_error.close if fork_error && !fork_error.in?(error, STDERR)
     end
-    reader_pipe.close
+    @process_info = process_info
+  end
 
-    @waitpid = Crystal::SignalChildHandler.wait(pid)
+  # Creates and executes a child process.
+  #
+  # This starts a new process for `command`.
+  #
+  # ## `shell: false` (the default)
+  #
+  # *command* is either a path to the executable to run, or the name of an
+  # executable which is then looked up by the operating system.
+  # The lookup uses the `PATH` variable of the current process environment
+  # (i.e. `ENV["PATH"]`).
+  # In order to resolve to a specific executable, provide a path instead of
+  # only a command name. `Process.find_executable` can help with looking up a
+  # command in a custom `PATH`.
+  #
+  # The arguments in *args* are passed as arguments to the child process.
+  #
+  # Raises `IO::Error` if executing *command*  fails, for example because the
+  # executable doesn't exist or is not executable.
+  #
+  # ## `shell: true`
+  #
+  # *command* is a shell script executed in the system shell (`/bin/sh` on Unix
+  # systems, `cmd.exe` on Windows).
+  # Command names are looked up by the shell itself, using the `PATH` variable
+  # of the shell process (i.e. `env["PATH"]`).
+  #
+  # *args* is unsupported on Windows.
+  # On Unix it's passed as additional arguments to the shell process and can be
+  # used in the shell script with `"${@}"` to safely insert them there. If the
+  # script is a single command (no whitespace), `"${@}"` is appended implicitly.
+  #
+  # The returned instance represents the shell process, not the process executed
+  # for *command*.
+  #
+  # If executing *command*  fails, for example because the executable doesn't
+  # exist or is not executable, it may raise `IO::Error` (on Windows) or return
+  # an unsuccessful exit status (on Unix).
+  #
+  # ## Shared parameters
+  #
+  # *env* provides a mapping of environment variables for the child process.
+  # If *clear_env* is `true`, only these explicit variables are used; if `false`,
+  # the child inherits the parent's environment with *env*  merged.
+  #
+  # *input*, *output*, *error* configure the child process's standard streams.
+  # * `Redirect::Close` passes the null device
+  # * `Redirect::Pipe` creates a pipe that's accessible via `#input`, `#output`
+  #    or `#error`.
+  # * `Redirect::Inherit` to share the parent's streams (`STDIN`, `STDOUT`, `STDERR`).
+  # * An `IO` instance creates a pipe that reads/writes into the given IO.
+  #
+  # *chdir* changes the working directory of the child process. If `nil`, uses
+  # the current working directory of the parent process.
+  #
+  # Example:
+  #
+  # ```
+  # process = Process.new("echo", ["Hello"], output: Process::Redirect::Pipe)
+  # process.output.gets_to_end # => "Hello\n"
+  # process.wait               # => Process::Status[0]
+  # ```
+  #
+  # Similar methods:
+  #
+  # * `Process.run` is a convenient short cut if you just want to run a command
+  #    and wait for it to finish.
+  # * `Process.exec` replaces the current process.
+  def initialize(command : String, args : Enumerable(String)? = nil, env : Env = nil, clear_env : Bool = false, shell : Bool = false,
+                 input : Stdio = Redirect::Close, output : Stdio = Redirect::Close, error : Stdio = Redirect::Close, chdir : Path | String? = nil)
+    begin
+      fork_input = stdio_to_fd(input, for: STDIN)
+      fork_output = stdio_to_fd(output, for: STDOUT)
+      fork_error = stdio_to_fd(error, for: STDERR)
 
-    fork_input.close unless fork_input == input || fork_input == STDIN
-    fork_output.close unless fork_output == output || fork_output == STDOUT
-    fork_error.close unless fork_error == error || fork_error == STDERR
+      prepared_args = Crystal::System::Process.prepare_args(command, args, shell)
+      pid = Crystal::System::Process.spawn(prepared_args, shell, env, clear_env, fork_input, fork_output, fork_error, chdir.try &.to_s) do |error, command|
+        raise ::File::Error.from_os_error("Error executing process", error, file: command)
+      end
+      process_info = Crystal::System::Process.new(pid)
+    rescue exc
+      close
+      raise exc
+    ensure
+      fork_input.close if fork_input && !fork_input.in?(input, STDIN)
+      fork_output.close if fork_output && !fork_output.in?(output, STDOUT)
+      fork_error.close if fork_error && !fork_error.in?(error, STDERR)
+    end
+    @process_info = process_info
+  end
+
+  def finalize : Nil
+    @process_info.release
   end
 
   private def stdio_to_fd(stdio : Stdio, for dst_io : IO::FileDescriptor) : IO::FileDescriptor
     case stdio
-    when IO::FileDescriptor
+    in IO::FileDescriptor
+      # on Windows, only async pipes can be passed to child processes, async
+      # regular files will report an error and those require a separate pipe
+      # (https://github.com/crystal-lang/crystal/pull/13362#issuecomment-1519082712)
+      {% if flag?(:win32) %}
+        unless stdio.system_blocking? || stdio.info.type.pipe?
+          return io_to_fd(stdio, for: dst_io)
+        end
+      {% end %}
+
       stdio
-    when IO
-      if dst_io == STDIN
-        fork_io, process_io = IO.pipe(read_blocking: true)
-
-        @wait_count += 1
-        ensure_channel
-        spawn { copy_io(stdio, process_io, channel, close_dst: true) }
-      else
-        process_io, fork_io = IO.pipe(write_blocking: true)
-
-        @wait_count += 1
-        ensure_channel
-        spawn { copy_io(process_io, stdio, channel, close_src: true) }
-      end
-
-      fork_io
-    when Redirect::Pipe
+    in IO
+      io_to_fd(stdio, for: dst_io)
+    in Redirect::Pipe
       case dst_io
       when STDIN
         fork_io, @input = IO.pipe(read_blocking: true)
@@ -322,89 +571,103 @@ class Process
       when STDERR
         @error, fork_io = IO.pipe(write_blocking: true)
       else
-        raise "BUG: unknown destination io #{dst_io}"
+        raise "BUG: Unknown destination io #{dst_io}"
       end
 
       fork_io
-    when Redirect::Inherit
+    in Redirect::Inherit
       dst_io
-    when Redirect::Close
+    in Redirect::Close
       if dst_io == STDIN
         File.open(File::NULL, "r")
       else
         File.open(File::NULL, "w")
       end
-    else
-      raise "BUG: impossible type in stdio #{stdio.class}"
     end
   end
 
-  private def initialize(@pid)
-    @waitpid = Crystal::SignalChildHandler.wait(pid)
-    @wait_count = 0
+  private def io_to_fd(stdio : Stdio, for dst_io : IO::FileDescriptor) : IO::FileDescriptor
+    if stdio.closed?
+      if dst_io == STDIN
+        return File.open(File::NULL, "r").tap(&.close)
+      else
+        return File.open(File::NULL, "w").tap(&.close)
+      end
+    end
+
+    if dst_io == STDIN
+      fork_io, process_io = IO.pipe(read_blocking: true)
+
+      @wait_count += 1
+      ensure_channel
+      spawn { copy_io(stdio, process_io, channel, close_dst: true) }
+    else
+      process_io, fork_io = IO.pipe(write_blocking: true)
+
+      @wait_count += 1
+      ensure_channel
+      spawn { copy_io(process_io, stdio, channel, close_src: true) }
+    end
+
+    fork_io
   end
 
-  # See also: `Process.kill`
-  def kill(sig = Signal::TERM)
-    Process.kill sig, @pid
+  # :nodoc:
+  def initialize(@process_info : Crystal::System::Process)
+  end
+
+  # Sends *signal* to this process.
+  #
+  # NOTE: `#terminate` is preferred over `signal(Signal::TERM)` and
+  # `signal(Signal::KILL)` as a portable alternative which also works on
+  # Windows.
+  def signal(signal : Signal) : Nil
+    Crystal::System::Process.signal(@process_info.pid, signal)
   end
 
   # Waits for this process to complete and closes any pipes.
   def wait : Process::Status
-    close_io @input # only closed when a pipe was created but not managed by copy_io
-
     @wait_count.times do
       ex = channel.receive
       raise ex if ex
     end
     @wait_count = 0
 
-    Process::Status.new(@waitpid.receive)
+    Process::Status.new(system_exit_status: @process_info.wait)
   ensure
     close
+    @process_info.release
   end
 
   # Whether the process is still registered in the system.
   # Note that this returns `true` for processes in the zombie or similar state.
-  def exists?
-    !terminated?
+  def exists? : Bool
+    @process_info.exists?
   end
 
   # Whether this process is already terminated.
-  def terminated?
-    @waitpid.closed? || !Process.exists?(@pid)
+  def terminated? : Bool
+    !exists?
   end
 
-  # Closes any pipes to the child process.
-  def close
+  # Closes any system resources (e.g. pipes) held for the child process.
+  def close : Nil
     close_io @input
     close_io @output
     close_io @error
   end
 
-  # :nodoc:
-  protected def self.prepare_args(command, args, shell)
-    if shell
-      command = %(#{command} "${@}") unless command.includes?(' ')
-      shell_args = ["-c", command, "--"]
-
-      if args
-        unless command.includes?(%("${@}"))
-          raise ArgumentError.new(%(can't specify arguments in both, command and args without including "${@}" into your command))
-        end
-
-        {% if flag?(:freebsd) %}
-          shell_args << ""
-        {% end %}
-
-        shell_args.concat(args)
-      end
-
-      command = "/bin/sh"
-      args = shell_args
-    end
-
-    {command, args}
+  # Asks this process to terminate.
+  #
+  # If *graceful* is true, prefers graceful termination over abrupt termination
+  # if supported by the system.
+  #
+  # * On Unix-like systems, this causes `Signal::TERM` to be sent to the process
+  #   instead of `Signal::KILL`.
+  # * On Windows, this parameter has no effect and graceful termination is
+  #   unavailable. The terminated process has an exit status of 1.
+  def terminate(*, graceful : Bool = true) : Nil
+    @process_info.terminate(graceful: graceful)
   end
 
   private def channel
@@ -417,10 +680,6 @@ class Process
 
   private def ensure_channel
     @channel ||= Channel(Exception?).new
-  end
-
-  private def needs_pipe?(io)
-    (io == Redirect::Pipe) || (io.is_a?(IO) && !io.is_a?(IO::FileDescriptor))
   end
 
   private def copy_io(src, dst, channel, close_src = false, close_dst = false)
@@ -446,60 +705,14 @@ class Process
     end
   end
 
-  ORIGINAL_STDIN  = IO::FileDescriptor.new(0, blocking: true)
-  ORIGINAL_STDOUT = IO::FileDescriptor.new(1, blocking: true)
-  ORIGINAL_STDERR = IO::FileDescriptor.new(2, blocking: true)
-
-  # :nodoc:
-  protected def self.exec_internal(command, args, env, clear_env, input, output, error, chdir) : NoReturn
-    reopen_io(input, ORIGINAL_STDIN)
-    reopen_io(output, ORIGINAL_STDOUT)
-    reopen_io(error, ORIGINAL_STDERR)
-
-    ENV.clear if clear_env
-    env.try &.each do |key, val|
-      if val
-        ENV[key] = val
-      else
-        ENV.delete key
-      end
-    end
-
-    Dir.cd(chdir) if chdir
-
-    argv = [command.check_no_null_byte.to_unsafe]
-    args.try &.each do |arg|
-      argv << arg.check_no_null_byte.to_unsafe
-    end
-    argv << Pointer(UInt8).null
-
-    LibC.execvp(command, argv)
-    raise RuntimeError.from_errno
-  end
-
-  private def self.reopen_io(src_io : IO::FileDescriptor, dst_io : IO::FileDescriptor)
-    src_io = to_real_fd(src_io)
-
-    dst_io.reopen(src_io)
-    dst_io.blocking = true
-    dst_io.close_on_exec = false
-  end
-
-  private def self.to_real_fd(fd : IO::FileDescriptor)
-    case fd
-    when STDIN  then ORIGINAL_STDIN
-    when STDOUT then ORIGINAL_STDOUT
-    when STDERR then ORIGINAL_STDERR
-    else             fd
-    end
-  end
-
   private def close_io(io)
     io.close if io
   end
 
   # Changes the root directory and the current working directory for the current
   # process.
+  #
+  # Available only on Unix-like operating systems.
   #
   # Security: `chroot` on its own is not an effective means of mitigation. At minimum
   # the process needs to also drop privileges as soon as feasible after the `chroot`.
@@ -511,17 +724,7 @@ class Process
   # Process.chroot("/var/empty")
   # ```
   def self.chroot(path : String) : Nil
-    path.check_no_null_byte
-    if LibC.chroot(path) != 0
-      raise RuntimeError.from_errno("Failed to chroot")
-    end
-
-    if LibC.chdir("/") != 0
-      errno = RuntimeError.from_errno("chdir after chroot failed")
-      errno.callstack = CallStack.new
-      errno.inspect_with_backtrace(STDERR)
-      abort("Unresolvable state, exiting...")
-    end
+    Crystal::System::Process.chroot(path)
   end
 end
 
@@ -549,7 +752,7 @@ end
 # ```text
 # LICENSE shard.yml Readme.md spec src
 # ```
-def system(command : String, args = nil) : Bool
+def system(command : String, args : Enumerable(String)? = nil) : Bool
   status = Process.run(command, args, shell: true, input: Process::Redirect::Inherit, output: Process::Redirect::Inherit, error: Process::Redirect::Inherit)
   $? = status
   status.success?
@@ -559,27 +762,20 @@ end
 # Standard input, and error are inherited.
 # The special `$?` variable is set to a `Process::Status` associated with this execution.
 #
-# Example:
+# It is impossible to call this method with any regular call syntax. There is an associated literal type which calls the method with the literal content as command:
 #
 # ```
-# `echo hi` # => "hi\n"
+# `echo hi`   # => "hi\n"
+# $?.success? # => true
 # ```
-def `(command) : String
+#
+# See [`Command` literals](https://crystal-lang.org/reference/syntax_and_semantics/literals/command.html) in the language reference.
+def `(command : String) : String
   process = Process.new(command, shell: true, input: Process::Redirect::Inherit, output: Process::Redirect::Pipe, error: Process::Redirect::Inherit)
   output = process.output.gets_to_end
   status = process.wait
   $? = status
   output
-end
-
-# See also: `Process.fork`
-def fork
-  Process.fork { yield }
-end
-
-# See also: `Process.fork`
-def fork
-  Process.fork
 end
 
 require "./process/*"

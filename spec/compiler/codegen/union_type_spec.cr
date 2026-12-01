@@ -30,7 +30,7 @@ describe "Code gen: union type" do
   end
 
   it "codegens union type for instance var" do
-    run("
+    run(<<-CRYSTAL).to_f64.should eq(3)
       struct Float
         def &+(other)
           self + other
@@ -56,11 +56,11 @@ describe "Code gen: union type" do
       f = Foo.new(1)
       f.value = 1.5_f32
       (f.value &+ f.value).to_f
-    ").to_f64.should eq(3)
+      CRYSTAL
   end
 
   it "codegens if with same nested union" do
-    run("
+    run(<<-CRYSTAL).to_i.should eq(1)
       if true
         if true
           1
@@ -74,13 +74,11 @@ describe "Code gen: union type" do
           2.5_f32
         end
       end.to_i!
-    ").to_i.should eq(1)
+      CRYSTAL
   end
 
   it "assigns union to union" do
-    run("
-      require \"prelude\"
-
+    run(<<-CRYSTAL).to_i.should eq(97)
       struct Nil; def to_i; 0; end; end
 
       struct Char
@@ -106,58 +104,84 @@ describe "Code gen: union type" do
       f.foo 1
       f.foo 'a'
       f.x.to_i
-      ").to_i.should eq(97)
+      CRYSTAL
+  end
+
+  it "zeroes remaining bytes on assigns union to larger union with inner pointers" do
+    run(<<-CRYSTAL).to_u64.should eq(0_u64)
+      b = uninitialized Nil | Bool
+      pointerof(b).value = false
+      u = uninitialized Bool | {Void*, Void*} | Nil
+      pointerof(u).value = {Pointer(Void).new(0xffffffffffffffff_u64), Pointer(Void).new(0xffffffffffffffff_u64)}
+      pointerof(u).value = b
+
+      address = pointerof(u).address &+ sizeof(typeof(u)) &- sizeof(Void*)
+      Pointer(Void*).new(address).value.address
+      CRYSTAL
+  end
+
+  it "zeroes remaining bytes on assigns value to larger union with inner pointers" do
+    run(<<-CRYSTAL).to_u64.should eq(0_u64)
+      struct Payload
+        @pointer = Pointer(Void*).new(0xffffffffffffffff_u64)
+      end
+      u = uninitialized Tuple(Payload, Payload) | Payload | Nil
+      pointerof(u).value = {Payload.new, Payload.new}
+      pointerof(u).value = Payload.new
+
+      address = pointerof(u).address &+ sizeof(typeof(u)) &- sizeof(Void*)
+      Pointer(Void*).new(address).value.address
+      CRYSTAL
   end
 
   it "assigns union to larger union" do
-    run("
-      require \"prelude\"
+    run(<<-CRYSTAL).to_string.should eq("d")
+      require "prelude"
       a = 1
       a = 1.1_f32
-      b = \"c\"
+      b = "c"
       b = 'd'
       a = b
       a.to_s
-    ").to_string.should eq("d")
+      CRYSTAL
   end
 
   it "assigns union to larger union when source is nilable 1" do
-    value = run("
-      require \"prelude\"
+    value = run(<<-CRYSTAL).to_string
+      require "prelude"
       a = 1
       b = nil
       b = Reference.new
       a = b
       a.to_s
-    ").to_string
-    value.includes?("Reference").should be_true
+      CRYSTAL
+    value.should contain("Reference")
   end
 
   it "assigns union to larger union when source is nilable 2" do
-    run("
-      require \"prelude\"
+    run(<<-CRYSTAL).to_string.should eq("")
+      require "prelude"
       a = 1
       b = Reference.new
       b = nil
       a = b
       a.to_s
-    ").to_string.should eq("")
+      CRYSTAL
   end
 
   it "dispatch call to object method on nilable" do
-    run("
-      require \"prelude\"
+    run(<<-CRYSTAL)
       class Foo
       end
 
       a = nil
       a = Foo.new
       a.nil?
-    ")
+      CRYSTAL
   end
 
   it "sorts restrictions when there are unions" do
-    run("
+    run(<<-CRYSTAL).to_i.should eq(2)
       class Middle
       end
 
@@ -188,11 +212,11 @@ describe "Code gen: union type" do
 
       t = Top.new || Another1.new
       type_id t
-      ").to_i.should eq(2)
+      CRYSTAL
   end
 
   it "codegens union to_s" do
-    str = run(%(
+    str = run(<<-CRYSTAL).to_string
       require "prelude"
 
       def foo(x : T) forall T
@@ -201,18 +225,49 @@ describe "Code gen: union type" do
 
       a = 1 || 1.5
       foo(a)
-      )).to_string
-    (str == "(Int32 | Float64)" || str == "(Float64 | Int32)").should be_true
+      CRYSTAL
+    str.in?("(Int32 | Float64)", "(Float64 | Int32)").should be_true
   end
 
   it "provides T as a tuple literal" do
-    run(%(
+    run(<<-CRYSTAL).to_string.should eq("TupleLiteral")
       struct Union
         def self.foo
           {{ T.class_name }}
         end
       end
       Union(Nil, Int32).foo
-      )).to_string.should eq("TupleLiteral")
+      CRYSTAL
+  end
+
+  it "codegens metaclasses using `Union` on types in the same hierarchy (#11891)" do
+    codegen(<<-CRYSTAL)
+      class Foo
+      end
+
+      class Bar < Foo
+      end
+
+      Union(Foo, Bar)
+      CRYSTAL
+  end
+
+  it "respects union payload alignment when upcasting Bool (#14898)" do
+    mod = codegen(<<-CRYSTAL)
+      x = uninitialized Bool | UInt8[64]
+      x = true
+      CRYSTAL
+
+    str = mod.to_s
+    {% if LibLLVM::IS_LT_150 %}
+      str.should match(/store i512 1, i512\* %\d+, align 8/)
+    {% else %}
+      str.should match(/store i512 1, ptr %\d+, align 8/)
+    {% end %}
+
+    # an i512 store defaults to 16-byte alignment, which is undefined behavior
+    # as it overestimates the actual alignment of `x`'s data field (x86 in
+    # particular segfaults on misaligned 16-byte stores)
+    str.should_not contain("align 16")
   end
 end

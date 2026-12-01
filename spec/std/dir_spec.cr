@@ -1,28 +1,27 @@
 require "./spec_helper"
+require "../support/env"
 
-private def unset_tempdir
+private def reset_tempdir(tmp_path = nil, &)
   {% if flag?(:windows) %}
-    old_tempdirs = {ENV["TMP"]?, ENV["TEMP"]?, ENV["USERPROFILE"]?}
-    begin
-      ENV.delete("TMP")
-      ENV.delete("TEMP")
-      ENV.delete("USERPROFILE")
-
-      yield
-    ensure
-      ENV["TMP"], ENV["TEMP"], ENV["USERPROFILE"] = old_tempdirs
-    end
+    with_env("TMP": tmp_path, "TEMP": nil, "USERPROFILE": nil) { yield }
   {% else %}
-    begin
-      old_tempdir = ENV["TMPDIR"]?
-      ENV.delete("TMPDIR")
-
-      yield
-    ensure
-      ENV["TMPDIR"] = old_tempdir
-    end
+    with_env("TMPDIR": tmp_path) { yield }
   {% end %}
 end
+
+{% if flag?(:win32) %}
+  private def make_hidden(path)
+    wstr = Crystal::System.to_wstr(path)
+    attributes = LibC.GetFileAttributesW(wstr)
+    LibC.SetFileAttributesW(wstr, attributes | LibC::FILE_ATTRIBUTE_HIDDEN)
+  end
+
+  private def make_system(path)
+    wstr = Crystal::System.to_wstr(path)
+    attributes = LibC.GetFileAttributesW(wstr)
+    LibC.SetFileAttributesW(wstr, attributes | LibC::FILE_ATTRIBUTE_SYSTEM)
+  end
+{% end %}
 
 private def it_raises_on_null_byte(operation, &block)
   it "errors on #{operation}" do
@@ -67,11 +66,36 @@ describe "Dir" do
       end
     end
 
-    # TODO: do we even want this?
-    pending_win32 "tests empty? on a directory path to a file" do
+    it "tests empty? on a directory path to a file" do
       expect_raises(File::Error, "Error opening directory: '#{datapath("dir", "f1.txt", "/").inspect_unquoted}'") do
         Dir.empty?(datapath("dir", "f1.txt", "/"))
       end
+    end
+  end
+
+  it "tests info on existing directory" do
+    Dir.open(datapath) do |dir|
+      info = dir.info
+      info.directory?.should be_true
+    end
+  end
+
+  it "tests mkdir and delete with a new path" do
+    with_tempfile("mkdir") do |path|
+      Dir.mkdir(path, 0o700)
+      Dir.exists?(path).should be_true
+      Dir.delete(path)
+      Dir.exists?(path).should be_false
+    end
+  end
+
+  it "tests mkdir and delete? with a new path" do
+    with_tempfile("mkdir") do |path|
+      Dir.mkdir(path, 0o700)
+      Dir.exists?(path).should be_true
+      Dir.delete?(path).should be_true
+      Dir.exists?(path).should be_false
+      Dir.delete?(path).should be_false
     end
   end
 
@@ -79,7 +103,7 @@ describe "Dir" do
     with_tempfile("mkdir") do |path|
       Dir.mkdir(path, 0o700)
       Dir.exists?(path).should be_true
-      Dir.rmdir(path)
+      Dir.delete(path)
       Dir.exists?(path).should be_false
     end
   end
@@ -103,7 +127,7 @@ describe "Dir" do
 
     context "path exists" do
       it "fails when path is a file" do
-        expect_raises(File::AlreadyExistsError, "Unable to create directory: '#{datapath("test_file.txt").inspect_unquoted}': File exists") do
+        expect_raises(File::AlreadyExistsError, "Unable to create directory: '#{datapath("test_file.txt").inspect_unquoted}'") do
           Dir.mkdir_p(datapath("test_file.txt"))
         end
       end
@@ -116,23 +140,67 @@ describe "Dir" do
     end
   end
 
-  it "tests rmdir with an nonexistent path" do
-    with_tempfile("nonexistant") do |path|
-      expect_raises(File::NotFoundError, "Unable to remove directory: '#{path.inspect_unquoted}'") do
-        Dir.rmdir(path)
+  describe ".delete" do
+    it "deletes a directory with trailing separators" do
+      with_tempfile("delete-trailing-separators") do |path|
+        {"/", "///"}.each do |suffix|
+          Dir.mkdir(path)
+          Dir.delete(path + suffix)
+          Dir.exists?(path).should be_false
+        end
       end
     end
-  end
 
-  it "tests rmdir with a path that cannot be removed" do
-    expect_raises(File::Error, "Unable to remove directory: '#{datapath.inspect_unquoted}'") do
-      Dir.rmdir(datapath)
+    it "deletes a directory with trailing separators with delete?" do
+      with_tempfile("delete-missing-trailing-separators") do |path|
+        {"/", "///"}.each do |suffix|
+          Dir.mkdir(path)
+          Dir.delete?(path + suffix).should be_true
+          Dir.exists?(path).should be_false
+          Dir.delete?(path + suffix).should be_false
+        end
+      end
     end
+
+    it "raises with an nonexistent path" do
+      with_tempfile("nonexistent") do |path|
+        expect_raises(File::NotFoundError, "Unable to remove directory: '#{path.inspect_unquoted}'") do
+          Dir.delete(path)
+        end
+      end
+    end
+
+    it "raises with a path that cannot be removed" do
+      expect_raises(File::Error, "Unable to remove directory: '#{datapath.inspect_unquoted}'") do
+        Dir.delete(datapath)
+      end
+    end
+
+    it "raises with symlink directory" do
+      with_tempfile("delete-target-directory", "delete-symlink-directory") do |target_path, symlink_path|
+        Dir.mkdir(target_path)
+        File.symlink(symlink_target(target_path, symlink_path), symlink_path)
+        expect_raises(File::Error) do
+          Dir.delete(symlink_path)
+        end
+      end
+    end
+
+    {% unless flag?(:wasm32) %}
+      it "deletes a read-only directory" do
+        with_tempfile("delete-readonly-dir") do |path|
+          Dir.mkdir(path)
+          File.chmod(path, 0o000)
+          Dir.delete(path)
+          Dir.exists?(path).should be_false
+        end
+      end
+    {% end %}
   end
 
   describe "glob" do
     it "tests glob with a single pattern" do
-      Dir["#{datapath}/dir/*.txt"].sort.should eq [
+      Dir["#{Path[datapath].to_posix}/dir/*.txt"].sort.should eq [
         datapath("dir", "f1.txt"),
         datapath("dir", "f2.txt"),
         datapath("dir", "g2.txt"),
@@ -140,7 +208,7 @@ describe "Dir" do
     end
 
     it "tests glob with multiple patterns" do
-      Dir["#{datapath}/dir/*.txt", "#{datapath}/dir/subdir/*.txt"].sort.should eq [
+      Dir["#{Path[datapath].to_posix}/dir/*.txt", "#{Path[datapath].to_posix}/dir/subdir/*.txt"].sort.should eq [
         datapath("dir", "f1.txt"),
         datapath("dir", "f2.txt"),
         datapath("dir", "g2.txt"),
@@ -150,7 +218,7 @@ describe "Dir" do
 
     it "tests glob with a single pattern with block" do
       result = [] of String
-      Dir.glob("#{datapath}/dir/*.txt") do |filename|
+      Dir.glob("#{Path[datapath].to_posix}/dir/*.txt") do |filename|
         result << filename
       end
       result.sort.should eq([
@@ -161,17 +229,53 @@ describe "Dir" do
     end
 
     it "tests a recursive glob" do
-      Dir["#{datapath}/dir/**/*.txt"].sort.should eq [
+      Dir["#{Path[datapath].to_posix}/dir/**/*.txt"].sort.should eq [
         datapath("dir", "f1.txt"),
         datapath("dir", "f2.txt"),
         datapath("dir", "g2.txt"),
         datapath("dir", "subdir", "f1.txt"),
         datapath("dir", "subdir", "subdir2", "f2.txt"),
       ].sort
+
+      Dir["#{Path[datapath].to_posix}/dir/**/subdir2/f2.txt"].sort.should eq [
+        datapath("dir", "subdir", "subdir2", "f2.txt"),
+      ].sort
+
+      Dir["#{Path[datapath].to_posix}/dir/**/subdir2/*.txt"].sort.should eq [
+        datapath("dir", "subdir", "subdir2", "f2.txt"),
+      ].sort
+    end
+
+    it "tests double recursive matcher (#10807)" do
+      with_tempdir "glob-double-recurse" do
+        path1 = Path["x", "b", "x"]
+        Dir.mkdir_p path1
+        File.touch path1.join("file")
+
+        Dir["**/b/**/*"].sort.should eq [
+          path1.to_s,
+          path1.join("file").to_s,
+        ].sort
+      end
+    end
+
+    it "tests double recursive matcher, multiple paths" do
+      with_tempdir "glob-double-recurse2" do
+        p1 = Path["x", "a", "x", "c"]
+        p2 = Path["x", "a", "x", "a", "x", "c"]
+
+        Dir.mkdir_p p1
+        Dir.mkdir_p p2
+
+        Dir["**/a/**/c"].sort.should eq [
+          p1.to_s,
+          p2.to_s,
+        ].sort
+      end
     end
 
     it "tests a recursive glob with '?'" do
-      Dir["#{datapath}/dir/f?.tx?"].sort.should eq [
+      Dir["#{Path[datapath].to_posix}/dir/f?.tx?"].sort.should eq [
         datapath("dir", "f1.txt"),
         datapath("dir", "f2.txt"),
         datapath("dir", "f3.txx"),
@@ -179,7 +283,7 @@ describe "Dir" do
     end
 
     it "tests a recursive glob with alternation" do
-      Dir["#{datapath}/{dir,dir/subdir}/*.txt"].sort.should eq [
+      Dir["#{Path[datapath].to_posix}/{dir,dir/subdir}/*.txt"].sort.should eq [
         datapath("dir", "f1.txt"),
         datapath("dir", "f2.txt"),
         datapath("dir", "g2.txt"),
@@ -188,7 +292,7 @@ describe "Dir" do
     end
 
     it "tests a glob with recursion inside alternation" do
-      Dir["#{datapath}/dir/{**/*.txt,**/*.txx}"].sort.should eq [
+      Dir["#{Path[datapath].to_posix}/dir/{**/*.txt,**/*.txx}"].sort.should eq [
         datapath("dir", "f1.txt"),
         datapath("dir", "f2.txt"),
         datapath("dir", "f3.txx"),
@@ -199,15 +303,53 @@ describe "Dir" do
     end
 
     it "tests a recursive glob with nested alternations" do
-      Dir["#{datapath}/dir/{?1.*,{f,g}2.txt}"].sort.should eq [
+      Dir["#{Path[datapath].to_posix}/dir/{?1.*,{f,g}2.txt}"].sort.should eq [
         datapath("dir", "f1.txt"),
         datapath("dir", "f2.txt"),
         datapath("dir", "g2.txt"),
       ].sort
     end
 
+    it "tests with []" do
+      Dir["#{Path[datapath].to_posix}/dir/[a-z][0-9].txt"].sort.should eq [
+        datapath("dir", "f1.txt"),
+        datapath("dir", "f2.txt"),
+        datapath("dir", "g2.txt"),
+      ].sort
+    end
+
+    it "tests with {}" do
+      Dir["#{Path[datapath].to_posix}/dir/{f,g}{1,2,3}.tx{t,x}"].sort.should eq [
+        datapath("dir", "f1.txt"),
+        datapath("dir", "f2.txt"),
+        datapath("dir", "f3.txx"),
+        datapath("dir", "g2.txt"),
+      ].sort
+    end
+
+    {% if flag?(:windows) %}
+      pending "tests with \\"
+    {% else %}
+      it "tests with \\" do
+        with_tempdir "glob-escape-pattern" do
+          File.touch "g1.txt"
+          File.touch %q(\g3)
+          File.touch %q(\g4*)
+
+          Dir[%q(\\g*)].sort.should eq [
+            "\\g3",
+            "\\g4*",
+          ].sort
+
+          Dir[%q(*g?\*)].sort.should eq [
+            "\\g4*",
+          ].sort
+        end
+      end
+    {% end %}
+
     it "tests with *" do
-      Dir["#{datapath}/dir/*"].sort.should eq [
+      Dir["#{Path[datapath].to_posix}/dir/*"].sort.should eq [
         datapath("dir", "dots"),
         datapath("dir", "f1.txt"),
         datapath("dir", "f2.txt"),
@@ -219,7 +361,7 @@ describe "Dir" do
     end
 
     it "tests with ** (same as *)" do
-      Dir["#{datapath}/dir/**"].sort.should eq [
+      Dir["#{Path[datapath].to_posix}/dir/**"].sort.should eq [
         datapath("dir", "dots"),
         datapath("dir", "f1.txt"),
         datapath("dir", "f2.txt"),
@@ -231,7 +373,7 @@ describe "Dir" do
     end
 
     it "tests with */" do
-      Dir["#{datapath}/dir/*/"].sort.should eq [
+      Dir["#{Path[datapath].to_posix}/dir/*/"].sort.should eq [
         datapath("dir", "dots", ""),
         datapath("dir", "subdir", ""),
         datapath("dir", "subdir2", ""),
@@ -247,7 +389,7 @@ describe "Dir" do
     end
 
     it "tests with relative path" do
-      Dir["#{datapath}/dir/*/"].sort.should eq [
+      Dir["#{Path[datapath].to_posix}/dir/*/"].sort.should eq [
         datapath("dir", "dots", ""),
         datapath("dir", "subdir", ""),
         datapath("dir", "subdir2", ""),
@@ -255,7 +397,7 @@ describe "Dir" do
     end
 
     it "tests with relative path (starts with .)" do
-      Dir["./#{datapath}/dir/*/"].sort.should eq [
+      Dir["./#{Path[datapath].to_posix}/dir/*/"].sort.should eq [
         File.join(".", "spec", "std", "data", "dir", "dots", ""),
         File.join(".", "spec", "std", "data", "dir", "subdir", ""),
         File.join(".", "spec", "std", "data", "dir", "subdir2", ""),
@@ -265,7 +407,7 @@ describe "Dir" do
     it "tests with relative path (starts with ..)" do
       Dir.cd(datapath) do
         base_path = Path["..", "data", "dir"]
-        Dir["#{base_path}/*/"].sort.should eq [
+        Dir["#{base_path.to_posix}/*/"].sort.should eq [
           base_path.join("dots", "").to_s,
           base_path.join("subdir", "").to_s,
           base_path.join("subdir2", "").to_s,
@@ -281,22 +423,40 @@ describe "Dir" do
       ].sort
     end
 
-    pending_win32 "matches symlinks" do
-      link = datapath("f1_link.txt")
-      non_link = datapath("non_link.txt")
+    it "matches symlinks" do
+      with_tempfile "symlinks" do |path|
+        Dir.mkdir_p(path)
 
-      File.symlink(datapath("dir", "f1.txt"), link)
-      File.symlink(datapath("dir", "nonexisting"), non_link)
+        link = Path[path, "f1_link.txt"]
+        non_link = Path[path, "non_link.txt"]
 
-      begin
-        Dir["#{datapath}/*_link.txt"].sort.should eq [
-          datapath("f1_link.txt"),
-          datapath("non_link.txt"),
+        File.symlink(symlink_target(datapath("dir", "f1.txt"), link), link)
+        File.symlink(symlink_target(datapath("dir", "nonexisting"), non_link), non_link)
+
+        Dir["#{Path[path].to_posix}/*_link.txt"].sort.should eq [
+          link.to_s,
+          non_link.to_s,
         ].sort
-        Dir["#{datapath}/non_link.txt"].should eq [datapath("non_link.txt")]
-      ensure
-        File.delete link
-        File.delete non_link
+        Dir["#{Path[path].to_posix}/non_link.txt"].should eq [non_link.to_s]
+      end
+    end
+
+    it "matches symlink dir" do
+      with_tempfile "symlink_dir" do |path|
+        target = Path[path, "target"]
+        non_link = target / "a.txt"
+        link_dir = Path[path, "glob", "dir"]
+
+        Dir.mkdir_p(Path[path, "glob"])
+        Dir.mkdir_p(target)
+
+        File.write(non_link, "")
+        File.symlink(symlink_target(target, link_dir), link_dir)
+
+        Dir.glob("#{Path[path].to_posix}/glob/*/a.txt").sort.should eq [] of String
+        Dir.glob("#{Path[path].to_posix}/glob/*/a.txt", follow_symlinks: true).sort.should eq [
+          File.join(path, "glob", "dir", "a.txt"),
+        ]
       end
     end
 
@@ -307,19 +467,20 @@ describe "Dir" do
     it "root pattern" do
       {% if flag?(:windows) %}
         Dir["C:/"].should eq ["C:\\"]
+        Dir["/"].should eq [Path[Dir.current].anchor.should_not(be_nil).to_s]
       {% else %}
         Dir["/"].should eq ["/"]
       {% end %}
     end
 
     it "pattern ending with .." do
-      Dir["#{datapath}/dir/.."].sort.should eq [
+      Dir["#{Path[datapath].to_posix}/dir/.."].sort.should eq [
         datapath("dir", ".."),
       ].sort
     end
 
     it "pattern ending with */.." do
-      Dir["#{datapath}/dir/*/.."].sort.should eq [
+      Dir["#{Path[datapath].to_posix}/dir/*/.."].sort.should eq [
         datapath("dir", "dots", ".."),
         datapath("dir", "subdir", ".."),
         datapath("dir", "subdir2", ".."),
@@ -327,47 +488,145 @@ describe "Dir" do
     end
 
     it "pattern ending with ." do
-      Dir["#{datapath}/dir/."].sort.should eq [
+      Dir["#{Path[datapath].to_posix}/dir/."].sort.should eq [
         datapath("dir", "."),
       ].sort
     end
 
     it "pattern ending with */." do
-      Dir["#{datapath}/dir/*/."].sort.should eq [
+      Dir["#{Path[datapath].to_posix}/dir/*/."].sort.should eq [
         datapath("dir", "dots", "."),
         datapath("dir", "subdir", "."),
         datapath("dir", "subdir2", "."),
       ].sort
     end
 
-    context "match_hidden: true" do
-      it "matches hidden files" do
-        Dir.glob("#{datapath}/dir/dots/**/*", match_hidden: true).sort.should eq [
+    context "match: :dot_files / match_hidden" do
+      it "matches dot files" do
+        Dir.glob("#{Path[datapath].to_posix}/dir/dots/**/*", match: :dot_files).sort.should eq [
+          datapath("dir", "dots", ".dot.hidden"),
+          datapath("dir", "dots", ".hidden"),
+          datapath("dir", "dots", ".hidden", "f1.txt"),
+        ].sort
+        Dir.glob("#{Path[datapath].to_posix}/dir/dots/**/*", match_hidden: true).sort.should eq [
           datapath("dir", "dots", ".dot.hidden"),
           datapath("dir", "dots", ".hidden"),
           datapath("dir", "dots", ".hidden", "f1.txt"),
         ].sort
       end
-    end
 
-    context "match_hidden: false" do
       it "ignores hidden files" do
-        Dir.glob("#{datapath}/dir/dots/*", match_hidden: false).size.should eq 0
+        Dir.glob("#{Path[datapath].to_posix}/dir/dots/*", match: :none).should be_empty
+        Dir.glob("#{Path[datapath].to_posix}/dir/dots/*/", match: :none).should be_empty
+        Dir.glob("#{Path[datapath].to_posix}/dir/dots/*", match_hidden: false).should be_empty
+        Dir.glob("#{Path[datapath].to_posix}/dir/dots/*/", match_hidden: false).should be_empty
       end
 
       it "ignores hidden files recursively" do
-        Dir.glob("#{datapath}/dir/dots/**/*", match_hidden: false).size.should eq 0
+        Dir.glob("#{Path[datapath].to_posix}/dir/dots/**/*", match: :none).should be_empty
+        Dir.glob("#{Path[datapath].to_posix}/dir/dots/**/*/", match: :none).should be_empty
+        Dir.glob("#{Path[datapath].to_posix}/dir/dots/**/*", match_hidden: false).should be_empty
+        Dir.glob("#{Path[datapath].to_posix}/dir/dots/**/*/", match_hidden: false).should be_empty
+      end
+    end
+
+    {% if flag?(:win32) %}
+      it "respects `NativeHidden` and `OSHidden`" do
+        with_tempfile("glob-system-hidden") do |path|
+          FileUtils.mkdir_p(path)
+
+          visible_txt = File.join(path, "visible.txt")
+          hidden_txt = File.join(path, "hidden.txt")
+          system_txt = File.join(path, "system.txt")
+          system_hidden_txt = File.join(path, "system_hidden.txt")
+
+          File.write(visible_txt, "")
+          File.write(hidden_txt, "")
+          File.write(system_txt, "")
+          File.write(system_hidden_txt, "")
+          make_hidden(hidden_txt)
+          make_hidden(system_hidden_txt)
+          make_system(system_txt)
+          make_system(system_hidden_txt)
+
+          visible_dir = File.join(path, "visible_dir")
+          hidden_dir = File.join(path, "hidden_dir")
+          system_dir = File.join(path, "system_dir")
+          system_hidden_dir = File.join(path, "system_hidden_dir")
+
+          Dir.mkdir(visible_dir)
+          Dir.mkdir(hidden_dir)
+          Dir.mkdir(system_dir)
+          Dir.mkdir(system_hidden_dir)
+          make_hidden(hidden_dir)
+          make_hidden(system_hidden_dir)
+          make_system(system_dir)
+          make_system(system_hidden_dir)
+
+          inside_visible = File.join(visible_dir, "inside.txt")
+          inside_hidden = File.join(hidden_dir, "inside.txt")
+          inside_system = File.join(system_dir, "inside.txt")
+          inside_system_hidden = File.join(system_hidden_dir, "inside.txt")
+
+          File.write(inside_visible, "")
+          File.write(inside_hidden, "")
+          File.write(inside_system, "")
+          File.write(inside_system_hidden, "")
+
+          expected = [visible_txt, visible_dir, inside_visible, system_txt, system_dir, inside_system].sort!
+          expected_hidden = (expected + [hidden_txt, hidden_dir, inside_hidden]).sort!
+          expected_system_hidden = (expected_hidden + [system_hidden_txt, system_hidden_dir, inside_system_hidden]).sort!
+
+          Dir.glob("#{Path[path].to_posix}/**/*", match: :none).sort.should eq(expected)
+          Dir.glob("#{Path[path].to_posix}/**/*", match: :native_hidden).sort.should eq(expected_hidden)
+          Dir.glob("#{Path[path].to_posix}/**/*", match: :os_hidden).sort.should eq(expected)
+          Dir.glob("#{Path[path].to_posix}/**/*", match: File::MatchOptions[NativeHidden, OSHidden]).sort.should eq(expected_system_hidden)
+        end
+      end
+    {% end %}
+
+    context "with path" do
+      expected = [
+        datapath("dir", "f1.txt"),
+        datapath("dir", "f2.txt"),
+        datapath("dir", "g2.txt"),
+      ]
+
+      it "posix path" do
+        Dir[Path.posix(Path[datapath].to_posix, "dir", "*.txt")].sort.should eq expected
+        Dir[[Path.posix(Path[datapath].to_posix, "dir", "*.txt")]].sort.should eq expected
+      end
+
+      it "windows path" do
+        Dir[Path.windows(datapath, "dir", "*.txt")].sort.should eq expected
+        Dir[[Path.windows(datapath, "dir", "*.txt")]].sort.should eq expected
       end
     end
   end
 
   describe "cd" do
-    it "should work" do
+    it "accepts string" do
       cwd = Dir.current
-      Dir.cd("..")
-      Dir.current.should_not eq(cwd)
-      Dir.cd(cwd)
-      Dir.current.should eq(cwd)
+
+      with_tempdir(chdir: false) do |another_dir|
+        Dir.cd(another_dir)
+        Dir.current.should_not eq(cwd)
+
+        Dir.cd(cwd)
+        Dir.current.should eq(cwd)
+      end
+    end
+
+    it "accepts path" do
+      cwd = Dir.current
+
+      with_tempdir(chdir: false) do |another_dir|
+        Dir.cd(Path.new(another_dir))
+        Dir.current.should_not eq(cwd)
+
+        Dir.cd(cwd)
+        Dir.current.should eq(cwd)
+      end
     end
 
     it "raises" do
@@ -376,20 +635,81 @@ describe "Dir" do
       end
     end
 
-    it "accepts a block" do
+    it "accepts a block with path" do
       cwd = Dir.current
 
-      Dir.cd("..") do
-        Dir.current.should_not eq(cwd)
-      end
+      with_tempdir(chdir: false) do |another_dir|
+        Dir.cd(Path.new(another_dir)) do
+          Dir.current.should_not eq(cwd)
+        end
 
-      Dir.current.should eq(cwd)
+        Dir.current.should eq(cwd)
+      end
     end
+
+    it "accepts a block with string" do
+      cwd = Dir.current
+
+      with_tempdir(chdir: false) do |another_dir|
+        Dir.cd(another_dir) do
+          Dir.current.should_not eq(cwd)
+        end
+
+        Dir.current.should eq(cwd)
+      end
+    end
+  end
+
+  describe ".current" do
+    # can't use backtick in interpreted code (#12241)
+    pending_wasm32 "matches shell" do
+      pending_interpreted!
+      pwd = Process.capture(
+        {% if flag?(:win32) %}
+          ["cmd", "/c", "cd"]
+        {% else %}
+          "pwd"
+        {% end %}
+      ).chomp
+      Dir.current.should eq(pwd)
+    end
+
+    # Skip spec on Windows due to weak support for symlinks and $PWD.
+    # WASI tracks the logical working directory without resolving symlinks.
+    {% unless flag?(:win32) || flag?(:wasm32) %}
+      it "follows $PWD" do
+        with_tempfile "current-pwd" do |path|
+          Dir.mkdir_p path
+          # Resolve any symbolic links in path caused by tmpdir being a link.
+          # For example on macOS, /tmp is a symlink to /private/tmp.
+          path = File.realpath(path)
+
+          target_path = File.join(path, "target")
+          link_path = File.join(path, "link")
+          Dir.mkdir_p target_path
+          File.symlink(target_path, link_path)
+
+          Dir.cd(link_path) do
+            with_env({"PWD" => nil}) do
+              Dir.current.should eq target_path
+            end
+
+            with_env({"PWD" => link_path}) do
+              Dir.current.should eq link_path
+            end
+
+            with_env({"PWD" => "/some/other/path"}) do
+              Dir.current.should eq target_path
+            end
+          end
+        end
+      end
+    {% end %}
   end
 
   describe ".tempdir" do
     it "returns default directory for tempfiles" do
-      unset_tempdir do
+      reset_tempdir do
         {% if flag?(:windows) %}
           # GetTempPathW defaults to the Windows directory when %TMP%, %TEMP%
           # and %USERPROFILE% are not set.
@@ -405,9 +725,8 @@ describe "Dir" do
     end
 
     it "returns configure directory for tempfiles" do
-      unset_tempdir do
-        tmp_path = Path["my_temporary_path"].expand.to_s
-        ENV[{{ flag?(:windows) ? "TMP" : "TMPDIR" }}] = tmp_path
+      tmp_path = Path["my_temporary_path"].expand.to_s
+      reset_tempdir(tmp_path) do
         Dir.tempdir.should eq tmp_path
       end
     end
@@ -422,7 +741,7 @@ describe "Dir" do
     end.should be_nil
     dir.close
 
-    filenames.includes?("f1.txt").should be_true
+    filenames.should contain("f1.txt")
   end
 
   it "opens with open" do
@@ -434,14 +753,31 @@ describe "Dir" do
       end.should be_nil
     end
 
-    filenames.includes?("f1.txt").should be_true
+    filenames.should contain("f1.txt")
+  end
+
+  it "#rewind" do
+    Dir.open(datapath("dir")) do |dir|
+      entries = dir.entries
+      dir.entries.should be_empty
+      dir.rewind
+      dir.entries.should eq(entries)
+    end
+  end
+
+  describe "#path" do
+    it "returns init value" do
+      path = datapath("dir")
+      dir = Dir.new(path)
+      dir.path.should eq path
+    end
   end
 
   it "lists entries" do
     filenames = Dir.entries(datapath("dir"))
-    filenames.includes?(".").should be_true
-    filenames.includes?("..").should be_true
-    filenames.includes?("f1.txt").should be_true
+    filenames.should contain(".")
+    filenames.should contain("..")
+    filenames.should contain("f1.txt")
   end
 
   it "lists children" do
@@ -460,9 +796,9 @@ describe "Dir" do
       filenames << filename
     end
 
-    filenames.includes?(".").should be_true
-    filenames.includes?("..").should be_true
-    filenames.includes?("f1.txt").should be_true
+    filenames.should contain(".")
+    filenames.should contain("..")
+    filenames.should contain("f1.txt")
   end
 
   it "gets child iterator" do
@@ -473,9 +809,9 @@ describe "Dir" do
       filenames << filename
     end
 
-    filenames.includes?(".").should be_false
-    filenames.includes?("..").should be_false
-    filenames.includes?("f1.txt").should be_true
+    filenames.should_not contain(".")
+    filenames.should_not contain("..")
+    filenames.should contain("f1.txt")
   end
 
   it "double close doesn't error" do
@@ -506,8 +842,8 @@ describe "Dir" do
       Dir.mkdir_p("foo\0bar")
     end
 
-    it_raises_on_null_byte "rmdir" do
-      Dir.rmdir("foo\0bar")
+    it_raises_on_null_byte "delete" do
+      Dir.delete("foo\0bar")
     end
   end
 end

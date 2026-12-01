@@ -1,12 +1,14 @@
 require "./codegen"
 
 class Crystal::CodeGenVisitor
-  def type_id(value, type)
-    type_id_impl(value, type.remove_indirection)
+  def type_id(value, type, *, remove_indirection : Bool = true)
+    type_id_impl(value, remove_indirection ? type.remove_indirection : type)
   end
 
-  def type_id(type)
-    type_id_impl(type.remove_indirection)
+  # The `class_crystal_instance_type_id` primitive sets `remove_indirection` to
+  # `false` to purposefully allocate instance type IDs for module metaclasses
+  def type_id(type, *, remove_indirection : Bool = true)
+    type_id_impl(remove_indirection ? type.remove_indirection : type)
   end
 
   private def type_id_impl(value, type : NilableType)
@@ -14,11 +16,11 @@ class Crystal::CodeGenVisitor
   end
 
   private def type_id_impl(value, type : ReferenceUnionType)
-    load(value)
+    load(llvm_context.int32, value)
   end
 
   private def type_id_impl(value, type : VirtualType)
-    load(value)
+    load(llvm_context.int32, value)
   end
 
   private def type_id_impl(value, type : NilableReferenceUnionType)
@@ -32,15 +34,11 @@ class Crystal::CodeGenVisitor
     br exit_block
 
     position_at_end not_nil_block
-    phi_table.add insert_block, load(value)
+    phi_table.add insert_block, load(llvm_context.int32, value)
     br exit_block
 
     position_at_end exit_block
     phi llvm_context.int32, phi_table
-  end
-
-  private def type_id_impl(value, type : NilablePointerType)
-    builder.select null_pointer?(value), type_id(@program.nil), type_id(type.pointer_type)
   end
 
   private def type_id_impl(value, type : NilableProcType)
@@ -69,6 +67,25 @@ class Crystal::CodeGenVisitor
   end
 
   private def type_id_impl(type)
-    int(@program.llvm_id.type_id(type))
+    type_id_name = "#{type.llvm_name}:type_id"
+
+    global = @main_mod.globals[type_id_name]?
+    unless global
+      global = @main_mod.globals.add(@main_llvm_context.int32, type_id_name)
+      global.linkage = LLVM::Linkage::Internal if @single_module
+      global.initializer = @main_llvm_context.int32.const_int(@program.llvm_id.type_id(type))
+      global.global_constant = true
+    end
+
+    if @llvm_mod != @main_mod
+      global = @llvm_mod.globals[type_id_name]?
+      unless global
+        global = @llvm_mod.globals.add(@llvm_context.int32, type_id_name)
+        global.linkage = LLVM::Linkage::External
+        global.global_constant = true
+      end
+    end
+
+    load(@llvm_context.int32, global)
   end
 end

@@ -1,19 +1,25 @@
 require "../../spec_helper"
 
+private def assert_after_cleanup(before, after)
+  node = Parser.parse(before)
+  result = semantic node
+  result.node.to_s.strip.should eq(after.strip)
+end
+
 describe "cleanup" do
   it "errors if assigning var to itself" do
     assert_error "a = 1; a = a", "expression has no effect"
   end
 
   it "errors if assigning instance var to itself" do
-    assert_error %(
+    assert_error <<-CRYSTAL, "expression has no effect"
       class Foo
         def initialize
           @a = 1; @a = @a
         end
       end
       Foo.new
-      ), "expression has no effect"
+      CRYSTAL
   end
 
   it "strip tuple elements after unreachable element" do

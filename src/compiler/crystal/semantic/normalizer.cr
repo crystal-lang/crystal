@@ -1,4 +1,3 @@
-require "set"
 require "../program"
 require "../syntax/transformer"
 
@@ -62,15 +61,33 @@ module Crystal
     end
 
     def transform(node : Call)
-      # Copy enclosing def's args to super/previous_def without parenthesis
-      case node.name
-      when "super", "previous_def"
-        if node.args.empty? && !node.has_parentheses?
+      # Copy enclosing def's parameters to super/previous_def without parenthesis
+      case node
+      when .super?, .previous_def?
+        named_args = node.named_args
+        if node.args.empty? && (!named_args || named_args.empty?) && !node.has_parentheses?
           if current_def = @current_def
+            splat_index = current_def.splat_index
             current_def.args.each_with_index do |arg, i|
-              arg = Var.new(arg.name)
-              arg = Splat.new(arg) if i == current_def.splat_index
-              node.args.push arg
+              if splat_index && i > splat_index
+                # Past the splat index we must pass arguments as named arguments
+                named_args = node.named_args ||= Array(NamedArgument).new
+                named_args.push NamedArgument.new(arg.external_name, Var.new(arg.name))
+              elsif i == splat_index
+                # At the splat index we must use a splat, except the bare splat
+                # parameter will be skipped
+                unless arg.external_name.empty?
+                  node.args.push Splat.new(Var.new(arg.name))
+                end
+              else
+                # Otherwise it's just a regular argument
+                node.args.push Var.new(arg.name)
+              end
+            end
+
+            # Copy also the double splat
+            if arg = current_def.double_splat
+              node.args.push DoubleSplat.new(Var.new(arg.name))
             end
           end
           node.has_parentheses = true
@@ -238,7 +255,7 @@ module Crystal
 
       # (2) = tmp.exp
       call = Call.new(tmp.clone, target.name).at(node)
-      call.name_location = node.name_location
+      at_operator(call, node)
 
       case node.op
       when "||"
@@ -246,7 +263,7 @@ module Crystal
         #
         # (3) = tmp.exp=(b)
         right = Call.new(tmp.clone, "#{target.name}=", node.value).at(node)
-        right.name_location = node.name_location
+        at_operator(right, node)
 
         # (4) = (2) || (3)
         call = Or.new(call, right).at(node)
@@ -255,18 +272,18 @@ module Crystal
         #
         # (3) = tmp.exp=(b)
         right = Call.new(tmp.clone, "#{target.name}=", node.value).at(node)
-        right.name_location = node.name_location
+        at_operator(right, node)
 
         # (4) = (2) && (3)
         call = And.new(call, right).at(node)
       else
         # (3) = (2) + b
         call = Call.new(call, node.op, node.value).at(node)
-        call.name_location = node.name_location
+        at_operator(call, node)
 
         # (4) = tmp.exp=((3))
         call = Call.new(tmp.clone, "#{target.name}=", call).at(node)
-        call.name_location = node.name_location
+        at_operator(call, node)
       end
 
       # (1); (4)
@@ -291,8 +308,8 @@ module Crystal
       #     tmp2 = exp2
       #     ...
       #     tmp.[]=(tmp1, tmp2, ..., tmp[tmp1, tmp2, ...] + b)
-      tmp_args = target.args.map { program.new_temp_var.as(ASTNode) }
-      tmp = program.new_temp_var
+      tmp_args = target.args.map { program.new_temp_var(node).as(ASTNode) }
+      tmp = program.new_temp_var(node)
 
       # (1) = tmp1 = exp1; tmp2 = exp2; ...; tmp = a
       tmp_assigns = Array(ASTNode).new(tmp_args.size + 1)
@@ -320,14 +337,14 @@ module Crystal
         #
         # (2) = tmp[tmp1, tmp2, ...]?
         call = Call.new(tmp.clone, "[]?", tmp_args).at(node)
-        call.name_location = node.name_location
+        at_operator(call, node)
 
         # (3) = tmp[tmp1, tmp2, ...] = b
         args = Array(ASTNode).new(tmp_args.size + 1)
         tmp_args.each { |arg| args << arg.clone }
         args << node.value
         right = Call.new(tmp.clone, "[]=", args).at(node)
-        right.name_location = node.name_location
+        at_operator(right, node)
 
         # (3) = (2) || (4)
         call = Or.new(call, right).at(node)
@@ -336,32 +353,32 @@ module Crystal
         #
         # (2) = tmp[tmp1, tmp2, ...]?
         call = Call.new(tmp.clone, "[]?", tmp_args).at(node)
-        call.name_location = node.name_location
+        at_operator(call, node)
 
         # (3) = tmp[tmp1, tmp2, ...] = b
         args = Array(ASTNode).new(tmp_args.size + 1)
         tmp_args.each { |arg| args << arg.clone }
         args << node.value
         right = Call.new(tmp.clone, "[]=", args).at(node)
-        right.name_location = node.name_location
+        at_operator(right, node)
 
         # (3) = (2) && (4)
         call = And.new(call, right).at(node)
       else
         # (2) = tmp[tmp1, tmp2, ...]
         call = Call.new(tmp.clone, "[]", tmp_args).at(node)
-        call.name_location = node.name_location
+        at_operator(call, node)
 
         # (3) = (2) + b
         call = Call.new(call, node.op, node.value).at(node)
-        call.name_location = node.name_location
+        at_operator(call, node)
 
         # (4) tmp.[]=(tmp1, tmp2, ..., (3))
         args = Array(ASTNode).new(tmp_args.size + 1)
         tmp_args.each { |arg| args << arg.clone }
         args << call
         call = Call.new(tmp.clone, "[]=", args).at(node)
-        call.name_location = node.name_location
+        at_operator(call, node)
       end
 
       # (1); (4)
@@ -374,6 +391,12 @@ module Crystal
 
         Expressions.new(exps).at(node)
       end
+    end
+
+    # Marks a call generated from the given `OpAssign` as written at its operator.
+    private def at_operator(call, node)
+      call.name_location = node.name_location
+      call.name_size = node.op.size + 1
     end
 
     def transform_op_assign_simple(node, target)
@@ -393,7 +416,7 @@ module Crystal
       else
         # (1) = a + b
         call = Call.new(target, node.op, node.value).at(node)
-        call.name_location = node.name_location
+        at_operator(call, node)
 
         # a = (1)
         Assign.new(target.clone, call).at(node)
@@ -409,6 +432,99 @@ module Crystal
       end
 
       super
+    end
+
+    # Turn block argument unpacking to multi assigns at the beginning
+    # of a block.
+    #
+    # So this:
+    #
+    #    foo do |(x, y), z|
+    #      x + y + z
+    #    end
+    #
+    # is transformed to:
+    #
+    #    foo do |__temp_1, z|
+    #      x, y = __temp_1
+    #      x + y + z
+    #    end
+    def transform(node : Block)
+      node = super
+
+      unpacks = node.unpacks
+      return node unless unpacks
+
+      # as `node` is mutated in-place, ensure it can only be mutated once
+      # we consider a block to be mutated if any unpack already has a
+      # corresponding block parameter with a name (as the fictitious packed
+      # parameters have empty names)
+      return node if unpacks.any? { |index, _| !node.args[index].name.empty? }
+
+      extra_expressions = [] of ASTNode
+      next_unpacks = [] of {String, Expressions}
+
+      unpacks.each do |index, expressions|
+        temp_name = program.new_temp_var_name
+        node.args[index] = Var.new(temp_name).at(node.args[index])
+
+        extra_expressions << block_unpack_multiassign(temp_name, expressions, next_unpacks)
+      end
+
+      if next_unpacks
+        while next_unpack = next_unpacks.shift?
+          var_name, expressions = next_unpack
+
+          extra_expressions << block_unpack_multiassign(var_name, expressions, next_unpacks)
+        end
+      end
+
+      body = node.body
+      case body
+      when Nop
+        # There's no body to take the end location from, so the generated
+        # one ends with the block (not at the unpacked block parameters)
+        node.body = Expressions.new(extra_expressions).at(node.body).at_end(node.end_location)
+      when Expressions
+        body.expressions = extra_expressions + body.expressions
+      else
+        extra_expressions << node.body
+        node.body = Expressions.new(extra_expressions).at(node.body)
+      end
+
+      node
+    end
+
+    private def block_unpack_multiassign(var_name, expressions, next_unpacks)
+      targets = expressions.expressions.map do |exp|
+        case exp
+        when Var
+          exp
+        when Underscore
+          exp
+        when Splat
+          exp
+        when Expressions
+          next_temp_name = program.new_temp_var_name
+
+          next_unpacks << {next_temp_name, exp}
+
+          Var.new(next_temp_name).at(exp)
+        else
+          raise "BUG: unexpected block var #{exp} (#{exp.class})"
+        end
+      end
+      values = [Var.new(var_name).at(expressions)] of ASTNode
+      MultiAssign.new(targets, values).at(expressions)
+    end
+
+    def transform(node : Union)
+      if node.singleton?
+        # If the union has just one type, return that instead of a union
+        node.types.first
+      else
+        super
+      end
     end
   end
 end

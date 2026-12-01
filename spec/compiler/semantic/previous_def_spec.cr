@@ -2,17 +2,17 @@ require "../../spec_helper"
 
 describe "Semantic: previous_def" do
   it "errors if there's no previous def" do
-    assert_error %(
+    assert_error <<-CRYSTAL, "there is no previous definition of 'foo'"
       def foo
         previous_def
       end
 
       foo
-      ), "there is no previous definition of 'foo'"
+      CRYSTAL
   end
 
   it "types previous def" do
-    assert_type(%(
+    assert_type(<<-CRYSTAL) { int32 }
       def foo
         1
       end
@@ -22,11 +22,11 @@ describe "Semantic: previous_def" do
       end
 
       foo
-      )) { int32 }
+      CRYSTAL
   end
 
   it "types previous def in generic class" do
-    assert_type(%(
+    assert_type(<<-CRYSTAL) { int32 }
       class Foo(T)
         def foo
           1
@@ -38,11 +38,11 @@ describe "Semantic: previous_def" do
       end
 
       Foo(Int32).new.foo
-      )) { int32 }
+      CRYSTAL
   end
 
-  it "types previous def with arguments" do
-    assert_type(%(
+  it "types previous def with explicit arguments" do
+    assert_type(<<-CRYSTAL) { float64 }
       def foo(x)
         x
       end
@@ -52,11 +52,11 @@ describe "Semantic: previous_def" do
       end
 
       foo(1)
-      )) { float64 }
+      CRYSTAL
   end
 
-  it "types previous def with arguments but without parenthesis" do
-    assert_type(%(
+  it "types previous def with forwarded arguments, def has parameters" do
+    assert_type(<<-CRYSTAL) { int32 }
       def foo(x)
         x
       end
@@ -66,11 +66,81 @@ describe "Semantic: previous_def" do
       end
 
       foo(1)
-      )) { int32 }
+      CRYSTAL
+  end
+
+  it "types previous def with forwarded arguments, def has bare splat parameter (#8895)" do
+    assert_type(<<-CRYSTAL) { int32 }
+      def foo(*, x)
+        x
+      end
+
+      def foo(*, x)
+        previous_def
+      end
+
+      foo(x: 1)
+      CRYSTAL
+  end
+
+  it "types previous def with named arguments, def has bare splat parameter (#8895)" do
+    assert_type(<<-CRYSTAL) { union_of int32, char }
+      def foo(*, x)
+        x
+      end
+
+      def foo(*, x)
+        previous_def x: x || 'a'
+      end
+
+      foo(x: 1)
+      CRYSTAL
+  end
+
+  it "types previous def with named arguments, def has bare splat parameter (2) (#8895)" do
+    assert_type(<<-CRYSTAL) { union_of int32, char }
+      def foo(x)
+        x
+      end
+
+      def foo(x)
+        previous_def x: x || 'a'
+      end
+
+      foo(1)
+      CRYSTAL
+  end
+
+  it "types previous def with forwarded arguments, different internal names (#8895)" do
+    assert_type(<<-CRYSTAL) { int32 }
+      def foo(*, x a)
+        a
+      end
+
+      def foo(*, x b)
+        previous_def
+      end
+
+      foo(x: 1)
+      CRYSTAL
+  end
+
+  it "types previous def with named arguments, def has double splat parameter (#8895)" do
+    assert_type(<<-CRYSTAL) { named_tuple_of({"x": int32, "y": char}) }
+      def foo(**opts)
+        opts
+      end
+
+      def foo(**opts)
+        previous_def
+      end
+
+      foo(x: 1, y: 'a')
+      CRYSTAL
   end
 
   it "types previous def with restrictions" do
-    assert_type(%(
+    assert_type(<<-CRYSTAL) { int32 }
       def foo(x : Int32)
         x
       end
@@ -80,11 +150,11 @@ describe "Semantic: previous_def" do
       end
 
       foo(1)
-      )) { int32 }
+      CRYSTAL
   end
 
   it "types previous def when inside fun" do
-    assert_type(%(
+    assert_type(<<-CRYSTAL, inject_primitives: true) { int32 }
       def foo
         1
       end
@@ -95,11 +165,11 @@ describe "Semantic: previous_def" do
       end
 
       foo
-      )) { int32 }
+      CRYSTAL
   end
 
   it "types previous def when inside fun and forwards args" do
-    assert_type(%(
+    assert_type(<<-CRYSTAL, inject_primitives: true) { int32 }
       def foo(z)
         z
       end
@@ -110,11 +180,11 @@ describe "Semantic: previous_def" do
       end
 
       foo(1)
-      )) { int32 }
+      CRYSTAL
   end
 
   it "says wrong number of arguments for previous_def (#1223)" do
-    assert_error %(
+    assert_error <<-CRYSTAL, "wrong number of arguments"
       class Foo
         def x
         end
@@ -125,7 +195,42 @@ describe "Semantic: previous_def" do
       end
 
       Foo.new.x
-      ),
-      "wrong number of arguments"
+      CRYSTAL
+  end
+
+  it "does not consider `::previous_def` as previously defined method call" do
+    assert_type(<<-CRYSTAL) { int32 }
+      def previous_def
+        1
+      end
+
+      class Foo
+        def foo
+          ::previous_def
+        end
+      end
+
+      Foo.new.foo
+      CRYSTAL
+  end
+
+  it "does not consider `::previous_def` as initializing class's ivars" do
+    assert_error <<-CRYSTAL, "this 'initialize' doesn't explicitly initialize instance variable '@x' of Foo, rendering it nilable"
+      def previous_def
+      end
+
+      class Foo
+        def initialize(@x : String)
+        end
+
+        def initialize
+          @x = ""
+        end
+
+        def initialize
+          ::previous_def
+        end
+      end
+      CRYSTAL
   end
 end

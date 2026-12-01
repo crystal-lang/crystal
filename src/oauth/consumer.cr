@@ -72,7 +72,7 @@ class OAuth::Consumer
   # [RFC 5849, Section 2.1](https://tools.ietf.org/html/rfc5849#section-2.1).
   #
   # Raises `OAuth::Error` if there was an error getting the request token.
-  def get_request_token(oauth_callback = "oob") # : RequestToken
+  def get_request_token(oauth_callback : String = "oob") : RequestToken
     post(nil, nil, {"oauth_callback" => oauth_callback}, @request_token_uri) do |response|
       RequestToken.from_response(response.body)
     end
@@ -81,7 +81,7 @@ class OAuth::Consumer
   # Returns an authorize URI from a given request token to redirect the user
   # to obtain an access token, as specified by
   # [RFC 5849, Section 2.2](https://tools.ietf.org/html/rfc5849#section-2.2).
-  def get_authorize_uri(request_token, oauth_callback = nil) : String
+  def get_authorize_uri(request_token : RequestToken, oauth_callback : String? = nil) : String
     get_authorize_uri(request_token, oauth_callback) { }
   end
 
@@ -89,9 +89,9 @@ class OAuth::Consumer
   # to obtain an access token, as specified by
   # [RFC 5849, Section 2.2](https://tools.ietf.org/html/rfc5849#section-2.2).
   #
-  # Yields an `HTTP::Params::Builder` to add extra parameters other than those
+  # Yields an `URI::Params::Builder` to add extra parameters other than those
   # defined by the standard.
-  def get_authorize_uri(request_token, oauth_callback = nil, &block : HTTP::Params::Builder ->) : String
+  def get_authorize_uri(request_token : RequestToken, oauth_callback : String? = nil, &block : URI::Params::Builder ->) : String
     uri = URI.parse(@authorize_uri)
 
     # Use the default URI if it's not an absolute one
@@ -99,13 +99,11 @@ class OAuth::Consumer
       uri = URI.new(@scheme, @host, @port, @authorize_uri)
     end
 
-    uri.query = HTTP::Params.build do |form|
+    uri.query = URI::Params.build do |form|
       form.add "oauth_token", request_token.token
       form.add "oauth_callback", oauth_callback if oauth_callback
-      if query = uri.query
-        HTTP::Params.parse(query).each do |key, value|
-          form.add key, value
-        end
+      uri.query_params.each do |key, value|
+        form.add key, value
       end
       yield form
     end
@@ -118,7 +116,7 @@ class OAuth::Consumer
   # [RFC 5849, Section 2.3](https://tools.ietf.org/html/rfc5849#section-2.3).
   #
   # Raises `OAuth::Error` if there was an error getting the access token.
-  def get_access_token(request_token, oauth_verifier, extra_params = nil) : AccessToken
+  def get_access_token(request_token : RequestToken, oauth_verifier : String, extra_params : Hash(String, String)? = nil) : AccessToken
     extra_params ||= {} of String => String
     extra_params["oauth_verifier"] = oauth_verifier
     post(request_token.token, request_token.secret, extra_params, @access_token_uri) do |response|
@@ -132,13 +130,13 @@ class OAuth::Consumer
     authenticate client, token.token, token.secret, nil
   end
 
-  private def post(oauth_token, token_shared_secret, extra_params, target_uri)
+  private def post(oauth_token, token_shared_secret, extra_params, target_uri, &)
     uri = URI.parse(target_uri)
 
     # If the target uri is absolute, we use that instead of the default values
     if uri.host
       client = HTTP::Client.new(uri)
-      target_uri = "#{uri.path}?#{uri.query}"
+      target_uri = uri.request_target
     else
       client = HTTP::Client.new @host, @port, tls: @tls
     end
@@ -155,14 +153,5 @@ class OAuth::Consumer
 
   private def authenticate(client, token, token_secret, extra_params)
     OAuth.authenticate(client, token, token_secret, @consumer_key, @consumer_secret, extra_params)
-  end
-
-  private def handle_response(response)
-    case response.status_code
-    when 200, 201
-      yield
-    else
-      raise OAuth::Error.new(response)
-    end
   end
 end

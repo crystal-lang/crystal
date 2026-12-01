@@ -2,12 +2,11 @@
 
 require "ecr/macros"
 require "option_parser"
+require "./git"
 
 module Crystal
   module Init
-    WHICH_GIT_COMMAND = "which git >/dev/null"
-
-    class Error < ::Exception
+    class Error < Crystal::Error
       def self.new(message, opts : OptionParser)
         new("#{message}\n#{opts}\n")
       end
@@ -22,21 +21,19 @@ module Crystal
     end
 
     def self.run(args)
-      begin
-        config = parse_args(args)
-        InitProject.new(config).run
-      rescue ex : Init::FilesConflictError
-        STDERR.puts "Cannot initialize Crystal project, the following files would be overwritten:"
-        ex.conflicting_files.each do |path|
-          STDERR.puts "   #{"file".colorize(:red)} #{path} #{"already exist".colorize(:red)}"
-        end
-        STDERR.puts "You can use --force to overwrite those files,"
-        STDERR.puts "or --skip-existing to skip existing files and generate the others."
-        exit 1
-      rescue ex : Init::Error
-        STDERR.puts "Cannot initialize Crystal project: #{ex}"
-        exit 1
+      config = parse_args(args)
+      InitProject.new(config).run
+    rescue ex : Init::FilesConflictError
+      STDERR.puts "Cannot initialize Crystal project, the following files would be overwritten:"
+      ex.conflicting_files.each do |path|
+        STDERR.puts "   #{"file".colorize(:red)} #{path} #{"already exist".colorize(:red)}"
       end
+      STDERR.puts "You can use --force to overwrite those files,"
+      STDERR.puts "or --skip-existing to skip existing files and generate the others."
+      exit 1
+    rescue ex : Init::Error
+      STDERR.puts "Cannot initialize Crystal project: #{ex}"
+      exit 1
     end
 
     def self.parse_args(args)
@@ -99,27 +96,15 @@ module Crystal
     end
 
     def self.fetch_author
-      if system(WHICH_GIT_COMMAND)
-        user_name = `git config --get user.name`.strip
-        user_name = nil if user_name.empty?
-      end
-      user_name || "your-name-here"
+      Crystal::Git.git_config("user.name") || "your-name-here"
     end
 
     def self.fetch_email
-      if system(WHICH_GIT_COMMAND)
-        user_email = `git config --get user.email`.strip
-        user_email = nil if user_email.empty?
-      end
-      user_email || "your-email-here"
+      Crystal::Git.git_config("user.email") || "your-email-here"
     end
 
     def self.fetch_github_name
-      if system(WHICH_GIT_COMMAND)
-        github_user = `git config --get github.user`.strip
-        github_user = nil if github_user.empty?
-      end
-      github_user || "your-github-user"
+      Crystal::Git.git_config("github.user") || "your-github-user"
     end
 
     def self.fetch_skeleton_type(opts, args)
@@ -145,7 +130,7 @@ module Crystal
       when !name[0].ascii_letter?            then raise Error.new("NAME must start with a letter")
       when name.index("--")                  then raise Error.new("NAME must not have consecutive dashes")
       when name.index("__")                  then raise Error.new("NAME must not have consecutive underscores")
-      when !name.each_char.all? { |c| c.alphanumeric? || c == '-' || c == '_' }
+      when !name.each_char.all? { |c| c.alphanumeric? || c.in?('-', '_') }
         raise Error.new("NAME must only contain alphanumerical characters, underscores or dashes")
       else
         # name is valid
@@ -172,7 +157,7 @@ module Crystal
         @github_name = "none",
         @silent = false,
         @force = false,
-        @skip_existing = false
+        @skip_existing = false,
       )
       end
 
@@ -220,7 +205,17 @@ module Crystal
       end
 
       def module_name
-        config.name.split('-').map(&.camelcase).join("::")
+        View.module_name(config.name)
+      end
+
+      def self.module_name(name)
+        name
+          .gsub(/[-_]([^a-z])/i, "\\1")
+          .split('-')
+          .compact_map do |name|
+            name.camelcase if name[0]?.try(&.ascii_letter?)
+          end
+          .join("::")
       end
 
       abstract def path
@@ -235,7 +230,7 @@ module Crystal
       def overwrite_checks(views)
         existing_views, new_views = views.partition(&.overwriting?)
 
-        if existing_views.any? && !config.skip_existing
+        if existing_views.present? && !config.skip_existing
           raise FilesConflictError.new existing_views.map(&.path)
         end
 
@@ -243,8 +238,8 @@ module Crystal
       end
 
       def run
-        if File.file?(config.expanded_dir)
-          raise Error.new "#{config.dir.inspect} is a file"
+        if (info = File.info?(config.expanded_dir)) && !info.directory?
+          raise Error.new "#{config.dir.inspect} is a #{info.type.to_s.downcase}"
         end
 
         views = self.views
@@ -263,17 +258,11 @@ module Crystal
 
     class GitInitView < View
       def render
-        return unless system(WHICH_GIT_COMMAND)
-        return command if config.silent
-        puts command
+        Crystal::Git.git_command(["init", config.dir], output: config.silent ? Process::Redirect::Close : STDOUT)
       end
 
       def path
         ".git"
-      end
-
-      private def command
-        `git init #{config.dir}`
       end
     end
 
@@ -281,7 +270,7 @@ module Crystal
 
     macro template(name, template_path, destination_path)
       class {{name.id}} < View
-        ECR.def_to_s "{{TEMPLATE_DIR.id}}/{{template_path.id}}"
+        ECR.def_to_s {{"#{TEMPLATE_DIR.id}/#{template_path.id}"}}
 
         def path
           {{destination_path}}
@@ -295,7 +284,6 @@ module Crystal
     template EditorconfigView, "editorconfig.ecr", ".editorconfig"
     template LicenseView, "license.ecr", "LICENSE"
     template ReadmeView, "readme.md.ecr", "README.md"
-    template TravisView, "travis.yml.ecr", ".travis.yml"
     template ShardView, "shard.yml.ecr", "shard.yml"
 
     template SrcExampleView, "example.cr.ecr", "src/#{config.name}.cr"

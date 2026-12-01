@@ -1,5 +1,7 @@
 # The JSON module allows parsing and generating [JSON](http://json.org/) documents.
 #
+# NOTE: To use `JSON` or its children, you must explicitly import it with `require "json"`
+#
 # ### General type-safe interface
 #
 # The general type-safe interface for parsing JSON is to invoke `T.from_json` on a
@@ -28,7 +30,11 @@
 # Most types in the standard library implement these methods. For user-defined types
 # you can define a `self.new(pull : JSON::PullParser)` for parsing and
 # `to_json(builder : JSON::Builder)` for serializing. The following sections
-# show convenient ways to do this using either `JSON.mapping` or `JSON::Serializable`.
+# show convenient ways to do this using `JSON::Serializable`.
+#
+# NOTE: Some types in the standard library can only be deserialized from JSON
+# after requiring an additional file: `require "big/json"` for `BigInt`, `BigFloat`
+# and `BigDecimal`, `require "uri/json"` for `URI` and `require "uuid/json"` for `UUID`.
 #
 # NOTE: JSON object keys are always strings but they can still be parsed
 # and deserialized to other types. To deserialize, define a
@@ -46,12 +52,6 @@
 # {1.5 => 2}.to_json # => "{\"1.5\":2}"
 # ```
 #
-# ### Parsing and generating with `JSON.mapping`
-#
-# Use `JSON.mapping` to define how an object is mapped to JSON, making it
-# the recommended easy, type-safe and efficient option for parsing and generating
-# JSON. Refer to that module's documentation to learn about it.
-#
 # ### Parsing with `JSON.parse`
 #
 # `JSON.parse` will return an `Any`, which is a convenient wrapper around all possible JSON types,
@@ -63,10 +63,14 @@
 #
 # value = JSON.parse("[1, 2, 3]") # : JSON::Any
 #
-# value[0]              # => 1
-# typeof(value[0])      # => JSON::Any
-# value[0].as_i         # => 1
-# typeof(value[0].as_i) # => Int32
+# value[0]               # => 1
+# typeof(value[0])       # => JSON::Any
+# value[0].as_i          # => 1
+# typeof(value[0].as_i)  # => Int32
+# value[0].as_i?         # => 1
+# typeof(value[0].as_i?) # => Int32 | Nil
+# value[0].as_s?         # => nil
+# typeof(value[0].as_s?) # => String | Nil
 #
 # value[0] + 1       # Error, because value[0] is JSON::Any
 # value[0].as_i + 10 # => 11
@@ -83,7 +87,7 @@
 # end
 # ```
 #
-# Parsing with `JSON.parse` is useful for dealing with a dynamic JSON structure but is slower than using `JSON.mapping`.
+# Parsing with `JSON.parse` is useful for dealing with a dynamic JSON structure.
 #
 # ### Generating with `JSON.build`
 #
@@ -112,7 +116,9 @@
 #
 # `to_json`, `to_json(IO)` and `to_json(JSON::Builder)` methods are provided
 # for primitive types, but you need to define `to_json(JSON::Builder)`
-# for custom objects, either manually or using `JSON.mapping`.
+# for custom objects, either manually or using `JSON::Serializable`.
+#
+# You can also generate human-readable JSON with `to_pretty_json`.
 module JSON
   # Generic JSON error.
   class Error < Exception
@@ -120,15 +126,40 @@ module JSON
 
   # Exception thrown on a JSON parse error.
   class ParseException < Error
-    getter line_number : Int32
-    getter column_number : Int32
+    @line_number : Int64
+    @column_number : Int64
 
-    def initialize(message, @line_number, @column_number, cause = nil)
-      super "#{message} at #{@line_number}:#{@column_number}", cause
+    def line_number : Int32
+      @line_number.to_i32
     end
 
-    def location
+    def column_number : Int32
+      @column_number.to_i32
+    end
+
+    @[Experimental]
+    def line_number_i64 : Int64
+      @line_number
+    end
+
+    @[Experimental]
+    def column_number_i64
+      @column_number
+    end
+
+    def initialize(message, line_number, column_number, cause = nil)
+      @line_number = line_number.to_i64
+      @column_number = column_number.to_i64
+      super "#{message} at line #{@line_number}, column #{@column_number}", cause
+    end
+
+    def location : {Int32, Int32}
       {line_number, column_number}
+    end
+
+    @[Experimental]
+    def location_i64 : {Int64, Int64}
+      {line_number_i64, column_number_i64}
     end
   end
 

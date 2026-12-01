@@ -1,74 +1,98 @@
 require "fiber"
 require "channel"
-require "crystal/scheduler"
-require "./concurrent/*"
+require "crystal/tracing"
+
+{% if flag?(:preview_mt) && !flag?(:execution_context) %}
+  {% raise "The legacy 'preview_mt' runtime is no longer available. Resize the default execution context, or start additional contexts instead." %}
+{% end %}
+
+{% if !flag?(:without_mt) %}
+  require "fiber/execution_context"
+{% else %}
+  require "crystal/scheduler"
+{% end %}
 
 # Blocks the current fiber for the specified number of seconds.
 #
 # While this fiber is waiting this time, other ready-to-execute
 # fibers might start their execution.
-def sleep(seconds : Number)
+@[Deprecated("Use `::sleep(Time::Span)` instead")]
+def sleep(seconds : Number) : Nil
   if seconds < 0
     raise ArgumentError.new "Sleep seconds must be positive"
   end
-
-  Crystal::Scheduler.sleep(seconds.seconds)
+  sleep(seconds.seconds)
 end
 
 # Blocks the current Fiber for the specified time span.
 #
 # While this fiber is waiting this time, other ready-to-execute
 # fibers might start their execution.
-def sleep(time : Time::Span)
-  Crystal::Scheduler.sleep(time)
+def sleep(time : Time::Span) : Nil
+  Crystal.trace :sched, "sleep", for: time
+  Crystal::EventLoop.current.sleep(time)
 end
 
 # Blocks the current fiber forever.
 #
 # Meanwhile, other ready-to-execute fibers might start their execution.
-def sleep
-  Crystal::Scheduler.reschedule
+def sleep : Nil
+  Fiber.suspend
 end
 
+{% begin %}
 # Spawns a new fiber.
 #
-# The newly created fiber doesn't run as soon as spawned.
+# When using execution contexts, the fiber spawns into the current execution
+# context (`Fiber::ExecutionContext.current`).
+#
+# NOTE: The newly created fiber doesn't run as soon as spawned.
 #
 # Example:
 # ```
 # # Write "1" every 1 second and "2" every 2 seconds for 6 seconds.
 #
-# ch = Channel(Nil).new
+# require "wait_group"
+#
+# wg = WaitGroup.new 2
 #
 # spawn do
 #   6.times do
-#     sleep 1
+#     sleep 1.second
 #     puts 1
 #   end
-#   ch.send(nil)
+# ensure
+#   wg.done
 # end
 #
 # spawn do
 #   3.times do
-#     sleep 2
+#     sleep 2.seconds
 #     puts 2
 #   end
-#   ch.send(nil)
+# ensure
+#   wg.done
 # end
 #
-# 2.times { ch.receive }
+# wg.wait
 # ```
-def spawn(*, name : String? = nil, same_thread = false, &block)
-  fiber = Fiber.new(name, &block)
-  if same_thread
-    fiber.@current_thread.set(Thread.current)
-  end
-  Crystal::Scheduler.enqueue fiber
-  fiber
+def spawn(*, name : String? = nil, {% if compare_versions(Crystal::VERSION, "1.5.0") >= 0 %} @[Deprecated("It will have no effect with execution contexts.")] {% end %} same_thread = false, &block)
+  {% if !flag?(:without_mt) %}
+    Fiber::ExecutionContext::Scheduler.current.spawn(name: name, same_thread: same_thread, &block)
+  {% else %}
+    fiber = Fiber.new(name, &block)
+    Crystal.trace :sched, "spawn", fiber: fiber
+    fiber.enqueue
+    fiber
+  {% end %}
 end
+{% end %}
 
 # Spawns a fiber by first creating a `Proc`, passing the *call*'s
 # expressions to it, and letting the `Proc` finally invoke the *call*.
+#
+# When using execution contexts, the fiber spawns into the current execution
+# context (`Fiber::ExecutionContext.current`).
 #
 # Compare this:
 #
@@ -105,7 +129,7 @@ macro spawn(call, *, name = nil, same_thread = false, &block)
   {% if call.is_a?(Call) %}
     ->(
       {% for arg, i in call.args %}
-        __arg{{i}} : typeof({{arg}}),
+        __arg{{i}} : typeof({{arg.is_a?(Splat) ? arg.exp : arg}}),
       {% end %}
       {% if call.named_args %}
         {% for narg, i in call.named_args %}
@@ -113,10 +137,10 @@ macro spawn(call, *, name = nil, same_thread = false, &block)
         {% end %}
       {% end %}
       ) {
-      spawn(name: {{name}}, same_thread: {{same_thread}}) do
+      spawn(name: {{name}}{% if same_thread %}, same_thread: {{same_thread}}{% end %}) do
         {% if call.receiver %}{{ call.receiver }}.{% end %}{{call.name}}(
           {% for arg, i in call.args %}
-            __arg{{i}},
+            {% if arg.is_a?(Splat) %}*{% end %}__arg{{i}},
           {% end %}
           {% if call.named_args %}
             {% for narg, i in call.named_args %}
@@ -125,93 +149,17 @@ macro spawn(call, *, name = nil, same_thread = false, &block)
           {% end %}
         )
       end
-    {% if call.named_args %}
-      }.call({{*call.args}}, {{*call.named_args.map(&.value)}})
-    {% else %}
-      }.call({{*call.args}})
-    {% end %}
+      }.call(
+        {% for arg in call.args %}
+          {{arg.is_a?(Splat) ? arg.exp : arg}},
+        {% end %}
+        {% if call.named_args %}
+          {{call.named_args.map(&.value).splat}}
+        {% end %}
+      )
   {% else %}
     spawn do
       {{call}}
     end
   {% end %}
-end
-
-# Wraps around exceptions re-raised from concurrent calls.
-# The original exception can be accessed via `#cause`.
-class ConcurrentExecutionException < Exception
-end
-
-# Runs the commands passed as arguments concurrently (in Fibers) and waits
-# for them to finish.
-#
-# ```
-# def say(word)
-#   puts word
-# end
-#
-# # Will print out the three words concurrently
-# parallel(
-#   say("concurrency"),
-#   say("is"),
-#   say("easy")
-# )
-# ```
-#
-# Can also be used to conveniently collect the return values of the
-# concurrent operations.
-#
-# ```
-# def concurrent_job(word)
-#   word
-# end
-#
-# a, b, c =
-#   parallel(
-#     concurrent_job("concurrency"),
-#     concurrent_job("is"),
-#     concurrent_job("easy")
-#   )
-#
-# a # => "concurrency"
-# b # => "is"
-# c # => "easy"
-# ```
-#
-# Due to the concurrent nature of this macro, it is highly recommended
-# to handle any exceptions within the concurrent calls. Unhandled
-# exceptions raised within the concurrent operations will be re-raised
-# inside the parent fiber as `ConcurrentExecutionException`, with the
-# `cause` attribute set to the original exception.
-macro parallel(*jobs)
-  %channel = Channel(Exception | Nil).new
-
-  {% for job, i in jobs %}
-    %ret{i} = uninitialized typeof({{job}})
-    spawn do
-      begin
-        %ret{i} = {{job}}
-      rescue e : Exception
-        %channel.send e
-      else
-        %channel.send nil
-      end
-    end
-  {% end %}
-
-  {{ jobs.size }}.times do
-    %value = %channel.receive
-    if %value.is_a?(Exception)
-      raise ConcurrentExecutionException.new(
-        "An unhandled error occurred inside a `parallel` call",
-        cause: %value
-      )
-    end
-  end
-
-  {
-    {% for job, i in jobs %}
-      %ret{i},
-    {% end %}
-  }
 end

@@ -26,7 +26,7 @@
 class YAML::Builder
   @box : Void*
 
-  # By default the maximum nesting of sequences/amppings is 99. Nesting more
+  # By default the maximum nesting of sequences/mappings is 99. Nesting more
   # than this will result in a YAML::Error. Changing the value of this property
   # allows more/less nesting.
   property max_nesting = 99
@@ -42,7 +42,7 @@ class YAML::Builder
     LibYAML.yaml_emitter_set_unicode(@emitter, 1)
     LibYAML.yaml_emitter_set_output(@emitter, ->(data, buffer, size) {
       data_io = Box(IO).unbox(data)
-      data_io.write(Slice.new(buffer, size))
+      data_io.write_string(Slice.new(buffer, size))
       1
     }, @box)
   end
@@ -53,15 +53,6 @@ class YAML::Builder
   def self.build(io : IO, & : self ->) : Nil
     builder = new(io)
     yield builder ensure builder.close
-    io.flush
-  end
-
-  # :ditto:
-  @[Deprecated("Use .build instead")]
-  def self.new(io : IO, & : self ->) : Nil
-    build(io) do |builder|
-      yield builder
-    end
   end
 
   # Starts a YAML stream.
@@ -70,19 +61,23 @@ class YAML::Builder
   end
 
   # Ends a YAML stream.
-  def end_stream
+  def end_stream : Nil
     emit stream_end
+    flush
   end
 
   # Starts a YAML stream, invokes the block, and ends it.
-  def stream
+  def stream(&)
     start_stream
     yield.tap { end_stream }
   end
 
   # Starts a document.
-  def start_document
-    emit document_start, nil, nil, nil, 0
+  #
+  # If *implicit_start_indicator* is true, skips printing the document start
+  # indicator (`---`) if this is the first document in the stream.
+  def start_document(*, implicit_start_indicator : Bool = false)
+    emit document_start, nil, nil, nil, implicit_start_indicator.to_unsafe
   end
 
   # Ends a document.
@@ -91,8 +86,11 @@ class YAML::Builder
   end
 
   # Starts a document, invokes the block, and then ends it.
-  def document
-    start_document
+  #
+  # If *implicit_start_indicator* is true, skips printing the document start
+  # indicator (`---`) if this is the first document in the stream.
+  def document(*, implicit_start_indicator : Bool = false, &)
+    start_document(implicit_start_indicator: implicit_start_indicator)
     yield.tap { end_document }
   end
 
@@ -104,46 +102,46 @@ class YAML::Builder
   end
 
   # Starts a sequence.
-  def start_sequence(anchor : String? = nil, tag : String? = nil, style : YAML::SequenceStyle = YAML::SequenceStyle::ANY)
+  def start_sequence(anchor : String? = nil, tag : String? = nil, style : YAML::SequenceStyle = YAML::SequenceStyle::ANY) : Nil
     implicit = tag ? 0 : 1
     emit sequence_start, get_anchor(anchor), string_to_unsafe(tag), implicit, style
     increase_nesting
   end
 
   # Ends a sequence.
-  def end_sequence
+  def end_sequence : Nil
     emit sequence_end
     decrease_nesting
   end
 
   # Starts a sequence, invokes the block, and the ends it.
-  def sequence(anchor : String? = nil, tag : String? = nil, style : YAML::SequenceStyle = YAML::SequenceStyle::ANY)
+  def sequence(anchor : String? = nil, tag : String? = nil, style : YAML::SequenceStyle = YAML::SequenceStyle::ANY, &)
     start_sequence(anchor, tag, style)
     yield.tap { end_sequence }
   end
 
   # Starts a mapping.
-  def start_mapping(anchor : String? = nil, tag : String? = nil, style : YAML::MappingStyle = YAML::MappingStyle::ANY)
+  def start_mapping(anchor : String? = nil, tag : String? = nil, style : YAML::MappingStyle = YAML::MappingStyle::ANY) : Nil
     implicit = tag ? 0 : 1
     emit mapping_start, get_anchor(anchor), string_to_unsafe(tag), implicit, style
     increase_nesting
   end
 
   # Ends a mapping.
-  def end_mapping
+  def end_mapping : Nil
     emit mapping_end
     decrease_nesting
   end
 
   # Starts a mapping, invokes the block, and then ends it.
-  def mapping(anchor : String? = nil, tag : String? = nil, style : YAML::MappingStyle = YAML::MappingStyle::ANY)
+  def mapping(anchor : String? = nil, tag : String? = nil, style : YAML::MappingStyle = YAML::MappingStyle::ANY, &)
     start_mapping(anchor, tag, style)
     yield.tap { end_mapping }
   end
 
   # Emits an alias to the given *anchor*.
   #
-  # ```crystal
+  # ```
   # require "yaml"
   #
   # yaml = YAML.build do |builder|
@@ -164,7 +162,7 @@ class YAML::Builder
   #
   # See [YAML Merge](https://yaml.org/type/merge.html).
   #
-  # ```crystal
+  # ```
   # require "yaml"
   #
   # yaml = YAML.build do |builder|
@@ -183,6 +181,8 @@ class YAML::Builder
   # Flushes any pending data to the underlying `IO`.
   def flush
     LibYAML.yaml_emitter_flush(@emitter)
+
+    @io.flush
   end
 
   def finalize
@@ -191,7 +191,7 @@ class YAML::Builder
   end
 
   # Closes the builder, freeing up resources.
-  def close
+  def close : Nil
     finalize
     @closed = true
   end
@@ -205,14 +205,23 @@ class YAML::Builder
   end
 
   private macro emit(event_name, *args)
-    LibYAML.yaml_{{event_name}}_event_initialize(pointerof(@event), {{*args}})
+    LibYAML.yaml_{{event_name}}_event_initialize(pointerof(@event), {{args.splat}})
     yaml_emit({{event_name.stringify}})
   end
 
   private def yaml_emit(event_name)
     ret = LibYAML.yaml_emitter_emit(@emitter, pointerof(@event))
     if ret != 1
-      raise YAML::Error.new("Error emitting #{event_name}")
+      raise YAML::Error.new(build_libyaml_message(event_name))
+    end
+  end
+
+  private def build_libyaml_message(event_name)
+    problem = @emitter.value.problem
+    strlen = LibC.strlen(problem)
+    String.build(event_name.bytesize + strlen + 16) do |io|
+      io << "Error emitting " << event_name << ": "
+      io.write Slice.new(problem, strlen)
     end
   end
 
@@ -245,7 +254,7 @@ module YAML
   # end
   # string # => "---\nfoo:\n- 1\n- 2\n"
   # ```
-  def self.build
+  def self.build(&)
     String.build do |str|
       build(str) do |yaml|
         yield yaml
@@ -254,7 +263,7 @@ module YAML
   end
 
   # Writes YAML into the given `IO`. A `YAML::Builder` is yielded to the block.
-  def self.build(io : IO) : Nil
+  def self.build(io : IO, &) : Nil
     YAML::Builder.build(io) do |yaml|
       yaml.stream do
         yaml.document do

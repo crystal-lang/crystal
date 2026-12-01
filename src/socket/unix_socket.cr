@@ -1,6 +1,9 @@
 # A local interprocess communication clientsocket.
 #
-# Only available on UNIX and UNIX-like operating systems.
+# Available on UNIX-like operating systems, and Windows 10 Build 17063 or above.
+# Not all features are supported on Windows.
+#
+# NOTE: To use `UNIXSocket`, you must explicitly import it with `require "socket"`
 #
 # Example usage:
 # ```
@@ -15,7 +18,8 @@ class UNIXSocket < Socket
   getter path : String?
 
   # Connects a named UNIX socket, bound to a filesystem pathname.
-  def initialize(@path : String, type : Type = Type::STREAM)
+  def initialize(path : Path | String, type : Type = Type::STREAM)
+    @path = path = path.to_s
     super(Family::UNIX, type, Protocol::IP)
 
     connect(UNIXAddress.new(path)) do |error|
@@ -28,8 +32,23 @@ class UNIXSocket < Socket
     super family, type, Protocol::IP
   end
 
-  # Creates a UNIXSocket from an already configured raw file descriptor
-  def initialize(*, fd : Int32, type : Type = Type::STREAM, @path : String? = nil)
+  # Internal constructor for `UNIXSocket#pair` and `UNIXServer#accept?`.
+  # The *blocking* arg is purely informational.
+  protected def initialize(*, handle : Handle, type : Type = Type::STREAM, path : Path | String? = nil, blocking : Bool = nil)
+    @path = path.to_s
+    super handle: handle, family: Family::UNIX, type: type, protocol: Protocol::IP, blocking: blocking
+  end
+
+  # Creates an UNIXSocket from an existing system file descriptor or socket
+  # handle.
+  #
+  # This adopts the system socket into the IO system that will reconfigure it as
+  # per the event loop runtime requirements.
+  #
+  # NOTE: On Windows, the handle must have been created with
+  # `WSA_FLAG_OVERLAPPED`.
+  def initialize(*, fd : Handle, type : Type = Type::STREAM, path : Path | String? = nil)
+    @path = path.to_s
     super fd, Family::UNIX, type, Protocol::IP
   end
 
@@ -37,7 +56,7 @@ class UNIXSocket < Socket
   # eventually closes the socket when the block returns.
   #
   # Returns the value of the block.
-  def self.open(path, type : Type = Type::STREAM)
+  def self.open(path : Path | String, type : Type = Type::STREAM, &)
     sock = new(path, type)
     begin
       yield sock
@@ -46,7 +65,9 @@ class UNIXSocket < Socket
     end
   end
 
-  # Returns a pair of unamed UNIX sockets.
+  # Returns a pair of unnamed UNIX sockets.
+  #
+  # [Not supported on Windows](https://devblogs.microsoft.com/commandline/af_unix-comes-to-windows/#unsupportedunavailable).
   #
   # ```
   # require "socket"
@@ -62,26 +83,22 @@ class UNIXSocket < Socket
   # left.puts "message"
   # left.gets # => "message"
   # ```
-  def self.pair(type : Type = Type::STREAM)
-    fds = uninitialized Int32[2]
-
-    socktype = type.value
-    {% if LibC.has_constant?(:SOCK_CLOEXEC) %}
-      socktype |= LibC::SOCK_CLOEXEC
-    {% end %}
-
-    if LibC.socketpair(Family::UNIX, socktype, 0, fds) != 0
-      raise Socket::Error.new("socketpair:")
+  def self.pair(type : Type = Type::STREAM) : {UNIXSocket, UNIXSocket}
+    fds, blocking = Crystal::EventLoop.current.socketpair(type, Protocol::IP)
+    fds.map do |fd|
+      sock = UNIXSocket.new(handle: fd, type: type, blocking: blocking)
+      sock.sync = true
+      sock
     end
-
-    {UNIXSocket.new(fd: fds[0], type: type), UNIXSocket.new(fd: fds[1], type: type)}
   end
 
-  # Creates a pair of unamed UNIX sockets (see `pair`) and yields them to the
+  # Creates a pair of unnamed UNIX sockets (see `pair`) and yields them to the
   # block. Eventually closes both sockets when the block returns.
   #
   # Returns the value of the block.
-  def self.pair(type : Type = Type::STREAM)
+  #
+  # [Not supported on Windows](https://devblogs.microsoft.com/commandline/af_unix-comes-to-windows/#unsupportedunavailable).
+  def self.pair(type : Type = Type::STREAM, &)
     left, right = pair(type)
     begin
       yield left, right
@@ -91,16 +108,16 @@ class UNIXSocket < Socket
     end
   end
 
-  def local_address
+  def local_address : Socket::UNIXAddress
     UNIXAddress.new(path.to_s)
   end
 
-  def remote_address
+  def remote_address : Socket::UNIXAddress
     UNIXAddress.new(path.to_s)
   end
 
-  def receive
-    bytes_read, sockaddr, addrlen = recvfrom
-    {bytes_read, UNIXAddress.from(sockaddr, addrlen)}
+  def receive(max_message_size = 512) : {String, UNIXAddress}
+    message, address = super(max_message_size)
+    {message, address.as(UNIXAddress)}
   end
 end

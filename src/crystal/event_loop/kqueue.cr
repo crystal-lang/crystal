@@ -1,0 +1,187 @@
+require "./polling"
+require "../system/unix/kqueue"
+
+class Crystal::EventLoop::Kqueue < Crystal::EventLoop::Polling
+  # the following are arbitrary numbers to identify specific events
+  INTERRUPT_IDENTIFIER =  9
+  TIMER_IDENTIFIER     = 10
+
+  def initialize(parallelism : Int32)
+    # the kqueue instance
+    @kqueue = System::Kqueue.new
+
+    # notification to interrupt a run
+    @interrupted = Atomic(Bool).new(false)
+
+    @kqueue.kevent(
+      INTERRUPT_IDENTIFIER,
+      LibC::EVFILT_USER,
+      LibC::EV_ADD | LibC::EV_ENABLE | LibC::EV_CLEAR)
+  end
+
+  def close : Nil
+    @kqueue.close
+  end
+
+  private def system_run(blocking : Bool, & : Fiber ->) : Nil
+    buffer = uninitialized LibC::Kevent[128]
+
+    Crystal.trace :evloop, "run", blocking: blocking
+    timeout = blocking ? nil : Time::Span.zero
+    kevents = @kqueue.wait(buffer.to_slice, timeout)
+
+    timer_triggered = false
+
+    # process events
+    kevents.size.times do |i|
+      kevent = kevents.to_unsafe + i
+
+      if process_interrupt?(kevent)
+        # nothing special
+      elsif kevent.value.filter == LibC::EVFILT_TIMER
+        # nothing special
+        timer_triggered = true
+      else
+        process_io(kevent) { |fiber| yield fiber }
+      end
+    end
+
+    # OPTIMIZE: only process timers when timer_triggered (?)
+    process_timers(timer_triggered) { |fiber| yield fiber }
+  end
+
+  private def process_interrupt?(kevent)
+    if kevent.value.filter == LibC::EVFILT_USER
+      @interrupted.set(false, :relaxed) if kevent.value.ident == INTERRUPT_IDENTIFIER
+      return true
+    end
+    false
+  end
+
+  private def process_io(kevent : LibC::Kevent*, &) : Nil
+    io = kevent.value.udata.as(IO)
+
+    Polling.devirtualize(io) do
+      process_io_impl(io, kevent) { |fiber| yield fiber }
+    end
+  end
+
+  private def process_io_impl(io, kevent, &)
+    Crystal.trace :evloop, "event", fd: io.fd, io: io.as(Void*), type: io.class.name,
+      filter: kevent.value.filter, flags: kevent.value.flags, fflags: kevent.value.fflags
+
+    io.__poll_descriptor do |pd|
+      if (kevent.value.fflags & LibC::EV_EOF) == LibC::EV_EOF
+        # apparently some systems may report EOF on write with EVFILT_READ instead
+        # of EVFILT_WRITE, so let's wake all waiters:
+        pd.value.@reader.ready_all { |event| unsafe_resume_io(event) { |fiber| yield fiber } }
+        pd.value.@writer.ready_all { |event| unsafe_resume_io(event) { |fiber| yield fiber } }
+        return
+      end
+
+      case kevent.value.filter
+      when LibC::EVFILT_READ
+        if (kevent.value.fflags & LibC::EV_ERROR) == LibC::EV_ERROR
+          # OPTIMIZE: pass errno (kevent.data) through PollDescriptor
+          pd.value.@reader.ready_all { |event| unsafe_resume_io(event) { |fiber| yield fiber } }
+        else
+          pd.value.@reader.ready_one { |event| unsafe_resume_io(event) { |fiber| yield fiber } }
+        end
+      when LibC::EVFILT_WRITE
+        if (kevent.value.fflags & LibC::EV_ERROR) == LibC::EV_ERROR
+          # OPTIMIZE: pass errno (kevent.data) through PollDescriptor
+          pd.value.@writer.ready_all { |event| unsafe_resume_io(event) { |fiber| yield fiber } }
+        else
+          pd.value.@writer.ready_one { |event| unsafe_resume_io(event) { |fiber| yield fiber } }
+        end
+      end
+    end
+  end
+
+  def interrupt : Nil
+    unless @interrupted.swap(true, :relaxed)
+      @kqueue.kevent(INTERRUPT_IDENTIFIER, LibC::EVFILT_USER, 0, LibC::NOTE_TRIGGER)
+    end
+  end
+
+  @[NoInline]
+  protected def system_add(io) : RegisteredEvents
+    Crystal.trace :evloop, "kevent", op: "add", fd: io.fd, io: io.as(Void*), type: io.class.name
+
+    # register both read and write events
+    changes = uninitialized LibC::Kevent[2]
+    receipts = uninitialized LibC::Kevent[2]
+
+    {LibC::EVFILT_READ, LibC::EVFILT_WRITE}.each_with_index do |filter, i|
+      kevent = changes.to_unsafe + i
+      System::Kqueue.set(kevent, io.fd, filter, LibC::EV_ADD | LibC::EV_CLEAR | LibC::EV_RECEIPT, udata: io.as(Void*))
+    end
+
+    @kqueue.kevent(changes.to_slice, receipts.to_slice) do
+      raise RuntimeError.from_errno("kevent")
+    end
+
+    # check if kevent succeeded or failed to register an event
+    registered = RegisteredEvents::None
+    registered |= RegisteredEvents::READ if receipts[0].data == 0
+    registered |= RegisteredEvents::WRITE if receipts[1].data == 0
+    registered
+  end
+
+  protected def system_del(io, closing = true) : Nil
+    system_del(io, closing) do
+      raise RuntimeError.from_errno("kevent")
+    end
+  end
+
+  protected def system_del(io, closing = true, &) : Nil
+    return if closing # nothing to do: close(2) will do the cleanup
+
+    Crystal.trace :evloop, "kevent", op: "del", fd: io.fd, io: io.as(Void*), type: io.class.name
+
+    # unregister both read and write events
+    changes = uninitialized LibC::Kevent[2]
+    receipts = uninitialized LibC::Kevent[2]
+
+    {LibC::EVFILT_READ, LibC::EVFILT_WRITE}.each_with_index do |filter, i|
+      kevent = changes.to_unsafe + i
+      System::Kqueue.set(kevent, io.fd, filter, LibC::EV_DELETE | LibC::EV_RECEIPT)
+    end
+
+    @kqueue.kevent(changes.to_slice, receipts.to_slice) do
+      yield unless Errno.value == Errno::ENOENT
+    end
+  end
+
+  private def system_set_timer(time : Time::Instant?) : Nil
+    fflags = 0_u32
+
+    if time
+      flags = LibC::EV_ADD | LibC::EV_ONESHOT | LibC::EV_CLEAR
+
+      # Cannot use `::Time.instant` here because it could be mocked.
+      t = time.duration_since(Crystal::System::Time.instant)
+
+      data = t.to_nanoseconds.to_i64!
+      {% if LibC.has_constant?(:NOTE_NSECONDS) %}
+        fflags |= LibC::NOTE_NSECONDS
+      {% else %}
+        # legacy BSD (and DragonFly) only have millisecond precision, so we
+        # round up to the next millisecond.
+        data = (data + 999_999) // 1_000_000
+      {% end %}
+
+      {% if flag?(:netbsd) %}
+        # timeout must be greater than zero on NetBSD
+        data = 1 if data == 0
+      {% end %}
+    else
+      flags = LibC::EV_DELETE
+      data = 0_u64
+    end
+
+    @kqueue.kevent(TIMER_IDENTIFIER, LibC::EVFILT_TIMER, flags, fflags, data) do
+      raise RuntimeError.from_errno("kevent") unless Errno.value == Errno::ENOENT
+    end
+  end
+end

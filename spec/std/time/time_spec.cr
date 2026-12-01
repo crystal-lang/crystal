@@ -1,4 +1,6 @@
-require "./spec_helper"
+require "../spec_helper"
+require "../../support/time"
+require "spec/helpers/iterate"
 
 CALENDAR_WEEK_TEST_DATA = [
   { {1981, 1, 1}, {1981, 1, 4} },
@@ -136,6 +138,15 @@ describe Time do
       time.minute.should eq(59)
       time.second.should eq(59)
       time.nanosecond.should eq(999_999_999)
+
+      time = Time.local(9999, 12, 31, 23, 59, 59, nanosecond: 999_999_999, location: Time::Location.posix_tz("Local", "EST5EDT,M3.2.0,M11.1.0"))
+      time.year.should eq(9999)
+      time.month.should eq(12)
+      time.day.should eq(31)
+      time.hour.should eq(23)
+      time.minute.should eq(59)
+      time.second.should eq(59)
+      time.nanosecond.should eq(999_999_999)
     end
 
     it "fails with negative nanosecond" do
@@ -173,6 +184,22 @@ describe Time do
         end
       end
     end
+
+    it "accepts midnight 24:00" do
+      Time.utc(2020, 5, 21, 24, 0, 0).should eq Time.utc(2020, 5, 22, 0, 0, 0)
+
+      expect_raises ArgumentError, "Invalid time" do
+        Time.utc(2020, 5, 21, 24, 0, 0, nanosecond: 1)
+      end
+
+      expect_raises ArgumentError, "Invalid time" do
+        Time.utc(2020, 5, 21, 24, 0, 1)
+      end
+
+      expect_raises ArgumentError, "Invalid time" do
+        Time.utc(2020, 5, 21, 24, 1, 0)
+      end
+    end
   end
 
   it "UNIX_EPOCH" do
@@ -193,6 +220,32 @@ describe Time do
     time.should eq(Time.utc(2015, 8, 12, 18, 29, 15))
     time.to_unix_ms.should eq(milliseconds)
     time.utc?.should be_true
+  end
+
+  describe ".unix_ns" do
+    it "supports Int64 values" do
+      nanoseconds = 1439404155001457425i64
+      time = Time.unix_ns(nanoseconds)
+      time.should eq(Time.utc(2015, 8, 12, 18, 29, 15, nanosecond: 1457425))
+      time.to_unix_ns.should eq(nanoseconds)
+      time.utc?.should be_true
+    end
+
+    it "supports maximum valid time" do
+      nanoseconds = 253402300799999999999_i128
+      time = Time.unix_ns(nanoseconds)
+      time.should eq(Time.utc(9999, 12, 31, 23, 59, 59, nanosecond: 999999999))
+      time.to_unix_ns.should eq(nanoseconds)
+      time.utc?.should be_true
+    end
+
+    it "supports minimum valid time" do
+      nanoseconds = -62135596800000000000_i128
+      time = Time.unix_ns(nanoseconds)
+      time.should eq(Time.utc(1, 1, 1, 0, 0, 0, nanosecond: 0))
+      time.to_unix_ns.should eq(nanoseconds)
+      time.utc?.should be_true
+    end
   end
 
   describe ".local without arguments" do
@@ -221,7 +274,7 @@ describe Time do
 
   it "#clone" do
     time = Time.local
-    (time == time.clone).should be_true
+    time.clone.should eq(time)
   end
 
   describe "#shift" do
@@ -279,7 +332,7 @@ describe Time do
       time.shift(0, 0).should eq time
     end
 
-    describe "irregular calendrical unit ratios" do
+    describe "irregular calendaric unit ratios" do
       it "shifts by a week if one day is left out" do
         # The week from 2011-12-25 to 2012-01-01 for example lasted only 6 days in Samoa,
         # because it skipped 2011-12-28 due to changing time zone from -11:00 to +13:00.
@@ -337,10 +390,9 @@ describe Time do
         end
       end
 
-      pending "out of range max (shift days)" do
-        # this will be fixed with raise on overflow
+      it "out of range max (shift days)" do
         time = Time.utc(2002, 2, 25, 15, 25, 13)
-        expect_raises ArgumentError do
+        expect_raises OverflowError do
           time.shift days: 10000000
         end
       end
@@ -352,10 +404,9 @@ describe Time do
         end
       end
 
-      pending "out of range min (shift days)" do
-        # this will be fixed with raise on overflow
+      it "out of range min (shift days)" do
         time = Time.utc(2002, 2, 25, 15, 25, 13)
-        expect_raises ArgumentError do
+        expect_raises OverflowError do
           time.shift days: -10000000
         end
       end
@@ -435,6 +486,11 @@ describe Time do
 
       Time.local(2020, 2, 5, 0, 13, location: zone).shift(months: 3).should eq Time.local(2020, 5, 5, 0, 13, location: zone)
     end
+
+    it "covers date boundaries with zone offset (#10869)" do
+      location = Time::Location.fixed(2 * 3600)
+      Time.local(2021, 7, 1, location: location).shift(months: 1).should eq Time.local(2021, 8, 1, location: location)
+    end
   end
 
   it "#time_of_day" do
@@ -495,6 +551,11 @@ describe Time do
       time = Time.local(Time::Location.fixed(1234))
       (time.to_utc <=> time).should eq(0)
     end
+  end
+
+  describe "#step" do
+    days = (1..24).map { |d| Time.utc(2020, 12, d) }.to_a
+    it_iterates "advent", days, Time.utc(2020, 12, 1).step(to: Time.utc(2020, 12, 24), by: 1.day)
   end
 
   describe "#to_unix" do
@@ -590,18 +651,18 @@ describe Time do
   end
 
   it "#inspect" do
-    Time.utc(2014, 1, 2, 3, 4, 5).inspect.should eq "2014-01-02 03:04:05.0 UTC"
-    Time.utc(2014, 1, 2, 3, 4, 5, nanosecond: 123_456_789).inspect.should eq "2014-01-02 03:04:05.123456789 UTC"
+    Time.utc(2014, 1, 2, 3, 4, 5).inspect.should eq "2014-01-02 03:04:05Z"
+    Time.utc(2014, 1, 2, 3, 4, 5, nanosecond: 123_456_789).inspect.should eq "2014-01-02 03:04:05.123456789Z"
 
     with_zoneinfo do
       location = Time::Location.load("Europe/Berlin")
-      Time.local(2014, 1, 2, 3, 4, 5, location: location).inspect.should eq "2014-01-02 03:04:05.0 +01:00 Europe/Berlin"
-      Time.local(2014, 1, 2, 3, 4, 5, nanosecond: 123_456_789, location: location).inspect.should eq "2014-01-02 03:04:05.123456789 +01:00 Europe/Berlin"
+      Time.local(2014, 1, 2, 3, 4, 5, location: location).inspect.should eq "2014-01-02 03:04:05+01:00[Europe/Berlin]"
+      Time.local(2014, 1, 2, 3, 4, 5, nanosecond: 123_456_789, location: location).inspect.should eq "2014-01-02 03:04:05.123456789+01:00[Europe/Berlin]"
     end
 
     location = Time::Location.fixed(3601)
-    Time.local(2014, 1, 2, 3, 4, 5, location: location).inspect.should eq "2014-01-02 03:04:05.0 +01:00:01"
-    Time.local(2014, 1, 2, 3, 4, 5, nanosecond: 123_456_789, location: location).inspect.should eq "2014-01-02 03:04:05.123456789 +01:00:01"
+    Time.local(2014, 1, 2, 3, 4, 5, location: location).inspect.should eq "2014-01-02 03:04:05+01:00:01"
+    Time.local(2014, 1, 2, 3, 4, 5, nanosecond: 123_456_789, location: location).inspect.should eq "2014-01-02 03:04:05.123456789+01:00:01"
   end
 
   it "at methods" do
@@ -632,6 +693,48 @@ describe Time do
 
     3.upto(9) do |i|
       Time.utc(2014, 11, i).at_beginning_of_week.should eq Time.utc(2014, 11, 3)
+    end
+
+    sunday_day_of_week = Time::DayOfWeek::Sunday
+    Time.utc(2014, 11, 1).at_beginning_of_week(sunday_day_of_week).should eq Time.utc(2014, 10, 26)
+    2.upto(8) do |i|
+      Time.utc(2014, 11, i).at_beginning_of_week(sunday_day_of_week).should eq Time.utc(2014, 11, 2)
+    end
+    Time.utc(2014, 11, 9).at_beginning_of_week(sunday_day_of_week).should eq Time.utc(2014, 11, 9)
+
+    Time.utc(2014, 11, 1).at_beginning_of_week(:sunday).should eq Time.utc(2014, 10, 26)
+    2.upto(8) do |i|
+      Time.utc(2014, 11, i).at_beginning_of_week(:sunday).should eq Time.utc(2014, 11, 2)
+    end
+    Time.utc(2014, 11, 9).at_beginning_of_week(:sunday).should eq Time.utc(2014, 11, 9)
+
+    Time.utc(2014, 11, 10).at_beginning_of_week(Time::DayOfWeek::Sunday).should eq Time.utc(2014, 11, 9)
+    Time.utc(2014, 11, 10).at_beginning_of_week(Time::DayOfWeek::Monday).should eq Time.utc(2014, 11, 10)
+    Time.utc(2014, 11, 10).at_beginning_of_week(Time::DayOfWeek::Tuesday).should eq Time.utc(2014, 11, 4)
+    Time.utc(2014, 11, 10).at_beginning_of_week(Time::DayOfWeek::Wednesday).should eq Time.utc(2014, 11, 5)
+    Time.utc(2014, 11, 10).at_beginning_of_week(Time::DayOfWeek::Thursday).should eq Time.utc(2014, 11, 6)
+    Time.utc(2014, 11, 10).at_beginning_of_week(Time::DayOfWeek::Friday).should eq Time.utc(2014, 11, 7)
+    Time.utc(2014, 11, 10).at_beginning_of_week(Time::DayOfWeek::Saturday).should eq Time.utc(2014, 11, 8)
+
+    at_beginning_of_week_default = Time.local.at_beginning_of_week
+    at_beginning_of_week_default.hour.should eq 0
+    at_beginning_of_week_default.minute.should eq 0
+    at_beginning_of_week_default.second.should eq 0
+
+    at_beginning_of_week_sunday = Time.local.at_beginning_of_week(:sunday)
+    at_beginning_of_week_sunday.hour.should eq 0
+    at_beginning_of_week_sunday.minute.should eq 0
+    at_beginning_of_week_sunday.second.should eq 0
+
+    with_zoneinfo do
+      # Observes time zone (https://github.com/crystal-lang/crystal/issues/16112)
+      is = Time::Location.load("Asia/Jerusalem")
+      Time.local(2025, 3, 27, 23, 34, location: is).at_end_of_week
+        .should eq Time.local(2025, 3, 30, 23, 59, 59, nanosecond: 999_999_999, location: is)
+
+      ny = Time::Location.load("America/New_York")
+      Time.local(2024, 11, 3, 23, 34, 8, location: ny).at_beginning_of_week
+        .should eq Time.local(2024, 10, 28, 0, location: ny)
     end
 
     t1.at_beginning_of_day.should eq Time.utc(2014, 11, 25)
@@ -770,7 +873,7 @@ describe Time do
       end
     end
 
-    it "knows that typical non-century leap years are divisibly by 4" do
+    it "knows that typical non-century leap years are divisible by 4" do
       {1968, 1972, 2004, 2020}.each do |year|
         Time.leap_year?(year).should be_true
       end
@@ -838,10 +941,50 @@ describe Time do
         Time.week_date(*CALENDAR_WEEK_TEST_DATA[0][1], 11, 57, 32, nanosecond: 123_567, location: location).should eq(
           Time.local(*CALENDAR_WEEK_TEST_DATA[0][0], 11, 57, 32, nanosecond: 123_567, location: location))
 
-        location = Time::Location.load("America/Buenos_Aires")
+        location = Time::Location.load("America/Argentina/Buenos_Aires")
         Time.week_date(*CALENDAR_WEEK_TEST_DATA[0][1], 11, 57, 32, nanosecond: 123_567, location: location).should eq(
           Time.local(*CALENDAR_WEEK_TEST_DATA[0][0], 11, 57, 32, nanosecond: 123_567, location: location))
       end
+    end
+  end
+
+  describe ".month_week_date" do
+    it "works with DayOfWeek" do
+      Time.month_week_date(2025, 4, 1, Time::DayOfWeek::Tuesday, location: Time::Location::UTC).should eq(Time.utc(2025, 4, 1))
+      Time.month_week_date(2025, 4, 1, Time::DayOfWeek::Sunday, location: Time::Location::UTC).should eq(Time.utc(2025, 4, 6))
+      Time.month_week_date(2025, 4, 1, Time::DayOfWeek::Monday, location: Time::Location::UTC).should eq(Time.utc(2025, 4, 7))
+      Time.month_week_date(2025, 4, 2, Time::DayOfWeek::Wednesday, location: Time::Location::UTC).should eq(Time.utc(2025, 4, 9))
+      Time.month_week_date(2025, 4, 5, Time::DayOfWeek::Thursday, location: Time::Location::UTC).should eq(Time.utc(2025, 4, 24))
+      Time.month_week_date(2025, 2, 5, Time::DayOfWeek::Saturday, location: Time::Location::UTC).should eq(Time.utc(2025, 2, 22))
+    end
+
+    it "works with integer day of week" do
+      Time.month_week_date(2025, 4, 1, 2, location: Time::Location::UTC).should eq(Time.utc(2025, 4, 1))
+      Time.month_week_date(2025, 4, 1, 7, location: Time::Location::UTC).should eq(Time.utc(2025, 4, 6))
+      Time.month_week_date(2025, 4, 1, 0, location: Time::Location::UTC).should eq(Time.utc(2025, 4, 6))
+      Time.month_week_date(2025, 4, 1, 1, location: Time::Location::UTC).should eq(Time.utc(2025, 4, 7))
+      Time.month_week_date(2025, 4, 2, 3, location: Time::Location::UTC).should eq(Time.utc(2025, 4, 9))
+      Time.month_week_date(2025, 4, 5, 4, location: Time::Location::UTC).should eq(Time.utc(2025, 4, 24))
+      Time.month_week_date(2025, 2, 5, 6, location: Time::Location::UTC).should eq(Time.utc(2025, 2, 22))
+    end
+
+    it "accepts time arguments" do
+      with_zoneinfo do
+        location = Time::Location.load("Europe/Berlin")
+        Time.month_week_date(2025, 3, 3, 7, 11, 57, 32, nanosecond: 123_567, location: location).should eq(
+          Time.local(2025, 3, 16, 11, 57, 32, nanosecond: 123_567, location: location))
+
+        location = Time::Location.load("America/Argentina/Buenos_Aires")
+        Time.month_week_date(2025, 3, 3, 7, 11, 57, 32, nanosecond: 123_567, location: location).should eq(
+          Time.local(2025, 3, 16, 11, 57, 32, nanosecond: 123_567, location: location))
+      end
+    end
+
+    it "raises on invalid week or day of week" do
+      expect_raises(Exception) { Time.month_week_date(2025, 1, 0, Time::DayOfWeek::Monday) }
+      expect_raises(Exception) { Time.month_week_date(2025, 1, 6, Time::DayOfWeek::Monday) }
+      expect_raises(Exception) { Time.month_week_date(2025, 1, 1, -1) }
+      expect_raises(Exception) { Time.month_week_date(2025, 1, 1, 8) }
     end
   end
 

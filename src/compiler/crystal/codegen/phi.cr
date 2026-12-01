@@ -6,7 +6,7 @@ class Crystal::CodeGenVisitor
 
     property? force_exit_block = false
 
-    def self.open(codegen, node, needs_value = true)
+    def self.open(codegen, node, needs_value = true, &)
       block = new codegen, node, needs_value
       yield block
       block.close
@@ -78,6 +78,7 @@ class Crystal::CodeGenVisitor
     def close
       if @exit_block
         position_at_end exit_block
+        @codegen.set_artificial_debug_location if @codegen.debug.line_numbers?
       end
 
       if @count == 0

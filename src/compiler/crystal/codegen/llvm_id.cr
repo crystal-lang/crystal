@@ -34,10 +34,15 @@ module Crystal
       @next_id = 0
       assign_id(program.object)
       assign_id_to_metaclass(program.object)
+      assign_id_to_metaclass(program.class_type, program.class_type)
     end
 
     def type_id(type : TypeDefType)
       type_id(type.typedef)
+    end
+
+    def type_id(type : VirtualType | VirtualMetaclassType)
+      raise "BUG: called type_id for #{type} (#{type.class})"
     end
 
     def type_id(type)
@@ -74,12 +79,12 @@ module Crystal
     end
 
     private def assign_id_impl(type : GenericClassType)
-      subtypes = type.generic_types.values.reject(&.unbound?)
+      subtypes = type.instantiated_types.reject(&.unbound?)
       subtypes.concat(subclasses_of(type))
       assign_id_from_subtypes type, subtypes
     end
 
-    private def assign_id_impl(type : PrimitiveType)
+    private def assign_id_impl(type : PrimitiveType | EnumType)
       id = next_id
       put_id type, id, id
       id
@@ -126,7 +131,7 @@ module Crystal
       end
     end
 
-    private def assign_id_to_metaclass(type : GenericClassInstanceType | PrimitiveType)
+    private def assign_id_to_metaclass(type : GenericClassInstanceType | PrimitiveType | EnumType)
       assign_id_to_metaclass(type, type.metaclass)
       type.subclasses.each do |subclass|
         assign_id_to_metaclass(subclass)
@@ -135,8 +140,8 @@ module Crystal
 
     private def assign_id_to_metaclass(type : GenericClassType)
       assign_id_to_metaclass(type, type.metaclass)
-      type.generic_types.values.each do |generic_type|
-        assign_id_to_metaclass(generic_type)
+      type.each_instantiated_type do |instance|
+        assign_id_to_metaclass(instance) unless instance.unbound?
       end
       type.subclasses.each do |subclass|
         assign_id_to_metaclass(subclass)
@@ -164,7 +169,7 @@ module Crystal
     end
 
     private def subclasses_of(type)
-      type.subclasses.reject(&.is_a?(GenericInstanceType))
+      type.subclasses.reject(GenericInstanceType)
     end
   end
 end

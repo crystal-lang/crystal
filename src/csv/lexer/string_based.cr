@@ -2,7 +2,7 @@ require "csv"
 
 # :nodoc:
 class CSV::Lexer::StringBased < CSV::Lexer
-  def initialize(string, separator = DEFAULT_SEPARATOR, quote_char = DEFAULT_QUOTE_CHAR)
+  def initialize(string : String, separator : Char = DEFAULT_SEPARATOR, quote_char : Char = DEFAULT_QUOTE_CHAR)
     super(separator, quote_char)
     @reader = Char::Reader.new(string)
     if @reader.current_char == '\n'
@@ -11,7 +11,7 @@ class CSV::Lexer::StringBased < CSV::Lexer
     end
   end
 
-  def rewind
+  def rewind : Nil
     super
     @reader.pos = 0
     if @reader.current_char == '\n'
@@ -34,8 +34,6 @@ class CSV::Lexer::StringBased < CSV::Lexer
         break
       when @quote_char
         raise "Unexpected quote"
-      else
-        # go on
       end
     end
     @reader.string.byte_slice(start_pos, end_pos - start_pos)

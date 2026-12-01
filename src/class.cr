@@ -18,7 +18,7 @@ class Class
     crystal_type_id == other.crystal_type_id
   end
 
-  # Returns whether this class inherits or includes *other*.
+  # Returns whether this class inherits or includes `T`.
   #
   # ```
   # Int32 < Number  # => true
@@ -32,8 +32,8 @@ class Class
     other._gt(self)
   end
 
-  # Returns whether this class inherits or includes *other*, or
-  # is equal to *other*.
+  # Returns whether this class inherits or includes `T`, or
+  # is equal to `T`.
   #
   # ```
   # Int32 < Number  # => true
@@ -47,20 +47,20 @@ class Class
     other._gte(self)
   end
 
-  # Returns whether *other* inherits or includes `self`.
+  # Returns whether `T` inherits or includes `self`.
   #
   # ```
   # Number > Int32  # => true
   # Number > Number # => false
   # Number > Object # => false
   # ```
-  def >(other : T.class) forall T
+  def >(other : T.class) : Bool forall T
     # This is so that the method is expanded differently for each type
     {% @type %}
     other._lt(self)
   end
 
-  # Returns whether *other* inherits or includes `self`, or is equal
+  # Returns whether `T` inherits or includes `self`, or is equal
   # to `self`.
   #
   # ```
@@ -95,7 +95,15 @@ class Class
   end
 
   def ===(other)
-    other.is_a?(self)
+    # This branch handles `Int32.class === 1` case.
+    # In this case, `@type` is `Class` and `other.is_a?(self)` means `other.is_a?(Object)`
+    # because type of `self` is an instance type of the scope type and the instance type of `Class` is `Object`.
+    # See https://github.com/crystal-lang/crystal/issues/10736.
+    {% if @type == Class %}
+      other.is_a?(Class)
+    {% else %}
+      other.is_a?(self)
+    {% end %}
   end
 
   # Returns the name of this class.
@@ -103,9 +111,16 @@ class Class
   # ```
   # String.name # => "String"
   # ```
-  def name : String
-    {{ @type.name.stringify }}
-  end
+  {% if Class.has_method?(:crystal_instance_type_name) %}
+    @[AlwaysInline]
+    def name : String
+      crystal_instance_type_name
+    end
+  {% else %}
+    def name : String
+      \{{ @type.name.stringify }}
+    end
+  {% end %}
 
   # Casts *other* to this class.
   #
@@ -124,7 +139,7 @@ class Class
     other.as(self)
   end
 
-  # Returns the union type of `self` and *other*.
+  # Returns the union type of `self` and `U`.
   #
   # ```
   # Int32 | Char # => (Int32 | Char)
@@ -135,19 +150,29 @@ class Class
     typeof(t, u)
   end
 
-  # Returns `true` if this class is `Nil`.
+  # Returns `true` if `nil` is an instance of this type.
   #
   # ```
-  # Int32.nilable? # => false
-  # Nil.nilable?   # => true
+  # Int32.nilable?            # => false
+  # Nil.nilable?              # => true
+  # (Int32 | String).nilable? # => false
+  # (Int32 | Nil).nilable?    # => true
+  # NoReturn.nilable?         # => false
+  # Value.nilable?            # => true
   # ```
-  def nilable?
-    self == ::Nil
+  def nilable? : Bool
+    {{ @type >= Nil }}
   end
 
-  def to_s(io : IO) : Nil
-    io << {{ @type.name.stringify }}
-  end
+  {% if Class.has_method?(:crystal_instance_type_name) %}
+    def to_s(io : IO) : Nil
+      io << crystal_instance_type_name
+    end
+  {% else %}
+    def to_s(io : IO) : Nil
+      io << \{{ @type.name.stringify }}
+    end
+  {% end %}
 
   def dup
     self

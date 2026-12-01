@@ -1,6 +1,7 @@
 require "fiber"
 require "crystal/spin_lock"
 require "crystal/pointer_linked_list"
+require "channel/select"
 
 # A `Channel` enables concurrent communication between fibers.
 #
@@ -18,109 +19,23 @@ require "crystal/pointer_linked_list"
 # channel.receive # => 1
 # ```
 #
-# NOTE: Althought a `Channel(Nil)` or any other nilable types like `Channel(Int32?)` are valid
+# NOTE: Although a `Channel(Nil)` or any other nilable types like `Channel(Int32?)` are valid
 # they are discouraged since from certain methods or constructs it receiving a `nil` as data
 # will be indistinguishable from a closed channel.
 #
 class Channel(T)
+  include Iterator(T)
+
   @lock = Crystal::SpinLock.new
   @queue : Deque(T)?
 
-  record NotReady
+  # :nodoc:
   record UseDefault
-
-  module SelectAction(S)
-    abstract def execute : DeliveryState
-    abstract def wait(context : SelectContext(S))
-    abstract def wait_result_impl(context : SelectContext(S))
-    abstract def unwait_impl(context : SelectContext(S))
-    abstract def result : S
-    abstract def lock_object_id
-    abstract def lock
-    abstract def unlock
-
-    def create_context_and_wait(shared_state)
-      context = SelectContext.new(shared_state, self)
-      self.wait(context)
-      context
-    end
-
-    # wait_result overload allow implementors to define
-    # wait_result_impl with the right type and Channel.select_impl
-    # to allow dispatching over unions that will not happen
-    def wait_result(context : SelectContext)
-      raise "BUG: Unexpected call to #{typeof(self)}#wait_result(context : #{typeof(context)})"
-    end
-
-    def wait_result(context : SelectContext(S))
-      wait_result_impl(context)
-    end
-
-    # idem wait_result/wait_result_impl
-    def unwait(context : SelectContext)
-      raise "BUG: Unexpected call to #{typeof(self)}#unwait(context : #{typeof(context)})"
-    end
-
-    def unwait(context : SelectContext(S))
-      unwait_impl(context)
-    end
-
-    # Implementor that returns `Channel::UseDefault` in `#execute`
-    # must redefine `#default_result`
-    def default_result
-      raise "unreachable"
-    end
-  end
-
-  enum SelectState
-    None   = 0
-    Active = 1
-    Done   = 2
-  end
-
-  private class SelectContextSharedState
-    @state : Atomic(SelectState)
-
-    def initialize(value : SelectState)
-      @state = Atomic(SelectState).new(value)
-    end
-
-    def compare_and_set(cmp : SelectState, new : SelectState) : {SelectState, Bool}
-      @state.compare_and_set(cmp, new)
-    end
-  end
-
-  private class SelectContext(S)
-    @state : SelectContextSharedState
-    property action : SelectAction(S)
-    @activated = false
-
-    def initialize(@state, @action : SelectAction(S))
-    end
-
-    def activated?
-      @activated
-    end
-
-    def try_trigger : Bool
-      _, succeed = @state.compare_and_set(:active, :done)
-      if succeed
-        @activated = true
-      end
-      succeed
-    end
-  end
 
   class ClosedError < Exception
     def initialize(msg = "Channel is closed")
       super(msg)
     end
-  end
-
-  enum DeliveryState
-    None
-    Delivered
-    Closed
   end
 
   private module SenderReceiverCloseAction
@@ -177,17 +92,25 @@ class Channel(T)
   end
 
   # Closes the channel.
-  # The method prevents any new value from being sent to / received from the channel.
-  # All fibers blocked in `send` or `receive` will be awakened with `Channel::ClosedError`
+  # The method prevents any new value from being sent to the channel.
   #
-  # Both awaiting and subsequent calls to `#send` will consider the channel closed.
-  # All items successfully sent to the channel can be received, before `#receive` considers the channel closed.
+  # If the channel has buffered values, then subsequent calls to `#receive` and `#receive?` will
+  # succeed and consume the buffer until it is empty.
+  #
+  # All fibers blocked in `send` or `receive` will be awakened with `Channel::ClosedError`.
+  # All subsequent calls to `#send` will consider the channel closed.
+  # Subsequent calls to `#receive` and `#receive?` will consider the channel closed once the
+  # buffer is empty.
+  #
   # Calling `#close` on a closed channel does not have any effect.
-  def close : Nil
+  #
+  # It returns `true` when the channel was successfully closed, or `false` if it was already closed.
+  def close : Bool
     sender_list = Crystal::PointerLinkedList(Sender(T)).new
     receiver_list = Crystal::PointerLinkedList(Receiver(T)).new
 
     @lock.sync do
+      return false if @closed
       @closed = true
 
       @senders, sender_list = sender_list, @senders
@@ -196,9 +119,14 @@ class Channel(T)
 
     sender_list.each(&.value.close)
     receiver_list.each(&.value.close)
+    true
   end
 
-  def closed?
+  # Returns `true` if this channel has been closed for new submissions.
+  #
+  # NOTE: A closed buffered channel continues to deliver remaining buffered values
+  # through `#receive` and `#receive?` until the internal buffer is drained.
+  def closed? : Bool
     @closed
   end
 
@@ -207,31 +135,31 @@ class Channel(T)
   # Otherwise, this method blocks the calling fiber until another fiber calls `#receive` on the channel.
   #
   # Raises `ClosedError` if the channel is closed or closes while waiting on a full channel.
-  def send(value : T)
+  def send(value : T) : self
     sender = Sender(T).new
 
     @lock.lock
 
     case send_internal(value)
-    when DeliveryState::Delivered
+    in .delivered?
       @lock.unlock
-    when DeliveryState::Closed
+    in .closed?
       @lock.unlock
       raise ClosedError.new
-    else
+    in .none?
       sender.fiber = Fiber.current
       sender.data = value
       @senders.push pointerof(sender)
       @lock.unlock
 
-      Crystal::Scheduler.reschedule
+      Fiber.suspend
 
       case sender.state
-      when DeliveryState::Delivered
+      in .delivered?
         # ignore
-      when DeliveryState::Closed
+      in .closed?
         raise ClosedError.new
-      else
+      in .none?
         raise "BUG: Fiber was awaken without channel delivery state set"
       end
     end
@@ -258,9 +186,12 @@ class Channel(T)
   end
 
   # Receives a value from the channel.
+  #
   # If there is a value waiting, then it is returned immediately. Otherwise, this method blocks until a value is sent to the channel.
   #
-  # Raises `ClosedError` if the channel is closed or closes while waiting for receive.
+  # For buffered channels, remaining values in the buffer are delivered first even if the channel is closed.
+  #
+  # Raises `ClosedError` if the channel is closed (with no buffered values remaining) or closes while waiting for receive.
   #
   # ```
   # channel = Channel(Int32).new
@@ -269,19 +200,22 @@ class Channel(T)
   # end
   # channel.receive # => 1
   # ```
-  def receive
+  def receive : T
     receive_impl { raise ClosedError.new }
   end
 
   # Receives a value from the channel.
+  #
   # If there is a value waiting, it is returned immediately. Otherwise, this method blocks until a value is sent to the channel.
   #
-  # Returns `nil` if the channel is closed or closes while waiting for receive.
-  def receive?
+  # For buffered channels, remaining values in the buffer are delivered first even if the channel is closed.
+  #
+  # Returns `nil` if the channel is closed (with no buffered values remaining) or closes while waiting for receive.
+  def receive? : T?
     receive_impl { return nil }
   end
 
-  def receive_impl
+  private def receive_impl(&)
     receiver = Receiver(T).new
 
     @lock.lock
@@ -289,32 +223,32 @@ class Channel(T)
     state, value = receive_internal
 
     case state
-    when DeliveryState::Delivered
+    in .delivered?
       @lock.unlock
       raise "BUG: Unexpected UseDefault value for delivered receive" if value.is_a?(UseDefault)
       value
-    when DeliveryState::Closed
+    in .closed?
       @lock.unlock
       yield
-    else
+    in .none?
       receiver.fiber = Fiber.current
       @receivers.push pointerof(receiver)
       @lock.unlock
 
-      Crystal::Scheduler.reschedule
+      Fiber.suspend
 
       case receiver.state
-      when DeliveryState::Delivered
+      in .delivered?
         receiver.data
-      when DeliveryState::Closed
+      in .closed?
         yield
-      else
+      in .none?
         raise "BUG: Fiber was awaken without channel delivery state set"
       end
     end
   end
 
-  def receive_internal
+  protected def receive_internal
     if (queue = @queue) && !queue.empty?
       deque_value = queue.shift
       if sender_ptr = dequeue_sender
@@ -365,6 +299,10 @@ class Channel(T)
     sender_ptr
   end
 
+  def next : T | Stop
+    receive_impl { stop }
+  end
+
   def inspect(io : IO) : Nil
     to_s(io)
   end
@@ -377,100 +315,26 @@ class Channel(T)
     receive_first channels
   end
 
-  def self.receive_first(channels : Tuple | Array)
+  def self.receive_first(channels : Enumerable(Channel))
     _, value = self.select(channels.map(&.receive_select_action))
     value
   end
 
-  def self.send_first(value, *channels)
+  def self.send_first(value, *channels) : Nil
     send_first value, channels
   end
 
-  def self.send_first(value, channels : Tuple | Array)
+  def self.send_first(value, channels : Enumerable(Channel)) : Nil
     self.select(channels.map(&.send_select_action(value)))
     nil
   end
 
-  def self.select(*ops : SelectAction)
-    self.select ops
-  end
+  # Overrides `Iterator#tap` to restore the original implementation of `Object#tap`.
+  def tap(&) : self
+    # FIXME: This method is a workaround and should be removed once we have cleared the `Iterator` interface.
 
-  def self.select(ops : Indexable(SelectAction))
-    i, m = select_impl(ops, false)
-    raise "BUG: blocking select returned not ready status" if m.is_a?(NotReady)
-    return i, m
-  end
-
-  @[Deprecated("Use Channel.non_blocking_select")]
-  def self.select(ops : Indexable(SelectAction), has_else)
-    # The overload of Channel.select(Indexable(SelectAction), Bool)
-    # is used by LiteralExpander with the second argument as `true`.
-    # This overload is kept as a transition, but 0.32 will emit calls to
-    # Channel.select or Channel.non_blocking_select directly
-    non_blocking_select(ops)
-  end
-
-  def self.non_blocking_select(*ops : SelectAction)
-    self.non_blocking_select ops
-  end
-
-  def self.non_blocking_select(ops : Indexable(SelectAction))
-    select_impl(ops, true)
-  end
-
-  def self.select_impl(ops : Indexable(SelectAction), non_blocking)
-    # Sort the operations by the channel they contain
-    # This is to avoid deadlocks between concurrent `select` calls
-    ops_locks = ops
-      .to_a
-      .uniq(&.lock_object_id)
-      .sort_by(&.lock_object_id)
-
-    ops_locks.each &.lock
-
-    ops.each_with_index do |op, index|
-      state = op.execute
-
-      case state
-      when DeliveryState::Delivered
-        ops_locks.each &.unlock
-        return index, op.result
-      when DeliveryState::Closed
-        ops_locks.each &.unlock
-        return index, op.default_result
-      else
-        # do nothing
-      end
-    end
-
-    if non_blocking
-      ops_locks.each &.unlock
-      return ops.size, NotReady.new
-    end
-
-    # Because `channel#close` may clean up a long list, `select_context.try_trigger` may
-    # be called after the select return. In order to prevent invalid address access,
-    # the state is allocated in the heap.
-    shared_state = SelectContextSharedState.new(SelectState::Active)
-    contexts = ops.map &.create_context_and_wait(shared_state)
-
-    ops_locks.each &.unlock
-    Crystal::Scheduler.reschedule
-
-    contexts.each_with_index do |context, index|
-      op = ops[index]
-      op.lock
-      op.unwait(context)
-      op.unlock
-    end
-
-    contexts.each_with_index do |context, index|
-      if context.activated?
-        return index, ops[index].wait_result(context)
-      end
-    end
-
-    raise "BUG: Fiber was awaken from select but no action was activated"
+    yield self
+    self
   end
 
   # :nodoc:
@@ -488,8 +352,7 @@ class Channel(T)
     LooseReceiveAction.new(self)
   end
 
-  # :nodoc:
-  class StrictReceiveAction(T)
+  private class StrictReceiveAction(T)
     include SelectAction(T)
     property receiver : Receiver(T)
 
@@ -511,7 +374,7 @@ class Channel(T)
       @receiver.data
     end
 
-    def wait(context : SelectContext(T))
+    def wait(context : SelectContext(T)) : Nil
       @receiver.fiber = Fiber.current
       @receiver.select_context = context
       @channel.@receivers.push pointerof(@receiver)
@@ -519,14 +382,12 @@ class Channel(T)
 
     def wait_result_impl(context : SelectContext(T))
       case @receiver.state
-      when DeliveryState::Delivered
+      in .delivered?
         context.action.result
-      when DeliveryState::Closed
+      in .closed?
         raise ClosedError.new
-      when DeliveryState::None
+      in .none?
         raise "BUG: StrictReceiveAction.wait_result_impl called with DeliveryState::None"
-      else
-        raise "unreachable"
       end
     end
 
@@ -536,15 +397,15 @@ class Channel(T)
       end
     end
 
-    def lock_object_id
+    def lock_object_id : UInt64
       @channel.object_id
     end
 
-    def lock
+    def lock : Nil
       @channel.@lock.lock
     end
 
-    def unlock
+    def unlock : Nil
       @channel.@lock.unlock
     end
 
@@ -553,8 +414,7 @@ class Channel(T)
     end
   end
 
-  # :nodoc:
-  class LooseReceiveAction(T)
+  private class LooseReceiveAction(T)
     include SelectAction(T)
     property receiver : Receiver(T)
 
@@ -576,7 +436,7 @@ class Channel(T)
       @receiver.data
     end
 
-    def wait(context : SelectContext(T))
+    def wait(context : SelectContext(T)) : Nil
       @receiver.fiber = Fiber.current
       @receiver.select_context = context
       @channel.@receivers.push pointerof(@receiver)
@@ -584,14 +444,12 @@ class Channel(T)
 
     def wait_result_impl(context : SelectContext(T))
       case @receiver.state
-      when DeliveryState::Delivered
+      in .delivered?
         context.action.result
-      when DeliveryState::Closed
+      in .closed?
         nil
-      when DeliveryState::None
+      in .none?
         raise "BUG: LooseReceiveAction.wait_result_impl called with DeliveryState::None"
-      else
-        raise "unreachable"
       end
     end
 
@@ -601,15 +459,15 @@ class Channel(T)
       end
     end
 
-    def lock_object_id
+    def lock_object_id : UInt64
       @channel.object_id
     end
 
-    def lock
+    def lock : Nil
       @channel.@lock.lock
     end
 
-    def unlock
+    def unlock : Nil
       @channel.@lock.unlock
     end
 
@@ -618,8 +476,7 @@ class Channel(T)
     end
   end
 
-  # :nodoc:
-  class SendAction(T)
+  private class SendAction(T)
     include SelectAction(Nil)
     property sender : Sender(T)
 
@@ -636,7 +493,7 @@ class Channel(T)
       nil
     end
 
-    def wait(context : SelectContext(Nil))
+    def wait(context : SelectContext(Nil)) : Nil
       @sender.fiber = Fiber.current
       @sender.select_context = context
       @channel.@senders.push pointerof(@sender)
@@ -644,14 +501,12 @@ class Channel(T)
 
     def wait_result_impl(context : SelectContext(Nil))
       case @sender.state
-      when DeliveryState::Delivered
+      in .delivered?
         context.action.result
-      when DeliveryState::Closed
+      in .closed?
         raise ClosedError.new
-      when DeliveryState::None
+      in .none?
         raise "BUG: SendAction.wait_result_impl called with DeliveryState::None"
-      else
-        raise "unreachable"
       end
     end
 
@@ -661,15 +516,15 @@ class Channel(T)
       end
     end
 
-    def lock_object_id
+    def lock_object_id : UInt64
       @channel.object_id
     end
 
-    def lock
+    def lock : Nil
       @channel.@lock.lock
     end
 
-    def unlock
+    def unlock : Nil
       @channel.@lock.unlock
     end
 
@@ -677,72 +532,4 @@ class Channel(T)
       raise ClosedError.new
     end
   end
-
-  # :nodoc:
-  class TimeoutAction
-    include SelectAction(Nil)
-
-    # Total amount of time to wait
-    @timeout : Time::Span
-    @select_context : SelectContext(Nil)?
-
-    def initialize(@timeout : Time::Span)
-    end
-
-    def execute : DeliveryState
-      DeliveryState::None
-    end
-
-    def result : Nil
-      nil
-    end
-
-    def wait(context : SelectContext(Nil))
-      @select_context = context
-      Fiber.timeout(@timeout, self)
-    end
-
-    def wait_result_impl(context : SelectContext(Nil))
-      nil
-    end
-
-    def unwait_impl(context : SelectContext(Nil))
-      Fiber.cancel_timeout
-    end
-
-    def lock_object_id
-      self.object_id
-    end
-
-    def lock
-    end
-
-    def unlock
-    end
-
-    def time_expired(fiber : Fiber) : Nil
-      if @select_context.try &.try_trigger
-        Crystal::Scheduler.enqueue fiber
-      end
-    end
-  end
-end
-
-# Timeout keyword for use in `select`.
-#
-# ```
-# select
-# when x = ch.receive
-#   puts "got #{x}"
-# when timeout(1.seconds)
-#   puts "timeout"
-# end
-# ```
-#
-# NOTE: It won't trigger if the `select` has an `else` case (i.e.: a non-blocking select).
-#
-# NOTE: Using negative amounts will cause the timeout to not trigger.
-#
-def timeout_select_action(timeout : Time::Span)
-  Channel::TimeoutAction.new(timeout)
 end

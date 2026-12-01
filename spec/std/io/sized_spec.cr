@@ -1,11 +1,11 @@
 require "spec"
 
 private class NoPeekIO < IO
-  def read(bytes : Bytes)
+  def read(slice : Bytes)
     0
   end
 
-  def write(bytes : Bytes) : Nil
+  def write(slice : Bytes) : Nil
   end
 
   def peek
@@ -52,6 +52,20 @@ describe "IO::Sized" do
       String.new(slice).should eq("12345\0\0\0\0\0")
     end
 
+    it "allows extending the size" do
+      io = IO::Memory.new("1234567890")
+      sized = IO::Sized.new(io, read_size: 5)
+      slice = Bytes.new(10)
+
+      sized.read(slice).should eq(5)
+      String.new(slice).should eq("12345\0\0\0\0\0")
+
+      sized.read_remaining = 5
+
+      sized.read(slice).should eq(5)
+      String.new(slice).should eq("67890\0\0\0\0\0")
+    end
+
     it "raises on negative numbers" do
       io = IO::Memory.new
       expect_raises(ArgumentError, "Negative read_size") do
@@ -78,7 +92,7 @@ describe "IO::Sized" do
       sized.read_char.should eq('b')
 
       sized.close
-      sized.closed?.should eq(true)
+      sized.closed?.should be_true
       expect_raises(IO::Error, "Closed stream") do
         sized.read_char
       end
@@ -87,11 +101,11 @@ describe "IO::Sized" do
     it "closes the underlying stream if sync_close is true" do
       io = IO::Memory.new "abcdefg"
       sized = IO::Sized.new(io, read_size: 5, sync_close: true)
-      sized.sync_close?.should eq(true)
+      sized.sync_close?.should be_true
 
-      io.closed?.should eq(false)
+      io.closed?.should be_false
       sized.close
-      io.closed?.should eq(true)
+      io.closed?.should be_true
     end
   end
 
@@ -144,5 +158,13 @@ describe "IO::Sized" do
     expect_raises(IO::EOFError) do
       sized.skip(6)
     end
+
+    expect_raises(ArgumentError, "Negative bytes_count") do
+      sized.skip(-1)
+    end
+    sized.read_char.should eq('5')
+
+    sized.skip(0)
+    sized.read_char.should eq('6')
   end
 end

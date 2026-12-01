@@ -11,6 +11,8 @@ class Crystal::CodeGenVisitor
             else
               raise "BUG: unhandled primitive in codegen visit: #{node.name}"
             end
+
+    false
   end
 
   def codegen_primitive(call, node, target_def, call_args)
@@ -25,6 +27,8 @@ class Crystal::CodeGenVisitor
               codegen_primitive_convert node, target_def, call_args, checked: false
             when "allocate"
               codegen_primitive_allocate node, target_def, call_args
+            when "pre_initialize"
+              codegen_primitive_pre_initialize node, target_def, call_args
             when "pointer_malloc"
               codegen_primitive_pointer_malloc node, target_def, call_args
             when "pointer_set"
@@ -51,6 +55,8 @@ class Crystal::CodeGenVisitor
               codegen_primitive_object_id node, target_def, call_args
             when "object_crystal_type_id"
               codegen_primitive_object_crystal_type_id node, target_def, call_args
+            when "class_crystal_instance_type_name"
+              codegen_primitive_class_crystal_instance_type_name node, target_def, call_args
             when "class_crystal_instance_type_id"
               codegen_primitive_class_crystal_instance_type_id node, target_def, call_args
             when "symbol_to_s"
@@ -74,7 +80,7 @@ class Crystal::CodeGenVisitor
             when "store_atomic"
               codegen_primitive_store_atomic call, node, target_def, call_args
             when "throw_info"
-              cast_to void_ptr_throwinfo, @program.pointer_of(@program.void)
+              cast_to_void_pointer void_ptr_throwinfo
             when "va_arg"
               codegen_va_arg call, node, target_def, call_args
             else
@@ -100,20 +106,20 @@ class Crystal::CodeGenVisitor
 
   def codegen_binary_op(op, t1 : CharType, t2 : CharType, p1, p2)
     case op
-    when "==" then return builder.icmp LLVM::IntPredicate::EQ, p1, p2
-    when "!=" then return builder.icmp LLVM::IntPredicate::NE, p1, p2
-    when "<"  then return builder.icmp LLVM::IntPredicate::ULT, p1, p2
-    when "<=" then return builder.icmp LLVM::IntPredicate::ULE, p1, p2
-    when ">"  then return builder.icmp LLVM::IntPredicate::UGT, p1, p2
-    when ">=" then return builder.icmp LLVM::IntPredicate::UGE, p1, p2
+    when "==" then builder.icmp LLVM::IntPredicate::EQ, p1, p2
+    when "!=" then builder.icmp LLVM::IntPredicate::NE, p1, p2
+    when "<"  then builder.icmp LLVM::IntPredicate::ULT, p1, p2
+    when "<=" then builder.icmp LLVM::IntPredicate::ULE, p1, p2
+    when ">"  then builder.icmp LLVM::IntPredicate::UGT, p1, p2
+    when ">=" then builder.icmp LLVM::IntPredicate::UGE, p1, p2
     else           raise "BUG: trying to codegen #{t1} #{op} #{t2}"
     end
   end
 
   def codegen_binary_op(op, t1 : SymbolType, t2 : SymbolType, p1, p2)
     case op
-    when "==" then return builder.icmp LLVM::IntPredicate::EQ, p1, p2
-    when "!=" then return builder.icmp LLVM::IntPredicate::NE, p1, p2
+    when "==" then builder.icmp LLVM::IntPredicate::EQ, p1, p2
+    when "!=" then builder.icmp LLVM::IntPredicate::NE, p1, p2
     else           raise "BUG: trying to codegen #{t1} #{op} #{t2}"
     end
   end
@@ -128,15 +134,16 @@ class Crystal::CodeGenVisitor
     when ">=" then return codegen_binary_op_gte(t1, t2, p1, p2)
     when "==" then return codegen_binary_op_eq(t1, t2, p1, p2)
     when "!=" then return codegen_binary_op_ne(t1, t2, p1, p2)
-    else # go on
     end
 
-    tmax, p1, p2 = codegen_binary_extend_int(t1, t2, p1, p2)
+    case op
+    when "+", "-" then return codegen_addsub_with_overflow(op, t1, t2, p1, p2)
+    when "*"      then return codegen_mul_with_overflow(t1, t2, p1, p2)
+    end
+
+    _, p1, p2 = codegen_binary_extend_int(t1, t2, p1, p2)
 
     case op
-    when "+"               then codegen_binary_op_add(tmax, t1, t2, p1, p2)
-    when "-"               then codegen_binary_op_sub(tmax, t1, t2, p1, p2)
-    when "*"               then codegen_binary_op_mul(tmax, t1, t2, p1, p2)
     when "&+"              then codegen_trunc_binary_op_result(t1, t2, builder.add(p1, p2))
     when "&-"              then codegen_trunc_binary_op_result(t1, t2, builder.sub(p1, p2))
     when "&*"              then codegen_trunc_binary_op_result(t1, t2, builder.mul(p1, p2))
@@ -149,6 +156,139 @@ class Crystal::CodeGenVisitor
     when "^"               then codegen_trunc_binary_op_result(t1, t2, builder.xor(p1, p2))
     else                        raise "BUG: trying to codegen #{t1} #{op} #{t2}"
     end
+  end
+
+  def codegen_addsub_with_overflow(op, t1, t2, p1, p2)
+    if t1.signed? != t2.signed?
+      # Convert `p1` to the opposite signedness, while simultaneously applying
+      # a bias equal to half the integer range: add bias if `p1` is unsigned,
+      # subtract bias if `p1` is signed, which for two's complement is
+      # equivalent to a bitwise XOR on the sign bit. Thus, if `t1` is signed:
+      #
+      # ```
+      # p1_biased = (p1 ^ t1::MIN).to_unsigned!
+      # result_biased = ...(p1_biased, p2)
+      # result_biased.to_signed! ^ t1::MIN
+      # ```
+      #
+      # If `t1` is unsigned:
+      #
+      # ```
+      # bias = typeof(p1.to_signed!)::MIN
+      # p1_biased = p1.to_signed! ^ bias
+      # result_biased = ...(p1_biased, p2)
+      # (result_biased ^ bias).to_unsigned!
+      # ```
+      t1_biased = @program.int_type(!t1.signed?, t1.bytes)
+      sign_bit, _ = (t1.signed? ? t1 : t1_biased).range
+      bias = int(sign_bit, t1)
+      p1_biased = builder.xor(p1, bias)
+
+      # now the overflow criterion is identical to that of the respective
+      # same-signedness operation
+      result_biased = codegen_addsub_same_signedness_with_overflow(op, t1_biased, t2, p1_biased, p2)
+
+      # revert the bias
+      builder.xor(result_biased, bias)
+    else
+      codegen_addsub_same_signedness_with_overflow(op, t1, t2, p1, p2)
+    end
+  end
+
+  def codegen_addsub_same_signedness_with_overflow(op, t1, t2, p1, p2)
+    if t2.bytes > t1.bytes
+      if t2.signed?
+        # e.g. Int8+Int16
+        # t1.new(t2.new!(p1) &+ p2)
+        p1 = extend_int(t1, t2, p1)
+
+        # use unchecked arithmetic; the signed overflow here cannot result in
+        # any value that fits into `t1`'s range
+        result = op == "+" ? builder.add(p1, p2) : builder.sub(p1, p2)
+
+        # catch the overflow via truncation instead
+        codegen_convert(t2, t1, result, checked: true)
+      else
+        # e.g. UInt8+UInt16
+        # p1 + t1.new!(p2)
+        p2_trunc = trunc(p2, llvm_type(t1))
+        result, overflow = call_binary_overflow_fun op, t1, p1, p2_trunc
+        codegen_raise_overflow_cond overflow
+
+        # if `p2` is outside `t1`'s range, any addition or subtraction must
+        # overflow regardless of `p1`'s value
+        _, max = t1.range
+        p2_too_large = builder.icmp(LLVM::IntPredicate::UGT, p2, int(max, t2))
+        codegen_raise_overflow_cond p2_too_large
+
+        result
+      end
+    else
+      # e.g. Int8+Int8, UInt8+UInt8, Int16+Int8, UInt16+UInt8
+      if t2.bytes < t1.bytes
+        # p1 + t1.new!(p2)
+        p2 = extend_int(t2, t1, p2)
+      end
+
+      result, overflow = call_binary_overflow_fun op, t1, p1, p2
+      codegen_raise_overflow_cond overflow
+      result
+    end
+  end
+
+  def codegen_mul_with_overflow(t1, t2, p1, p2)
+    if t1.unsigned? && t2.signed?
+      codegen_mul_unsigned_signed_with_overflow(t1, t2, p1, p2)
+    elsif t1.signed? && t2.unsigned?
+      codegen_mul_signed_unsigned_with_overflow(t1, t2, p1, p2)
+    else
+      codegen_mul_same_signedness_with_overflow(t1, t2, p1, p2)
+    end
+  end
+
+  def codegen_mul_unsigned_signed_with_overflow(t1, t2, p1, p2)
+    overflow = and(
+      codegen_binary_op_ne(t1, t1, p1, int(0, t1)), # self != 0
+      codegen_binary_op_lt(t2, t2, p2, int(0, t2))  # other < 0
+    )
+    codegen_raise_overflow_cond overflow
+
+    codegen_mul_same_signedness_with_overflow(t1, @program.int_type(false, t2.bytes), p1, p2)
+  end
+
+  def codegen_mul_signed_unsigned_with_overflow(t1, t2, p1, p2)
+    negative = codegen_binary_op_lt(t1, t1, p1, int(0, t1)) # self < 0
+    minus_p1 = builder.sub int(0, t1), p1
+    abs = builder.select negative, minus_p1, p1
+    u1 = @program.int_type(false, t1.bytes)
+
+    # tmp is the abs value of the result
+    # there is overflow when |result| > max + (negative ? 1 : 0)
+    tmp = codegen_mul_same_signedness_with_overflow(u1, t2, abs, p2)
+    _, max = t1.range
+    max_result = builder.add(int(max, t1), builder.zext(negative, llvm_type(t1)))
+    overflow = codegen_binary_op_gt(u1, u1, tmp, max_result)
+    codegen_raise_overflow_cond overflow
+
+    # negate back the result if p1 was negative
+    minus_tmp = builder.sub int(0, t1), tmp
+    builder.select negative, minus_tmp, tmp
+  end
+
+  def codegen_mul_same_signedness_with_overflow(t1, t2, p1, p2)
+    tmax, p1, p2 = codegen_binary_extend_int(t1, t2, p1, p2)
+
+    result, overflow = call_binary_overflow_fun "*", tmax, p1, p2
+
+    if tmax.bytes > t1.bytes
+      result_trunc = trunc result, llvm_type(t1)
+      result_trunc_ext = extend_int(t1, tmax, result_trunc)
+      overflow = or(overflow, builder.icmp LLVM::IntPredicate::NE, result, result_trunc_ext)
+    end
+
+    codegen_raise_overflow_cond overflow
+
+    trunc result, llvm_type(t1)
   end
 
   def codegen_binary_extend_int(t1, t2, p1, p2)
@@ -170,142 +310,10 @@ class Crystal::CodeGenVisitor
   # because it was of higher rank
   def codegen_trunc_binary_op_result(t1, t2, result)
     if t1.normal_rank != t2.normal_rank && t1.rank < t2.rank
-      result = trunc result, llvm_type(t1)
+      trunc result, llvm_type(t1)
     else
       result
     end
-  end
-
-  def codegen_binary_op_add(t : IntegerType, t1, t2, p1, p2)
-    llvm_fun = case t.kind
-               when :i8
-                 binary_overflow_fun "llvm.sadd.with.overflow.i8", llvm_context.int8
-               when :i16
-                 binary_overflow_fun "llvm.sadd.with.overflow.i16", llvm_context.int16
-               when :i32
-                 binary_overflow_fun "llvm.sadd.with.overflow.i32", llvm_context.int32
-               when :i64
-                 binary_overflow_fun "llvm.sadd.with.overflow.i64", llvm_context.int64
-               when :i128
-                 binary_overflow_fun "llvm.sadd.with.overflow.i128", llvm_context.int128
-               when :u8
-                 binary_overflow_fun "llvm.uadd.with.overflow.i8", llvm_context.int8
-               when :u16
-                 binary_overflow_fun "llvm.uadd.with.overflow.i16", llvm_context.int16
-               when :u32
-                 binary_overflow_fun "llvm.uadd.with.overflow.i32", llvm_context.int32
-               when :u64
-                 binary_overflow_fun "llvm.uadd.with.overflow.i64", llvm_context.int64
-               when :u128
-                 binary_overflow_fun "llvm.uadd.with.overflow.i128", llvm_context.int128
-               else
-                 raise "unreachable"
-               end
-
-    codegen_binary_overflow_check(llvm_fun, t, t1, t2, p1, p2)
-  end
-
-  def codegen_binary_op_sub(t : IntegerType, t1, t2, p1, p2)
-    llvm_fun = case t.kind
-               when :i8
-                 binary_overflow_fun "llvm.ssub.with.overflow.i8", llvm_context.int8
-               when :i16
-                 binary_overflow_fun "llvm.ssub.with.overflow.i16", llvm_context.int16
-               when :i32
-                 binary_overflow_fun "llvm.ssub.with.overflow.i32", llvm_context.int32
-               when :i64
-                 binary_overflow_fun "llvm.ssub.with.overflow.i64", llvm_context.int64
-               when :i128
-                 binary_overflow_fun "llvm.ssub.with.overflow.i128", llvm_context.int128
-               when :u8
-                 binary_overflow_fun "llvm.usub.with.overflow.i8", llvm_context.int8
-               when :u16
-                 binary_overflow_fun "llvm.usub.with.overflow.i16", llvm_context.int16
-               when :u32
-                 binary_overflow_fun "llvm.usub.with.overflow.i32", llvm_context.int32
-               when :u64
-                 binary_overflow_fun "llvm.usub.with.overflow.i64", llvm_context.int64
-               when :u128
-                 binary_overflow_fun "llvm.usub.with.overflow.i128", llvm_context.int128
-               else
-                 raise "unreachable"
-               end
-
-    codegen_binary_overflow_check(llvm_fun, t, t1, t2, p1, p2)
-  end
-
-  def codegen_binary_op_mul(t : IntegerType, t1, t2, p1, p2)
-    llvm_fun = case t.kind
-               when :i8
-                 binary_overflow_fun "llvm.smul.with.overflow.i8", llvm_context.int8
-               when :i16
-                 binary_overflow_fun "llvm.smul.with.overflow.i16", llvm_context.int16
-               when :i32
-                 binary_overflow_fun "llvm.smul.with.overflow.i32", llvm_context.int32
-               when :i64
-                 binary_overflow_fun "llvm.smul.with.overflow.i64", llvm_context.int64
-               when :i128
-                 binary_overflow_fun "llvm.smul.with.overflow.i128", llvm_context.int128
-               when :u8
-                 binary_overflow_fun "llvm.umul.with.overflow.i8", llvm_context.int8
-               when :u16
-                 binary_overflow_fun "llvm.umul.with.overflow.i16", llvm_context.int16
-               when :u32
-                 binary_overflow_fun "llvm.umul.with.overflow.i32", llvm_context.int32
-               when :u64
-                 binary_overflow_fun "llvm.umul.with.overflow.i64", llvm_context.int64
-               when :u128
-                 binary_overflow_fun "llvm.umul.with.overflow.i128", llvm_context.int128
-               else
-                 raise "unreachable"
-               end
-
-    codegen_binary_overflow_check(llvm_fun, t, t1, t2, p1, p2)
-  end
-
-  # Generates a call to llvm_fun(p1, p2).
-  # t1, t2 are the original types of p1, p2.
-  # t is the super type of t1 and t2 where the operation is performed.
-  # llvm_fun returns {res, o_bit} where the o_bit signals overflow.
-  # The generated code also performs a range check and truncation of res
-  # in order to fit in the original type t1 if needed.
-  #
-  # ```
-  # %res_with_overflow = call {T, i1} <llvm_fun>(T %p1, T %p2)
-  # %res = extractvalue {T, i1} %res, 0
-  # %o_bit = extractvalue {T, i1} %res, 1
-  # ;; if T != T1
-  # %out_of_range = %res < T1::MIN || %res > T1::MAX ;; compare T1.range and %res
-  # br i1 or(%o_bit, %out_of_range), label %overflow, label %normal
-  # ;; else
-  # br i1 %o_bit, label %overflow, label %normal
-  # ;; end
-  #
-  # overflow:
-  # ;; codegen: raise OverflowError.new with caller's location
-  #
-  # normal:
-  # ;; if T != T1
-  # ;;   %res' is returned
-  # %res' = trunc T %res to T1
-  # ;; else
-  # ;;   %res is returned
-  # ;; end
-  # ```
-  private def codegen_binary_overflow_check(llvm_fun, t : IntegerType, t1, t2, p1, p2)
-    res_with_overflow = builder.call(llvm_fun, [p1, p2])
-
-    res = extract_value res_with_overflow, 0
-    o_bit = extract_value res_with_overflow, 1
-
-    if t != t1
-      overflow = or(o_bit, codegen_out_of_range(t1, t, res))
-    else
-      overflow = o_bit
-    end
-
-    codegen_raise_overflow_cond overflow
-    codegen_trunc_binary_op_result(t1, t2, res)
   end
 
   private def codegen_out_of_range(target_type : IntegerType, arg_type : IntegerType, arg)
@@ -318,22 +326,54 @@ class Crystal::CodeGenVisitor
   end
 
   private def codegen_out_of_range(target_type : IntegerType, arg_type : FloatType, arg)
-    if arg_type.kind == :f32 && target_type.kind == :u128
-      # since Float32::MAX < UInt128::MAX
-      # the range checking is replaced by a positive check only
-      builder.fcmp(LLVM::RealPredicate::OLT, arg, llvm_type(arg_type).const_float(0))
+    min_value, max_value = target_type.range
+    max_value = case arg_type.kind
+                when .f32?
+                  float32_upper_bound(max_value)
+                when .f64?
+                  float64_upper_bound(max_value)
+                else
+                  raise "BUG: unknown float type"
+                end
+
+    # we allow one comparison to be unordered so that NaNs are caught
+    # !(arg >= min_value) || arg > max_value
+    or(
+      builder.fcmp(LLVM::RealPredicate::ULT, arg, int_to_float(target_type, arg_type, int(min_value, target_type))),
+      builder.fcmp(LLVM::RealPredicate::OGT, arg, int_to_float(target_type, arg_type, int(max_value, target_type)))
+    )
+  end
+
+  private def float32_upper_bound(int_max_value)
+    case int_max_value
+    when UInt128
+      # `Float32::MAX < UInt128::MAX`, so we use `Float32::MAX` instead as the
+      # upper bound in order to reject positive infinity
+      int_max_value.class.new(Float32::MAX)
+    when Int32, UInt32, Int64, UInt64, Int128
+      # if the float type has fewer bits of precision than the integer type
+      # then the upper bound would mistakenly allow values near the upper limit,
+      # e.g. 2147483647_i32 -> 2147483648_f32, because the bound itself is
+      # rounded to the nearest even-significand number in the `int_to_float`
+      # call above; we choose the predecessor as the upper bound, i.e.
+      # 2147483520_f32, ensuring it is exact when converted back to an integer
+      int_max_value.class.new(int_max_value.to_f32.prev_float)
     else
-      min_value, max_value = target_type.range
-      # arg < min_value || arg > max_value
-      or(
-        builder.fcmp(LLVM::RealPredicate::OLT, arg, int_to_float(target_type, arg_type, int(min_value, target_type))),
-        builder.fcmp(LLVM::RealPredicate::OGT, arg, int_to_float(target_type, arg_type, int(max_value, target_type)))
-      )
+      int_max_value
+    end
+  end
+
+  private def float64_upper_bound(int_max_value)
+    case int_max_value
+    when Int64, UInt64, Int128, UInt128
+      int_max_value.class.new(int_max_value.to_f64.prev_float)
+    else
+      int_max_value
     end
   end
 
   private def codegen_out_of_range(target_type : FloatType, arg_type : IntegerType, arg)
-    if arg_type.kind == :u128 && target_type.kind == :f32
+    if arg_type.kind.u128? && target_type.kind.f32?
       # since Float32::MAX < UInt128::MAX
       # the value will be outside of the float range if
       # arg > Float32::MAX
@@ -349,10 +389,14 @@ class Crystal::CodeGenVisitor
 
   private def codegen_out_of_range(target_type : FloatType, arg_type : FloatType, arg)
     min_value, max_value = target_type.range
-    # arg < min_value || arg > max_value
-    or(
-      builder.fcmp(LLVM::RealPredicate::OLT, arg, float(min_value, arg_type)),
-      builder.fcmp(LLVM::RealPredicate::OGT, arg, float(max_value, arg_type))
+    # checks for arg being outside of range and not infinity
+    # (arg < min_value || arg > max_value) && arg != 2 * arg
+    and(
+      or(
+        builder.fcmp(LLVM::RealPredicate::OLT, arg, float(min_value, arg_type)),
+        builder.fcmp(LLVM::RealPredicate::OGT, arg, float(max_value, arg_type))
+      ),
+      builder.fcmp(LLVM::RealPredicate::ONE, arg, builder.fmul(float(2, arg_type), arg))
     )
   end
 
@@ -378,7 +422,7 @@ class Crystal::CodeGenVisitor
     op_overflow = new_block "overflow"
     op_normal = new_block "normal"
 
-    overflow_condition = builder.call(llvm_expect_i1_fun, [overflow_condition, llvm_false])
+    overflow_condition = builder.call(llvm_expect_i1_fun.type, llvm_expect_i1_fun.func, [overflow_condition, llvm_false])
     cond overflow_condition, op_overflow, op_normal
 
     position_at_end op_overflow
@@ -387,16 +431,37 @@ class Crystal::CodeGenVisitor
     position_at_end op_normal
   end
 
-  private def binary_overflow_fun(fun_name, llvm_operand_type)
-    llvm_mod.functions[fun_name]? ||
-      llvm_mod.functions.add(fun_name, [llvm_operand_type, llvm_operand_type],
-        llvm_context.struct([llvm_operand_type, llvm_context.int1]))
+  private def call_binary_overflow_fun(op, t, p1, p2)
+    llvm_op =
+      case {t.signed?, op}
+      when {false, "+"} then "uadd"
+      when {false, "-"} then "usub"
+      when {false, "*"} then "umul"
+      when {true, "+"}  then "sadd"
+      when {true, "-"}  then "ssub"
+      when {true, "*"}  then "smul"
+      else                   raise "BUG: unknown overflow op"
+      end
+
+    fun_name = "llvm.#{llvm_op}.with.overflow.i#{t.bytes * 8}"
+
+    llvm_operand_type = llvm_type(t)
+    llvm_fun = fetch_typed_fun(@llvm_mod, fun_name) do
+      LLVM::Type.function(
+        [llvm_operand_type, llvm_operand_type],
+        @llvm_context.struct([llvm_operand_type, @llvm_context.int1]),
+      )
+    end
+    res_with_overflow = builder.call(llvm_fun.type, llvm_fun.func, [p1, p2])
+    result = extract_value res_with_overflow, 0
+    overflow = extract_value res_with_overflow, 1
+    {result, overflow}
   end
 
   private def llvm_expect_i1_fun
-    llvm_mod.functions["llvm.expect.i1"]? ||
-      llvm_mod.functions.add("llvm.expect.i1", [llvm_context.int1, llvm_context.int1],
-        llvm_context.int1)
+    fetch_typed_fun(@llvm_mod, "llvm.expect.i1") do
+      LLVM::Type.function([@llvm_context.int1, @llvm_context.int1], @llvm_context.int1)
+    end
   end
 
   # The below methods (lt, lte, gt, gte, eq, ne) perform
@@ -634,7 +699,7 @@ class Crystal::CodeGenVisitor
             when "*"         then builder.fmul p1, p2
             when "/", "fdiv" then builder.fdiv p1, p2
             when "=="        then return builder.fcmp LLVM::RealPredicate::OEQ, p1, p2
-            when "!="        then return builder.fcmp LLVM::RealPredicate::ONE, p1, p2
+            when "!="        then return builder.fcmp LLVM::RealPredicate::UNE, p1, p2
             when "<"         then return builder.fcmp LLVM::RealPredicate::OLT, p1, p2
             when "<="        then return builder.fcmp LLVM::RealPredicate::OLE, p1, p2
             when ">"         then return builder.fcmp LLVM::RealPredicate::OGT, p1, p2
@@ -647,6 +712,10 @@ class Crystal::CodeGenVisitor
 
   def codegen_binary_op(op, t1 : TypeDefType, t2, p1, p2)
     codegen_binary_op(op, t1.remove_typedef, t2, p1, p2)
+  end
+
+  def codegen_binary_op(op, t1, t2 : TypeDefType, p1, p2)
+    codegen_binary_op(op, t1, t2.remove_typedef, p1, p2)
   end
 
   def codegen_binary_op(op, t1, t2, p1, p2)
@@ -664,12 +733,20 @@ class Crystal::CodeGenVisitor
     when from_type.normal_rank == to_type.normal_rank
       # if the normal_rank is the same (eg: UInt64 / Int64)
       # there is still chance for overflow
-      if checked
+      if from_type.kind != to_type.kind && checked
         overflow = codegen_out_of_range(to_type, from_type, arg)
         codegen_raise_overflow_cond(overflow)
       end
       arg
     when from_type.rank < to_type.rank
+      # extending a signed integer to an unsigned one (eg: Int8 to UInt16)
+      # may still lead to underflow
+      if checked
+        if from_type.signed? && to_type.unsigned?
+          overflow = codegen_out_of_range(to_type, from_type, arg)
+          codegen_raise_overflow_cond(overflow)
+        end
+      end
       extend_int from_type, to_type, arg
     else
       if checked
@@ -682,7 +759,7 @@ class Crystal::CodeGenVisitor
 
   def codegen_convert(from_type : IntegerType, to_type : FloatType, arg, *, checked : Bool)
     if checked
-      if from_type.kind == :u128 && to_type.kind == :f32
+      if from_type.kind.u128? && to_type.kind.f32?
         overflow = codegen_out_of_range(to_type, from_type, arg)
         codegen_raise_overflow_cond(overflow)
       end
@@ -740,25 +817,9 @@ class Crystal::CodeGenVisitor
   def codegen_primitive_allocate(node, target_def, call_args)
     type = node.type
 
-    # Edge case: if a virtual struct has only one concrete subclass, its
-    # type indirection (how we represent it for codegen) turns out not to be
-    # a union type but just a single type. In that case we just need to create
-    # this concrete type, without creating the base type and then casting it back.
-    if type.is_a?(VirtualType) && type.struct?
-      indirect_type = type.remove_indirection
-      if !indirect_type.is_a?(UnionType)
-        return @last = allocate_aggregate indirect_type
-      end
-    end
-
     base_type = type.is_a?(VirtualType) ? type.base_type : type
 
     allocate_aggregate base_type
-
-    unless type.struct?
-      type_id_ptr = aggregate_index(@last, 0)
-      store type_id(base_type), type_id_ptr
-    end
 
     if type.is_a?(VirtualType)
       @last = upcast(@last, type, base_type)
@@ -767,13 +828,24 @@ class Crystal::CodeGenVisitor
     @last
   end
 
+  def codegen_primitive_pre_initialize(node, target_def, call_args)
+    type = context.type.instance_type
+
+    base_type = type.is_a?(VirtualType) ? type.base_type : type
+
+    ptr = call_args[target_def.owner.passed_as_self? ? 1 : 0]
+    pre_initialize_aggregate base_type, llvm_struct_type(base_type), ptr
+
+    @last = type.struct? ? llvm_nil : cast_to ptr, type
+  end
+
   def codegen_primitive_pointer_malloc(node, target_def, call_args)
     type = node.type.as(PointerInstanceType)
     llvm_type = llvm_embedded_type(type.element_type)
 
     old_debug_location = @current_debug_location
     if @debug.line_numbers? && (location = node.location)
-      set_current_debug_location(node.location)
+      set_current_debug_location(location)
     end
 
     if type.element_type.has_inner_pointers?
@@ -792,7 +864,7 @@ class Crystal::CodeGenVisitor
   def codegen_primitive_pointer_set(node, target_def, call_args)
     type = context.type.remove_typedef.as(PointerInstanceType)
 
-    # Assinging to a Pointer(Void) has no effect
+    # Assigning to a Pointer(Void) has no effect
     return llvm_nil if type.element_type.void?
 
     value = call_args[1]
@@ -814,28 +886,31 @@ class Crystal::CodeGenVisitor
   end
 
   def codegen_primitive_pointer_realloc(node, target_def, call_args)
-    type = context.type.as(PointerInstanceType)
+    type = context.type.remove_typedef.as(PointerInstanceType)
 
     casted_ptr = cast_to_void_pointer(call_args[0])
-    size = builder.mul call_args[1], llvm_size(type.element_type)
+    size = builder.mul call_args[1], int64(@llvm_typer.size_of(@llvm_typer.llvm_type(type.element_type)))
     reallocated_ptr = realloc casted_ptr, size
     cast_to_pointer reallocated_ptr, type.element_type
   end
 
   def codegen_primitive_pointer_add(node, target_def, call_args)
-    gep call_args[0], call_args[1]
+    type = context.type.remove_typedef.as(PointerInstanceType)
+
+    # `llvm_embedded_type` needed to treat `Void*` like `UInt8*`
+    gep llvm_embedded_type(type.element_type), call_args[0], call_args[1]
   end
 
   def struct_field_ptr(type, field_name, pointer)
     index = type.index_of_instance_var('@' + field_name).not_nil!
-    aggregate_index pointer, index
+    aggregate_index llvm_type(type), pointer, index
   end
 
   def codegen_primitive_struct_or_union_set(node, target_def, call_args)
     set_aggregate_field(node, target_def, call_args) do |field_type|
-      type = context.type.as(NonGenericClassType)
+      type = context.type.remove_typedef.as(NonGenericClassType)
       if type.extern_union?
-        union_field_ptr(field_type, call_args[0])
+        union_field_ptr(type, field_type, call_args[0])
       else
         name = target_def.name.rchop
         struct_field_ptr(type, name, call_args[0])
@@ -843,7 +918,7 @@ class Crystal::CodeGenVisitor
     end
   end
 
-  def set_aggregate_field(node, target_def, call_args)
+  def set_aggregate_field(node, target_def, call_args, &)
     call_arg = call_args[1]
     original_call_arg = call_arg
 
@@ -851,21 +926,19 @@ class Crystal::CodeGenVisitor
     if (extra = node.extra)
       existing_value = context.vars["value"]?
       context.vars["value"] = LLVMVar.new(call_arg, node.type, true)
-      request_value { accept extra }
+      request_value(extra)
       call_arg = @last
       context.vars["value"] = existing_value if existing_value
     end
 
     var_name = '@' + target_def.name.rchop
-    scope = context.type.as(NonGenericClassType)
+    scope = context.type.remove_typedef.as(NonGenericClassType)
     field_type = scope.instance_vars[var_name].type
 
-    # Check nil to pointer
+    # Check assigning nil to a field of type pointer or Proc
     if node.type.nil_type? && (field_type.pointer? || field_type.proc?)
       call_arg = llvm_c_type(field_type).null
-    end
-
-    if field_type.proc?
+    elsif field_type.proc?
       call_arg = check_proc_is_not_closure(call_arg, field_type)
     end
 
@@ -875,10 +948,10 @@ class Crystal::CodeGenVisitor
     original_call_arg
   end
 
-  def union_field_ptr(field_type, pointer)
-    ptr = aggregate_index pointer, 0
+  def union_field_ptr(union_type, field_type, pointer)
+    ptr = aggregate_index llvm_type(union_type), pointer, 0
     if field_type.is_a?(ProcInstanceType)
-      bit_cast ptr, @llvm_typer.proc_type(field_type).pointer
+      pointer_cast ptr, @llvm_typer.proc_type(field_type).pointer.pointer
     else
       cast_to_pointer ptr, field_type
     end
@@ -889,11 +962,7 @@ class Crystal::CodeGenVisitor
     name = external.real_name
     var = declare_lib_var name, node.type, external.thread_local?
 
-    @last = call_args[0]
-
-    if external.type.passed_by_value?
-      @last = load @last
-    end
+    @last = extern_to_rhs(call_args[0], external.type)
 
     store @last, var
 
@@ -906,11 +975,7 @@ class Crystal::CodeGenVisitor
     external = target_def.as(External)
     var = get_external_var(external)
 
-    if external.type.passed_by_value?
-      @last = var
-    else
-      @last = load var
-    end
+    @last = extern_to_lhs(var, external.type)
 
     @last = check_c_fun node.type, @last
 
@@ -927,25 +992,80 @@ class Crystal::CodeGenVisitor
   end
 
   def codegen_primitive_object_crystal_type_id(node, target_def, call_args)
-    if context.type.is_a?(MetaclassType)
+    if (type = context.type).is_a?(MetaclassType)
       type_id(type)
     else
       type_id(call_args[0], type)
     end
   end
 
+  def codegen_primitive_class_crystal_instance_type_name(node, target_def, call_args)
+    type_id = codegen_primitive_class_crystal_instance_type_id(node, target_def, call_args)
+    type_id_to_class_name(type_id)
+  end
+
   def codegen_primitive_class_crystal_instance_type_id(node, target_def, call_args)
-    type_id(context.type.instance_type)
+    if (type = context.type).is_a?(VirtualMetaclassType)
+      codegen_primitive_class_crystal_instance_type_id_with_type(type, call_args[0])
+    elsif type == @program.class_type
+      # consider Class to be its own instance type here, so that things like
+      # `Class.name` work correctly
+      # TODO: do this in semantic (#11112)
+      type_id(@program.class_type)
+    else
+      type_id(type.instance_type, remove_indirection: false)
+    end
+  end
+
+  def codegen_primitive_class_crystal_instance_type_id_with_type(type, value)
+    type_id = type_id(value, type)
+    main_func = fetch_typed_fun(@main_mod, INSTANCE_TYPE_ID_NAME) do
+      LLVM::Type.function([@main_llvm_context.int32], @main_llvm_context.int32)
+    end
+    func = check_main_fun INSTANCE_TYPE_ID_NAME, main_func
+    call func, [type_id] of LLVM::Value
+  end
+
+  def define_instance_type_fun(func : LLVM::Function)
+    func.linkage = LLVM::Linkage::Internal if @single_module
+
+    in_main do
+      context.fun = func
+
+      set_internal_fun_debug_location(func, func.name)
+
+      entry = new_block "entry"
+
+      cases = [] of {LLVM::Value, LLVM::BasicBlock}
+      id_to_metaclass = @program.llvm_id.id_to_metaclass.to_a.sort_by! &.[1]
+      id_to_metaclass.each do |(type_id, metaclass_id)|
+        block = new_block "type_#{type_id}"
+        cases << {int32(metaclass_id), block}
+        position_at_end block
+        ret int32(type_id)
+      end
+
+      otherwise = new_block "otherwise"
+      position_at_end otherwise
+      unreachable
+
+      position_at_end entry
+      switch func.params[0], otherwise, cases
+    end
   end
 
   def codegen_primitive_symbol_to_s(node, target_def, call_args)
-    load(gep @llvm_mod.globals[SYMBOL_TABLE_NAME], int(0), call_args[0])
+    string = llvm_type(@program.string)
+    table_type = string.array(@symbol_table_values.size)
+    table = define_symbol_table(@llvm_mod, @llvm_typer)
+    string_ptr = gep table_type, table, int(0), call_args[0]
+    load(string, string_ptr)
   end
 
   def codegen_primitive_class(node, target_def, call_args)
     value = call_args.first?
     if value
-      codegen_primitive_class_with_type(type, value)
+      codegen_primitive_class_with_type(context.type, value)
     else
       type_id(node.type)
     end
@@ -953,36 +1073,38 @@ class Crystal::CodeGenVisitor
 
   def codegen_primitive_class_with_type(type : VirtualType, value)
     type_id = type_id(value, type)
-    metaclass_fun_name = "~metaclass"
-    func = @main_mod.functions[metaclass_fun_name]? || create_metaclass_fun(metaclass_fun_name)
-    func = check_main_fun metaclass_fun_name, func
+    main_func = fetch_typed_fun(@main_mod, METACLASS_ID_NAME) do
+      LLVM::Type.function([@main_llvm_context.int32], @main_llvm_context.int32)
+    end
+    func = check_main_fun METACLASS_ID_NAME, main_func
     call func, [type_id] of LLVM::Value
   end
 
-  def create_metaclass_fun(name)
-    id_to_metaclass = @program.llvm_id.id_to_metaclass.to_a.sort_by! &.[0]
+  def define_metaclass_fun(func : LLVM::Function)
+    func.linkage = LLVM::Linkage::Internal if @single_module
 
     in_main do
-      define_main_function(name, ([llvm_context.int32]), llvm_context.int32) do |func|
-        arg = func.params.first
+      context.fun = func
 
-        current_block = insert_block
+      set_internal_fun_debug_location(func, func.name)
 
-        cases = {} of LLVM::Value => LLVM::BasicBlock
-        id_to_metaclass.each do |(type_id, metaclass_id)|
-          block = new_block "type_#{type_id}"
-          cases[int32(type_id)] = block
-          position_at_end block
-          ret int32(metaclass_id)
-        end
+      entry = new_block "entry"
 
-        otherwise = new_block "otherwise"
-        position_at_end otherwise
-        unreachable
-
-        position_at_end current_block
-        @builder.switch arg, otherwise, cases
+      cases = [] of {LLVM::Value, LLVM::BasicBlock}
+      id_to_metaclass = @program.llvm_id.id_to_metaclass.to_a.sort_by! &.[0]
+      id_to_metaclass.each do |(type_id, metaclass_id)|
+        block = new_block "type_#{type_id}"
+        cases << {int32(type_id), block}
+        position_at_end block
+        ret int32(metaclass_id)
       end
+
+      otherwise = new_block "otherwise"
+      position_at_end otherwise
+      unreachable
+
+      position_at_end entry
+      switch func.params[0], otherwise, cases
     end
   end
 
@@ -991,6 +1113,9 @@ class Crystal::CodeGenVisitor
   end
 
   def codegen_primitive_proc_call(node, target_def, call_args)
+    location = @call_location
+    set_current_debug_location(location) if location && @debug.line_numbers?
+
     closure_ptr = call_args[0]
 
     # For non-closure args we use byval attribute and other things
@@ -1001,17 +1126,12 @@ class Crystal::CodeGenVisitor
 
     c_calling_convention = target_def.proc_c_calling_convention?
 
-    proc_type = context.type.as(ProcInstanceType)
+    proc_type = context.type.remove_typedef.as(ProcInstanceType)
     target_def.args.size.times do |i|
-      arg = args[i]
       proc_arg_type = proc_type.arg_types[i]
       target_def_arg_type = target_def.args[i].type
-      args[i] = upcast arg, proc_arg_type, target_def_arg_type
-      if proc_arg_type.passed_by_value?
-        closure_args << load(args[i])
-      else
-        closure_args << args[i]
-      end
+      args[i] = arg = upcast args[i], proc_arg_type, target_def_arg_type
+      closure_args << to_rhs(arg, proc_arg_type)
     end
 
     fun_ptr = builder.extract_value closure_ptr, 0
@@ -1023,12 +1143,10 @@ class Crystal::CodeGenVisitor
     ctx_is_null = equal? ctx_ptr, llvm_context.void_pointer.null
     cond ctx_is_null, ctx_is_null_block, ctx_is_not_null_block
 
-    old_needs_value = @needs_value
-    @needs_value = true
-
-    phi_value = Phi.open(self, node, @needs_value) do |phi|
+    Phi.open(self, node, @needs_value) do |phi|
       position_at_end ctx_is_null_block
-      real_fun_ptr = bit_cast fun_ptr, llvm_proc_type(context.type)
+      real_fun_llvm_type = llvm_proc_type(context.type)
+      real_fun_ptr = pointer_cast fun_ptr, real_fun_llvm_type.pointer
 
       # When invoking a Proc that has extern structs as arguments or return type, it's tricky:
       # closures are never generated with C ABI because C doesn't support closures.
@@ -1040,12 +1158,13 @@ class Crystal::CodeGenVisitor
       old_c_calling_convention = target_def.c_calling_convention
 
       if c_calling_convention
-        null_fun_ptr, null_args = codegen_extern_primitive_proc_call(target_def, args, fun_ptr)
+        null_fun_ptr, null_fun_llvm_type, null_args = codegen_extern_primitive_proc_call(target_def, args, fun_ptr)
       else
-        null_fun_ptr, null_args = real_fun_ptr, closure_args
+        null_fun_ptr, null_fun_llvm_type, null_args = real_fun_ptr, real_fun_llvm_type, closure_args
       end
+      null_fun = LLVMTypedFunction.new(null_fun_llvm_type, LLVM::Function.from_value(null_fun_ptr))
 
-      value = codegen_call_or_invoke(node, target_def, nil, null_fun_ptr, null_args, true, target_def.type, false, proc_type)
+      value = codegen_call_or_invoke(node, target_def, nil, null_fun, null_args, true, target_def.type, false, proc_type)
       phi.add value, node.type
 
       # Reset abi_info + c_calling_convention so the closure part is generated as usual
@@ -1053,17 +1172,16 @@ class Crystal::CodeGenVisitor
       target_def.c_calling_convention = nil
 
       position_at_end ctx_is_not_null_block
-      real_fun_ptr = bit_cast fun_ptr, llvm_closure_type(context.type)
+      real_fun_llvm_type = llvm_closure_type(context.type)
+      real_fun_ptr = pointer_cast fun_ptr, real_fun_llvm_type.pointer
+      real_fun = LLVMTypedFunction.new(real_fun_llvm_type, LLVM::Function.from_value(real_fun_ptr))
       closure_args.insert(0, ctx_ptr)
-      value = codegen_call_or_invoke(node, target_def, nil, real_fun_ptr, closure_args, true, target_def.type, true, proc_type)
+      value = codegen_call_or_invoke(node, target_def, nil, real_fun, closure_args, true, target_def.type, true, proc_type)
       phi.add value, node.type, true
 
       target_def.abi_info = old_abi_info
       target_def.c_calling_convention = old_c_calling_convention
     end
-
-    old_needs_value = @needs_value
-    phi_value
   end
 
   def codegen_extern_primitive_proc_call(target_def, args, fun_ptr)
@@ -1090,35 +1208,38 @@ class Crystal::CodeGenVisitor
 
       abi_arg_type = abi_info.arg_types[index]
       case abi_arg_type.kind
-      when LLVM::ABI::ArgKind::Direct
-        call_arg = codegen_direct_abi_call(call_arg, abi_arg_type)
+      in .direct?
+        call_arg = codegen_direct_abi_call(arg.type, call_arg, abi_arg_type)
         if cast = abi_arg_type.cast
           null_fun_types << cast
         else
           null_fun_types << abi_arg_type.type
         end
         null_args << call_arg
-      when LLVM::ABI::ArgKind::Indirect
+      in .indirect?
         # Pass argument as is (will be passed byval)
         null_args << call_arg
         null_fun_types << abi_arg_type.type.pointer
-      when LLVM::ABI::ArgKind::Ignore
+      in .ignore?
         # Ignore
       end
     end
 
     null_fun_llvm_type = LLVM::Type.function(null_fun_types, null_fun_return_type)
-    null_fun_ptr = bit_cast fun_ptr, null_fun_llvm_type.pointer
+    null_fun_ptr = pointer_cast fun_ptr, null_fun_llvm_type.pointer
     target_def.c_calling_convention = true
 
-    {null_fun_ptr, null_args}
+    {null_fun_ptr, null_fun_llvm_type, null_args}
   end
 
   def codegen_primitive_pointer_diff(node, target_def, call_args)
+    type = context.type.remove_typedef.as(PointerInstanceType)
     p0 = ptr2int(call_args[0], llvm_context.int64)
     p1 = ptr2int(call_args[1], llvm_context.int64)
     sub = builder.sub p0, p1
-    builder.exact_sdiv sub, ptr2int(gep(call_args[0].type.null_pointer, 1), llvm_context.int64)
+    # `llvm_embedded_type` needed to treat `Void*` like `UInt8*`
+    offsetted = gep(llvm_embedded_type(type.element_type), call_args[0].type.null_pointer, 1)
+    builder.exact_sdiv sub, ptr2int(offsetted, llvm_context.int64)
   end
 
   def codegen_primitive_tuple_indexer_known_index(node, target_def, call_args)
@@ -1126,13 +1247,34 @@ class Crystal::CodeGenVisitor
     codegen_tuple_indexer(context.type, call_args[0], index)
   end
 
-  def codegen_tuple_indexer(type, value, index)
+  def codegen_tuple_indexer(type, value, index : Range)
     case type
     when TupleInstanceType
-      ptr = aggregate_index value, index
+      struct_type = llvm_type(type)
+      tuple_types = type.tuple_types[index].map &.as(Type)
+      allocate_tuple(@program.tuple_of(tuple_types).as(TupleInstanceType)) do |tuple_type, i|
+        ptr = aggregate_index struct_type, value, index.begin + i
+        tuple_value = to_lhs ptr, tuple_type
+        {tuple_type, tuple_value}
+      end
+    else
+      type = type.instance_type
+      case type
+      when TupleInstanceType
+        type_id(@program.tuple_of(type.tuple_types[index].map &.as(Type)).metaclass)
+      else
+        raise "BUG: unsupported codegen for tuple_indexer"
+      end
+    end
+  end
+
+  def codegen_tuple_indexer(type, value, index : Int32)
+    case type
+    when TupleInstanceType
+      ptr = aggregate_index llvm_type(type), value, index
       to_lhs ptr, type.tuple_types[index]
     when NamedTupleInstanceType
-      ptr = aggregate_index value, index
+      ptr = aggregate_index llvm_type(type), value, index
       to_lhs ptr, type.entries[index].type
     else
       type = type.instance_type
@@ -1149,7 +1291,7 @@ class Crystal::CodeGenVisitor
 
   def check_c_fun(type, value)
     if type.proc?
-      make_fun(type, bit_cast(value, llvm_context.void_pointer), llvm_context.void_pointer.null)
+      make_fun(type, cast_to_void_pointer(value), llvm_context.void_pointer.null)
     else
       value
     end
@@ -1157,31 +1299,45 @@ class Crystal::CodeGenVisitor
 
   def codegen_primitive_cmpxchg(call, node, target_def, call_args)
     call = check_atomic_call(call, target_def)
-    success_ordering = atomic_ordering_from_symbol_literal(call.args[-2])
-    failure_ordering = atomic_ordering_from_symbol_literal(call.args[-1])
+    ptr, cmp, new, success_ordering, failure_ordering = call_args
 
-    pointer, cmp, new = call_args
-    value = builder.cmpxchg(pointer, cmp, new, success_ordering, failure_ordering)
-    value_ptr = alloca llvm_type(node.type)
-    store extract_value(value, 0), gep(value_ptr, 0, 0)
-    store extract_value(value, 1), gep(value_ptr, 0, 1)
+    success_node = call.args[-2]
+    failure_node = call.args[-1]
+    success_ordering = atomic_ordering_get_const(success_node, success_ordering)
+    failure_ordering = atomic_ordering_get_const(failure_node, failure_ordering)
+    validate_atomic_cmpxchg_ordering(success_node, success_ordering, failure_node, failure_ordering)
+
+    value = builder.cmpxchg(ptr, cmp, new, success_ordering, failure_ordering)
+    value_type = node.type.as(TupleInstanceType)
+    struct_type = llvm_type(value_type)
+    value_ptr = alloca struct_type
+    store extract_value(value, 0), gep(struct_type, value_ptr, 0, 0)
+    store extract_value(value, 1), gep(struct_type, value_ptr, 0, 1)
     value_ptr
   end
 
   def codegen_primitive_atomicrmw(call, node, target_def, call_args)
     call = check_atomic_call(call, target_def)
-    op = atomicrwm_bin_op_from_symbol_literal(call.args[0])
-    ordering = atomic_ordering_from_symbol_literal(call.args[-2])
+    op, ptr, val, ordering, _ = call_args
+
+    op = atomicrwm_bin_op_get_const(call.args[0], op)
+    ordering = atomic_ordering_get_const(call.args[-2], ordering)
     singlethread = bool_from_bool_literal(call.args[-1])
 
-    _, pointer, val = call_args
-    builder.atomicrmw(op, pointer, val, ordering, singlethread)
+    builder.atomicrmw(op, ptr, val, ordering, singlethread)
   end
 
   def codegen_primitive_fence(call, node, target_def, call_args)
     call = check_atomic_call(call, target_def)
-    ordering = atomic_ordering_from_symbol_literal(call.args[0])
+    ordering, _ = call_args
+
+    ordering_node = call.args[0]
+    ordering = atomic_ordering_get_const(ordering_node, ordering)
     singlethread = bool_from_bool_literal(call.args[1])
+
+    ordering_node.raise "must be atomic" if ordering.not_atomic?
+    ordering_node.raise "cannot be unordered" if ordering.unordered?
+    ordering_node.raise "must have acquire, release, acquire_release or sequentially_consistent ordering" if ordering.monotonic?
 
     builder.fence(ordering, singlethread)
     llvm_nil
@@ -1189,12 +1345,12 @@ class Crystal::CodeGenVisitor
 
   def codegen_primitive_load_atomic(call, node, target_def, call_args)
     call = check_atomic_call(call, target_def)
-    ordering = atomic_ordering_from_symbol_literal(call.args[-2])
+    ptr, ordering, _ = call_args
+
+    ordering = atomic_ordering_get_const(call.args[-2], ordering)
     volatile = bool_from_bool_literal(call.args[-1])
 
-    ptr = call_args.first
-
-    inst = builder.load(ptr)
+    inst = builder.load(llvm_type(node.type), ptr)
     inst.ordering = ordering
     inst.volatile = true if volatile
     set_alignment inst, node.type
@@ -1203,10 +1359,10 @@ class Crystal::CodeGenVisitor
 
   def codegen_primitive_store_atomic(call, node, target_def, call_args)
     call = check_atomic_call(call, target_def)
-    ordering = atomic_ordering_from_symbol_literal(call.args[-2])
-    volatile = bool_from_bool_literal(call.args[-1])
+    ptr, value, ordering, _ = call_args
 
-    ptr, value = call_args
+    ordering = atomic_ordering_get_const(call.args[-2], ordering)
+    volatile = bool_from_bool_literal(call.args[-1])
 
     inst = builder.store(value, ptr)
     inst.ordering = ordering
@@ -1217,7 +1373,34 @@ class Crystal::CodeGenVisitor
 
   def codegen_va_arg(call, node, target_def, call_args)
     ptr = call_args.first
-    builder.va_arg(ptr, llvm_type(node.type))
+    type = llvm_type(node.type)
+
+    if @program.has_flag?("win32") && @program.has_flag?("x86_64")
+      # Based on Clang's implementation that circumvents LLVM's `va_arg` instruction:
+      # https://github.com/llvm/llvm-project/blob/49bc45ccc8063a79016beefe72a7127fe63bef9c/clang/lib/CodeGen/Targets/X86.cpp#L3789
+
+      # Reinterpret `VaList*` as a `UInt8**` for convenience (it should point to
+      # `VaList#@to_unsafe`)
+      casted_ptr = pointer_cast ptr, @llvm_context.int8.pointer.pointer
+      cur_ptr = load @llvm_context.int8.pointer, casted_ptr
+
+      if @llvm_typer.size_of(type).in?(1, 2, 4, 8)
+        # `value = @to_unsafe.as(T*).value`
+        value = load type, pointer_cast(cur_ptr, type.pointer)
+      else
+        # `value = @to_unsafe.as(T**).value.value`
+        # (the caller has made a copy, and this will be passed by reference)
+        value = load type.pointer, pointer_cast(cur_ptr, type.pointer.pointer)
+      end
+
+      # `@to_unsafe += sizeof(Void*)`
+      next_ptr = gep @llvm_context.int8, cur_ptr, int32(@llvm_typer.pointer_size)
+      store next_ptr, casted_ptr
+
+      value
+    else
+      builder.va_arg(ptr, type)
+    end
   end
 
   def check_atomic_call(call, target_def)
@@ -1241,30 +1424,56 @@ class Crystal::CodeGenVisitor
     end
   end
 
-  def atomic_ordering_from_symbol_literal(node)
-    unless node.is_a?(SymbolLiteral)
-      node.raise "BUG: expected symbol literal"
-    end
+  def atomic_ordering_get_const(node, llvm_arg)
+    node.raise "atomic ordering must be a constant" unless llvm_arg.constant?
 
-    ordering = LLVM::AtomicOrdering.parse?(node.value)
-    unless ordering
-      node.raise "unknown atomic ordering: #{node.value}"
+    if node.type.implements?(@program.enum) && llvm_arg.type.kind.integer? && llvm_arg.type.int_width == 32
+      # any `Int32` enum will do, it is up to `Atomic::Ops` to use appropriate
+      # parameter restrictions so that things don't go bad
+      LLVM::AtomicOrdering.new(llvm_arg.const_int_get_sext_value.to_i32!)
+    elsif node.is_a?(SymbolLiteral)
+      # TODO: remove once support for 1.4 is dropped
+      op = LLVM::AtomicOrdering.parse?(node.value)
+      unless op
+        node.raise "unknown atomic ordering: #{node.value}"
+      end
+      op
+    else
+      node.raise "BUG: unknown atomic ordering: #{node}"
     end
-
-    ordering
   end
 
-  def atomicrwm_bin_op_from_symbol_literal(node)
-    unless node.is_a?(SymbolLiteral)
-      node.raise "BUG: expected symbol literal"
-    end
+  def atomicrwm_bin_op_get_const(node, llvm_arg)
+    node.raise "atomic rwm bin op must be a constant" unless llvm_arg.constant?
 
-    op = LLVM::AtomicRMWBinOp.parse?(node.value)
-    unless op
-      node.raise "unknown atomic rwm bin op: #{node.value}"
+    if node.type.implements?(@program.enum) && llvm_arg.type.kind.integer? && llvm_arg.type.int_width == 32
+      LLVM::AtomicRMWBinOp.new(llvm_arg.const_int_get_sext_value.to_i32!)
+    elsif node.is_a?(SymbolLiteral)
+      op = LLVM::AtomicRMWBinOp.parse?(node.value)
+      unless op
+        node.raise "unknown atomic rwm bin op: #{node.value}"
+      end
+      op
+    else
+      node.raise "BUG: unknown atomic rwm bin op: #{node}"
     end
+  end
 
-    op
+  def validate_atomic_cmpxchg_ordering(success_node, success_ordering, failure_node, failure_ordering)
+    success_node.raise "must be atomic" if success_ordering.not_atomic?
+    success_node.raise "cannot be unordered" if success_ordering.unordered?
+
+    failure_node.raise "must be atomic" if failure_ordering.not_atomic?
+    failure_node.raise "cannot be unordered" if failure_ordering.unordered?
+    failure_node.raise "cannot include release semantics" if failure_ordering.release? || failure_ordering.acquire_release?
+
+    {% if LibLLVM::IS_LT_130 %}
+      # Atomic(T) macros enforce this rule to provide a consistent public API
+      # regardless of which LLVM version crystal was compiled with. The compiler,
+      # however, only needs to make sure that the codegen is correct for the LLVM
+      # version
+      failure_node.raise "shall be no stronger than success ordering" if failure_ordering > success_ordering
+    {% end %}
   end
 
   def bool_from_bool_literal(node)

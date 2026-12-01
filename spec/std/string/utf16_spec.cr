@@ -27,8 +27,8 @@ describe "String UTF16" do
     end
 
     it "in the range U+D800..U+DFFF" do
-      encoded = "\u{D800}\u{DFFF}".to_utf16
-      encoded.should eq(Slice[0xFFFD_u16, 0xFFFD_u16])
+      encoded = String.new(Bytes[0xED, 0xA0, 0x80, 0xED, 0xBF, 0xBF]).to_utf16
+      encoded.should eq(Slice[0xFFFD_u16, 0xFFFD_u16, 0xFFFD_u16, 0xFFFD_u16, 0xFFFD_u16, 0xFFFD_u16])
       encoded.unsafe_fetch(encoded.size).should eq 0_u16
     end
   end
@@ -66,7 +66,7 @@ describe "String UTF16" do
 
     it "handles null bytes" do
       slice = Slice[104_u16, 105_u16, 0_u16, 55296_u16, 56485_u16]
-      String.from_utf16(slice).should eq("hi\0000𐂥")
+      String.from_utf16(slice).should eq("hi\u0000𐂥")
       String.from_utf16(slice.to_unsafe).should eq({"hi", slice.to_unsafe + 3})
     end
 
@@ -75,8 +75,14 @@ describe "String UTF16" do
       pointer = input.to_unsafe
       string, pointer = String.from_utf16(pointer)
       string.should eq("")
-      string, pointer = String.from_utf16(pointer)
+      string, _ = String.from_utf16(pointer)
       string.should eq("hello\u{d7ff}")
+    end
+
+    it "allows creating from a null-terminated slice" do
+      String.from_utf16(Slice(UInt16).empty, truncate_at_null: true).should eq("")
+      String.from_utf16(UInt16.slice(102, 111, 111, 98, 97, 114), truncate_at_null: true).should eq("foobar")
+      String.from_utf16(UInt16.slice(102, 111, 111, 0, 98, 97, 114), truncate_at_null: true).should eq("foo")
     end
   end
 end

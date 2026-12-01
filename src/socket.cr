@@ -1,62 +1,27 @@
-require "c/arpa/inet"
-require "c/netdb"
-require "c/netinet/in"
-require "c/netinet/tcp"
-require "c/sys/socket"
-require "c/sys/un"
-require "io/evented"
+require "crystal/system/socket"
+require "crystal/fd_lock"
 
 class Socket < IO
   include IO::Buffered
-  include IO::Evented
-
-  class Error < IO::Error
-    private def self.new_from_errno(message, errno, **opts)
-      case errno
-      when Errno::ECONNREFUSED
-        Socket::ConnectError.new(message, **opts)
-      when Errno::EADDRINUSE
-        Socket::BindError.new(message, **opts)
-      else
-        super message, errno, **opts
-      end
-    end
-  end
-
-  class ConnectError < Error
-  end
-
-  class BindError < Error
-  end
-
-  enum Type
-    STREAM    = LibC::SOCK_STREAM
-    DGRAM     = LibC::SOCK_DGRAM
-    RAW       = LibC::SOCK_RAW
-    SEQPACKET = LibC::SOCK_SEQPACKET
-  end
-
-  enum Protocol
-    IP   = LibC::IPPROTO_IP
-    TCP  = LibC::IPPROTO_TCP
-    UDP  = LibC::IPPROTO_UDP
-    RAW  = LibC::IPPROTO_RAW
-    ICMP = LibC::IPPROTO_ICMP
-  end
-
-  enum Family : LibC::SaFamilyT
-    UNSPEC = LibC::AF_UNSPEC
-    UNIX   = LibC::AF_UNIX
-    INET   = LibC::AF_INET
-    INET6  = LibC::AF_INET6
-  end
+  include Crystal::System::Socket
 
   # :nodoc:
   SOMAXCONN = 128
 
-  @volatile_fd : Atomic(Int32)
+  @volatile_fd : Atomic(Handle)
+  @fd_lock = Crystal::FdLock.new
 
-  def fd : Int32
+  # Returns the handle associated with this socket from the operating system.
+  #
+  # * on POSIX platforms, this is a file descriptor (`Int32`)
+  # * on Windows, this is a SOCKET handle (`LibC::SOCKET`)
+  #
+  # The returned system socket has been configured as per the IO system runtime
+  # requirements. If the returned socket must be in a specific mode or have a
+  # specific set of flags set, then they must be applied, even when it feels
+  # redundant, because even the same target isn't guaranteed to have the same
+  # requirements at runtime.
+  def fd
     @volatile_fd.get
   end
 
@@ -66,55 +31,94 @@ class Socket < IO
   getter type : Type
   getter protocol : Protocol
 
-  # Creates a TCP socket. Consider using `TCPSocket` or `TCPServer` unless you
-  # need full control over the socket.
-  def self.tcp(family : Family, blocking = false)
-    new(family, Type::STREAM, Protocol::TCP, blocking)
+  # The time to wait when reading before raising an `IO::TimeoutError`.
+  property read_timeout : Time::Span?
+
+  # Sets the number of seconds to wait when reading before raising an `IO::TimeoutError`.
+  @[Deprecated("Use `#read_timeout=(Time::Span?)` instead.")]
+  def read_timeout=(read_timeout : Number) : Number
+    self.read_timeout = read_timeout.seconds
+    read_timeout
   end
 
-  # Creates an UDP socket. Consider using `UDPSocket` unless you need full
-  # control over the socket.
-  def self.udp(family : Family, blocking = false)
-    new(family, Type::DGRAM, Protocol::UDP, blocking)
+  # Sets the time to wait when writing before raising an `IO::TimeoutError`.
+  property write_timeout : Time::Span?
+
+  # Sets the number of seconds to wait when writing before raising an `IO::TimeoutError`.
+  @[Deprecated("Use `#write_timeout=(Time::Span?)` instead.")]
+  def write_timeout=(write_timeout : Number) : Number
+    self.write_timeout = write_timeout.seconds
+    write_timeout
   end
 
-  # Creates an UNIX socket. Consider using `UNIXSocket` or `UNIXServer` unless
-  # you need full control over the socket.
-  def self.unix(type : Type = Type::STREAM, blocking = false)
-    new(Family::UNIX, type, blocking: blocking)
-  end
-
-  def initialize(@family, @type, @protocol = Protocol::IP, blocking = false)
-    @closed = false
-    fd = LibC.socket(family, type, protocol)
-    raise Socket::Error.from_errno("Failed to create socket") if fd == -1
-    init_close_on_exec(fd)
-    @volatile_fd = Atomic.new(fd)
-
-    self.sync = true
-    unless blocking
-      self.blocking = false
+  {% begin %}
+    # Creates a TCP socket. Consider using `TCPSocket` or `TCPServer` unless you
+    # need full control over the socket.
+    def self.tcp(family : Family, {% if compare_versions(Crystal::VERSION, "1.5.0") >= 0 %} @[Deprecated("Use Socket.set_blocking instead.")] {% end %} blocking = nil) : self
+      new(af: family, type: Type::STREAM, protocol: Protocol::TCP, blocking: blocking)
     end
-  end
+  {% end %}
 
-  # Creates a Socket from an existing socket file descriptor.
-  def initialize(fd : Int32, @family, @type, @protocol = Protocol::IP, blocking = false)
-    @volatile_fd = Atomic.new(fd)
-    @closed = false
-    init_close_on_exec(fd)
-
-    self.sync = true
-    unless blocking
-      self.blocking = false
+  {% begin %}
+    # Creates an UDP socket. Consider using `UDPSocket` unless you need full
+    # control over the socket.
+    def self.udp(family : Family, {% if compare_versions(Crystal::VERSION, "1.5.0") >= 0 %} @[Deprecated("Use Socket.set_blocking instead.")] {% end %} blocking = nil) : self
+      new(af: family, type: Type::DGRAM, protocol: Protocol::UDP, blocking: blocking)
     end
+  {% end %}
+
+  {% begin %}
+    # Creates an UNIX socket. Consider using `UNIXSocket` or `UNIXServer` unless
+    # you need full control over the socket.
+    def self.unix(type : Type = Type::STREAM, {% if compare_versions(Crystal::VERSION, "1.5.0") >= 0 %} @[Deprecated("Use Socket.set_blocking instead.")] {% end %} blocking = nil) : self
+      new(af: Family::UNIX, type: type, protocol: Protocol::IP, blocking: blocking)
+    end
+  {% end %}
+
+  {% begin %}
+    # Creates a socket. Consider using `TCPSocket`, `TCPServer`, `UDPSocket`,
+    # `UNIXSocket` or `UNIXServer` unless you need full control over the socket.
+    def initialize(family : Family, type : Type, protocol : Protocol = Protocol::IP, {% if compare_versions(Crystal::VERSION, "1.5.0") >= 0 %} @[Deprecated("Use Socket.set_blocking instead.")] {% end %} blocking = nil)
+      # This method is `#initialize` instead of `.new` because it is used as super
+      # constructor from subclasses.
+      initialize(af: family, type: type, protocol: protocol, blocking: blocking)
+    end
+  {% end %}
+
+  # :nodoc:
+  #
+  # Internal initializer for the above constructors to avoid deprecation
+  # warnings on the blocking arg.
+  protected def initialize(*, af : Family, type : Type, protocol : Protocol, blocking)
+    fd, blocking = Crystal::EventLoop.current.socket(af, type, protocol, blocking)
+    initialize(handle: fd, family: af, type: type, protocol: protocol, blocking: blocking)
+    self.sync = true
   end
 
-  # Forces opened sockets to be closed on `exec(2)`. Only for platforms that don't
-  # support `SOCK_CLOEXEC` (e.g., Darwin).
-  protected def init_close_on_exec(fd : Int32)
-    {% unless LibC.has_constant?(:SOCK_CLOEXEC) %}
-      LibC.fcntl(fd, LibC::F_SETFD, LibC::FD_CLOEXEC)
-    {% end %}
+  {% begin %}
+    # Creates a Socket from an existing system file descriptor or socket handle.
+    #
+    # This adopts *fd* into the IO system that will reconfigure it as per the
+    # event loop runtime requirements.
+    #
+    # NOTE: On Windows, the handle must have been created with
+    # `WSA_FLAG_OVERLAPPED`.
+    def initialize(fd, @family : Family, @type : Type, @protocol : Protocol = Protocol::IP, {% if compare_versions(Crystal::VERSION, "1.5.0") >= 0 %} @[Deprecated("Use Socket.set_blocking instead.")] {% end %} blocking = nil)
+      initialize(handle: fd, family: family, type: type, protocol: protocol)
+      blocking = Crystal::EventLoop.default_socket_blocking? if blocking.nil?
+      Crystal::System::Socket.set_blocking(fd, blocking) unless blocking
+      self.sync = true
+    end
+  {% end %}
+
+  # :nodoc:
+  #
+  # Internal constructor to initialize the bare socket. The *blocking* arg is
+  # purely informational.
+  def initialize(*, handle, @family, @type, @protocol, blocking = nil)
+    @volatile_fd = Atomic.new(handle)
+    @closed = false
+    initialize_handle(handle, blocking)
   end
 
   # Connects the socket to a remote host:port.
@@ -125,9 +129,9 @@ class Socket < IO
   # sock = Socket.tcp(Socket::Family::INET)
   # sock.connect "crystal-lang.org", 80
   # ```
-  def connect(host : String, port : Int, connect_timeout = nil)
+  def connect(host : String, port : Int, connect_timeout = nil) : Nil
     Addrinfo.resolve(host, port, @family, @type, @protocol) do |addrinfo|
-      connect(addrinfo, timeout: connect_timeout) { |error| error }
+      connect(addrinfo, timeout: connect_timeout)
     end
   end
 
@@ -145,23 +149,10 @@ class Socket < IO
 
   # Tries to connect to a remote address. Yields an `IO::TimeoutError` or an
   # `Socket::ConnectError` error if the connection failed.
-  def connect(addr, timeout = nil)
-    timeout = timeout.seconds unless timeout.is_a? Time::Span | Nil
-    loop do
-      if LibC.connect(fd, addr, addr.size) == 0
-        return
-      end
-      case Errno.value
-      when Errno::EISCONN
-        return
-      when Errno::EINPROGRESS, Errno::EALREADY
-        wait_writable(timeout: timeout) do |error|
-          return yield IO::TimeoutError.new("connect timed out")
-        end
-      else
-        return yield Socket::ConnectError.from_errno("connect")
-      end
-    end
+  def connect(addr, timeout = nil, &)
+    timeout = timeout.seconds unless timeout.is_a?(::Time::Span?)
+    result = @fd_lock.write { system_connect(addr, timeout) }
+    yield result if result.is_a?(Exception)
   end
 
   # Binds the socket to a local address.
@@ -172,9 +163,9 @@ class Socket < IO
   # sock = Socket.tcp(Socket::Family::INET)
   # sock.bind "localhost", 1234
   # ```
-  def bind(host : String, port : Int)
+  def bind(host : String, port : Int) : Nil
     Addrinfo.resolve(host, port, @family, @type, @protocol) do |addrinfo|
-      bind(addrinfo, "#{host}:#{port}") { |errno| errno }
+      @fd_lock.reference { system_bind(addrinfo, "#{host}:#{port}") }
     end
   end
 
@@ -187,8 +178,16 @@ class Socket < IO
   # sock.bind 1234
   # ```
   def bind(port : Int)
-    Addrinfo.resolve("::", port, @family, @type, @protocol) do |addrinfo|
-      bind(addrinfo, "::#{port}") { |errno| errno }
+    if family.inet?
+      address = "0.0.0.0"
+      address_and_port = "0.0.0.0:#{port}"
+    else
+      address = "::"
+      address_and_port = "[::]:#{port}"
+    end
+
+    Addrinfo.resolve(address, port, @family, @type, @protocol) do |addrinfo|
+      @fd_lock.reference { system_bind(addrinfo, address_and_port) }
     end
   end
 
@@ -200,28 +199,22 @@ class Socket < IO
   # sock = Socket.udp(Socket::Family::INET)
   # sock.bind Socket::IPAddress.new("192.168.1.25", 80)
   # ```
-  def bind(addr : Socket::Address)
-    bind(addr, addr.to_s) { |errno| raise errno }
-  end
-
-  # Tries to bind the socket to a local address.
-  # Yields an `Socket::BindError` if the binding failed.
-  private def bind(addr, addrstr)
-    unless LibC.bind(fd, addr, addr.size) == 0
-      yield BindError.from_errno("Could not bind to '#{addrstr}'")
+  def bind(addr : Socket::Address) : Nil
+    if error = @fd_lock.reference { system_bind(addr, addr.to_s) }
+      raise error
     end
   end
 
   # Tells the previously bound socket to listen for incoming connections.
-  def listen(backlog : Int = SOMAXCONN)
+  def listen(backlog : Int = SOMAXCONN) : Nil
     listen(backlog) { |errno| raise errno }
   end
 
   # Tries to listen for connections on the previously bound socket.
   # Yields an `Socket::Error` on failure.
-  def listen(backlog : Int = SOMAXCONN)
-    unless LibC.listen(fd, backlog) == 0
-      yield Socket::Error.from_errno("Listen failed")
+  def listen(backlog : Int = SOMAXCONN, &)
+    if error = @fd_lock.reference { system_listen(backlog) }
+      yield error
     end
   end
 
@@ -256,32 +249,26 @@ class Socket < IO
   #   socket.close
   # end
   # ```
-  def accept?
-    if client_fd = accept_impl
-      sock = Socket.new(client_fd, family, type, protocol, blocking)
+  def accept? : Socket?
+    return if closed?
+
+    if rs = @fd_lock.read { system_accept }
+      sock = Socket.new(handle: rs[0], family: family, type: type, protocol: protocol, blocking: rs[1])
+      unless (blocking = system_blocking?) == rs[1]
+        # FIXME: unlike the overloads in TCPServer and UNIXServer, this version
+        # carries the blocking mode from the server socket to the client socket
+        Crystal::System::Socket.set_blocking(fd, blocking)
+      end
       sock.sync = sync?
       sock
     end
   end
 
-  protected def accept_impl
-    loop do
-      client_fd = LibC.accept(fd, nil, nil)
-      if client_fd == -1
-        if closed?
-          return
-        elsif Errno.value == Errno::EAGAIN
-          wait_readable rescue nil
-        else
-          raise Socket::Error.from_errno("accept")
-        end
-      else
-        return client_fd
-      end
-    end
-  end
-
   # Sends a message to a previously connected remote address.
+  # Returns the number of bytes sent.
+  # Does not guarantee that the entire message is sent. That's only the case
+  # when the return value is equivalent to `message.bytesize`.
+  # `#write` ensures the entire message is sent.
   #
   # ```
   # require "socket"
@@ -295,12 +282,14 @@ class Socket < IO
   # sock.send(Bytes[0])
   # ```
   def send(message) : Int32
-    evented_send(message.to_slice, "Error sending datagram") do |slice|
-      LibC.send(fd, slice.to_unsafe.as(Void*), slice.size, 0)
-    end
+    @fd_lock.write { system_write(message.to_slice) }
   end
 
   # Sends a message to the specified remote address.
+  # Returns the number of bytes sent.
+  # Does not guarantee that the entire message is sent. That's only the case
+  # when the return value is equivalent to `message.bytesize`.
+  # `#write` ensures the entire message is sent but it requires an established connection.
   #
   # ```
   # require "socket"
@@ -311,11 +300,7 @@ class Socket < IO
   # sock.send("text query", to: server)
   # ```
   def send(message, to addr : Address) : Int32
-    slice = message.to_slice
-    bytes_sent = LibC.sendto(fd, slice.to_unsafe.as(Void*), slice.size, 0, addr, addr.size)
-    raise Socket::Error.from_errno("Error sending datagram to #{addr}") if bytes_sent == -1
-    # to_i32 is fine because string/slice sizes are an Int32
-    bytes_sent.to_i32
+    @fd_lock.write { system_send_to(message.to_slice, addr) }
   end
 
   # Receives a text message from the previously bound address.
@@ -331,11 +316,12 @@ class Socket < IO
   def receive(max_message_size = 512) : {String, Address}
     address = nil
     message = String.new(max_message_size) do |buffer|
-      bytes_read, sockaddr, addrlen = recvfrom(Slice.new(buffer, max_message_size))
-      address = Address.from(sockaddr, addrlen)
+      bytes_read, address = @fd_lock.read do
+        system_receive_from(Slice.new(buffer, max_message_size))
+      end
       {bytes_read, 0}
     end
-    {message, address.not_nil!}
+    {message, address.as(Address)}
   end
 
   # Receives a binary message from the previously bound address.
@@ -350,103 +336,134 @@ class Socket < IO
   # bytes_read, client_addr = server.receive(message)
   # ```
   def receive(message : Bytes) : {Int32, Address}
-    bytes_read, sockaddr, addrlen = recvfrom(message)
-    {bytes_read, Address.from(sockaddr, addrlen)}
+    @fd_lock.read { system_receive_from(message) }
   end
 
-  protected def recvfrom(bytes)
-    sockaddr = Pointer(LibC::SockaddrStorage).malloc.as(LibC::Sockaddr*)
-    addrlen = LibC::SocklenT.new(sizeof(LibC::SockaddrStorage))
+  # Writes *count* bytes from *file* to *socket* starting from the byte at
+  # *offset*, avoiding to copy data between the kernel and user spaces (zero-
+  # copy).
+  #
+  # Returns how many bytes have actually been written. This should always be
+  # *count* but may be less, for example if *offset* + *count* is greater than
+  # the file size.
+  #
+  # Doesn't directly read from *file* so the current file position (`IO#pos`)
+  # doesn't change.
+  #
+  # For example, to send an entire file minus the first 44 bytes:
+  #
+  # ```
+  # require "socket"
+  #
+  # sock = Socket.tcp(Socket::Family::INET)
+  # sock.connect("localhost", 1234)
+  #
+  # File.open("audio.wav") do |file|
+  #   sock.sendfile(file, 44, file.info.size - 44)
+  #   file.pos # => 0
+  # end
+  # ```
+  #
+  # The method leverages the `sendfile` (UNIX) and `TransmitFile` (Windows)
+  # syscalls when available for the copy to happen entirely in the kernel. The
+  # feature is emulated in user space on other targets.
+  #
+  # @[Experimental]
+  def sendfile(file : IO::FileDescriptor, offset : Int, count : Int) : Int64
+    raise ArgumentError.new("Negative offset") if offset < 0
+    raise ArgumentError.new("Negative count") if count < 0
 
-    bytes_read = evented_read(bytes, "Error receiving datagram") do |slice|
-      LibC.recvfrom(fd, slice.to_unsafe.as(Void*), slice.size, 0, sockaddr, pointerof(addrlen))
+    flush unless sync?
+
+    offset = offset.to_i64
+    count = count.to_i64
+    total = 0_i64
+
+    file.@fd_lock.read do
+      @fd_lock.write do
+        until count == 0
+          sent_bytes = system_sendfile(file, offset, count)
+          break if sent_bytes == 0
+          offset += sent_bytes
+          count -= sent_bytes
+          total += sent_bytes
+        end
+      end
     end
 
-    {bytes_read, sockaddr, addrlen}
+    total
   end
 
   # Calls `shutdown(2)` with `SHUT_RD`
   def close_read
-    shutdown LibC::SHUT_RD
+    @fd_lock.reference { system_close_read }
   end
 
   # Calls `shutdown(2)` with `SHUT_WR`
   def close_write
-    shutdown LibC::SHUT_WR
-  end
-
-  private def shutdown(how)
-    if LibC.shutdown(fd, how) != 0
-      raise Socket::Error.from_errno("shutdown #{how}")
-    end
+    @fd_lock.reference { system_close_write }
   end
 
   def inspect(io : IO) : Nil
     io << "#<#{self.class}:fd #{fd}>"
   end
 
-  def send_buffer_size
-    getsockopt LibC::SO_SNDBUF, 0
+  def send_buffer_size : Int32
+    system_send_buffer_size
   end
 
   def send_buffer_size=(val : Int32)
-    setsockopt LibC::SO_SNDBUF, val
+    self.system_send_buffer_size = val
     val
   end
 
-  def recv_buffer_size
-    getsockopt LibC::SO_RCVBUF, 0
+  def recv_buffer_size : Int32
+    system_recv_buffer_size
   end
 
   def recv_buffer_size=(val : Int32)
-    setsockopt LibC::SO_RCVBUF, val
+    self.system_recv_buffer_size = val
     val
   end
 
-  def reuse_address?
-    getsockopt_bool LibC::SO_REUSEADDR
+  def reuse_address? : Bool
+    system_reuse_address?
   end
 
   def reuse_address=(val : Bool)
-    setsockopt_bool LibC::SO_REUSEADDR, val
+    self.system_reuse_address = val
+    val
   end
 
-  def reuse_port?
-    getsockopt(LibC::SO_REUSEPORT, 0) do |value|
-      return value != 0
-    end
-
-    if Errno.value == Errno::ENOPROTOOPT
-      return false
-    else
-      raise Socket::Error.from_errno("getsockopt")
-    end
+  def reuse_port? : Bool
+    system_reuse_port?
   end
 
   def reuse_port=(val : Bool)
-    setsockopt_bool LibC::SO_REUSEPORT, val
+    self.system_reuse_port = val
+    val
   end
 
-  def broadcast?
-    getsockopt_bool LibC::SO_BROADCAST
+  def broadcast? : Bool
+    system_broadcast?
   end
 
   def broadcast=(val : Bool)
-    setsockopt_bool LibC::SO_BROADCAST, val
+    self.system_broadcast = val
+    val
   end
 
   def keepalive?
-    getsockopt_bool LibC::SO_KEEPALIVE
+    system_keepalive?
   end
 
   def keepalive=(val : Bool)
-    setsockopt_bool LibC::SO_KEEPALIVE, val
+    self.system_keepalive = val
+    val
   end
 
   def linger
-    v = LibC::Linger.new
-    ret = getsockopt LibC::SO_LINGER, v
-    ret.l_onoff == 0 ? nil : ret.l_linger
+    system_linger
   end
 
   # WARNING: The behavior of `SO_LINGER` is platform specific.
@@ -459,149 +476,129 @@ class Socket < IO
   #   * `0`: abort on close (socket buffer is discarded and RST sent to peer). Depends on platform and whether `shutdown()` was called first.
   #   * `>=1`: abort after `Int` seconds on close. Linux and Cygwin may block on close.
   def linger=(val : Int?)
-    v = LibC::Linger.new
-    case val
-    when Int
-      v.l_onoff = 1
-      v.l_linger = val
-    when nil
-      v.l_onoff = 0
-    end
-
-    setsockopt LibC::SO_LINGER, v
-    val
+    self.system_linger = val
   end
 
   # Returns the modified *optval*.
   protected def getsockopt(optname, optval, level = LibC::SOL_SOCKET)
-    getsockopt(optname, optval, level) { |value| return value }
-    raise Socket::Error.from_errno("getsockopt")
+    system_getsockopt(optname, optval, level)
   end
 
-  protected def getsockopt(optname, optval, level = LibC::SOL_SOCKET)
-    optsize = LibC::SocklenT.new(sizeof(typeof(optval)))
-    ret = LibC.getsockopt(fd, level, optname, (pointerof(optval).as(Void*)), pointerof(optsize))
-    yield optval if ret == 0
-    ret
+  protected def getsockopt(optname, optval, level = LibC::SOL_SOCKET, &)
+    system_getsockopt(optname, optval, level) { |value| yield value }
   end
 
-  # NOTE: *optval* is restricted to `Int32` until sizeof works on variables.
-  def setsockopt(optname, optval, level = LibC::SOL_SOCKET)
-    optsize = LibC::SocklenT.new(sizeof(typeof(optval)))
-    ret = LibC.setsockopt(fd, level, optname, (pointerof(optval).as(Void*)), optsize)
-    raise Socket::Error.from_errno("setsockopt") if ret == -1
-    ret
+  protected def setsockopt(optname, optval, level = LibC::SOL_SOCKET)
+    @fd_lock.reference { system_setsockopt(optname, optval, level) }
   end
 
   private def getsockopt_bool(optname, level = LibC::SOL_SOCKET)
-    ret = getsockopt optname, 0, level
+    ret = system_getsockopt optname, 0, level
     ret != 0
   end
 
   private def setsockopt_bool(optname, optval : Bool, level = LibC::SOL_SOCKET)
     v = optval ? 1 : 0
-    ret = setsockopt optname, v, level
+    @fd_lock.reference { system_setsockopt(optname, v, level) }
     optval
   end
 
-  # Returns `true` if the string represents a valid IPv4 or IPv6 address.
-  def self.ip?(string : String)
-    addr = LibC::In6Addr.new
-    ptr = pointerof(addr).as(Void*)
-    LibC.inet_pton(LibC::AF_INET, string, ptr) > 0 || LibC.inet_pton(LibC::AF_INET6, string, ptr) > 0
-  end
-
+  # Returns whether the socket's mode is blocking (true) or non blocking (false).
+  @[Deprecated("Use Socket.get_blocking instead.")]
   def blocking
-    fcntl(LibC::F_GETFL) & LibC::O_NONBLOCK == 0
+    system_blocking?
   end
 
+  # Changes the socket's mode to blocking (true) or non blocking (false).
+  #
+  # WARNING: The socket has been configured to behave correctly with the event
+  # loop runtime requirements. Changing the blocking mode can cause the event
+  # loop to misbehave, for example block the entire program when a fiber tries
+  # to read from this socket.
+  @[Deprecated("Use Socket.set_blocking instead.")]
   def blocking=(value)
-    flags = fcntl(LibC::F_GETFL)
-    if value
-      flags &= ~LibC::O_NONBLOCK
-    else
-      flags |= LibC::O_NONBLOCK
-    end
-    fcntl(LibC::F_SETFL, flags)
+    @fd_lock.reference { self.system_blocking = value }
+  end
+
+  # Returns whether the blocking mode of *fd* is blocking (true) or non blocking
+  # (false).
+  #
+  # NOTE: Only implemented on UNIX targets. Raises on Windows.
+  def self.get_blocking(fd : Handle) : Bool
+    Crystal::System::Socket.get_blocking(fd)
+  end
+
+  # Changes the blocking mode of *fd* to be blocking (true) or non blocking
+  # (false).
+  def self.set_blocking(fd : Handle, value : Bool)
+    Crystal::System::Socket.set_blocking(fd, value)
   end
 
   def close_on_exec?
-    flags = fcntl(LibC::F_GETFD)
-    (flags & LibC::FD_CLOEXEC) == LibC::FD_CLOEXEC
+    system_close_on_exec?
   end
 
   def close_on_exec=(arg : Bool)
-    fcntl(LibC::F_SETFD, arg ? LibC::FD_CLOEXEC : 0)
-    arg
+    @fd_lock.reference { self.system_close_on_exec = arg }
   end
 
   def self.fcntl(fd, cmd, arg = 0)
-    r = LibC.fcntl fd, cmd, arg
-    raise Socket::Error.from_errno("fcntl() failed") if r == -1
-    r
+    Crystal::System::Socket.fcntl(fd, cmd, arg)
   end
 
   def fcntl(cmd, arg = 0)
-    self.class.fcntl fd, cmd, arg
+    @fd_lock.reference { system_fcntl(cmd, arg) }
   end
 
+  # Finalizes the socket resource.
+  #
+  # This involves releasing the handle to the operating system, i.e. closing it.
+  # It does *not* implicitly call `#flush`, so data waiting in the buffer may be
+  # lost. By default write buffering is disabled, though (`sync? == true`).
+  # It's recommended to always close the socket explicitly via `#close`.
+  #
+  # This method is a no-op if the file descriptor has already been closed.
   def finalize
     return if closed?
 
-    close rescue nil
+    Crystal::EventLoop.remove(self)
+    socket_close { } # ignore error
   end
 
-  def closed?
+  def closed? : Bool
     @closed
   end
 
   def tty?
-    LibC.isatty(fd) == 1
+    system_tty?
   end
 
-  private def unbuffered_read(slice : Bytes)
-    evented_read(slice, "Error reading socket") do
-      LibC.recv(fd, slice, slice.size, 0).to_i32
+  private def unbuffered_read(slice : Bytes) : Int32
+    @fd_lock.read { system_read(slice) }
+  end
+
+  private def unbuffered_write(slice : Bytes) : Nil
+    until slice.empty?
+      slice += @fd_lock.write { system_write(slice) }
     end
   end
 
-  private def unbuffered_write(slice : Bytes)
-    evented_write(slice, "Error writing to socket") do |slice|
-      LibC.send(fd, slice, slice.size, 0)
-    end
-  end
-
-  private def unbuffered_rewind
+  private def unbuffered_rewind : Nil
     raise Socket::Error.new("Can't rewind")
   end
 
-  private def unbuffered_close
+  private def unbuffered_close : Nil
     return if @closed
 
-    # Perform libevent cleanup before LibC.close.
-    # Using a file descriptor after it has been closed is never defined and can
-    # always lead to undefined results. This is not specific to libevent.
     @closed = true
-    evented_close
 
-    # Clear the @volatile_fd before actually closing it in order to
-    # reduce the chance of reading an outdated fd value
-    _fd = @volatile_fd.swap(-1)
-
-    err = nil
-    if LibC.close(_fd) != 0
-      case Errno.value
-      when Errno::EINTR, Errno::EINPROGRESS
-        # ignore
-      else
-        err = Socket::Error.from_errno("Error closing socket")
-      end
+    if @fd_lock.try_close? { event_loop.shutdown(self) }
+      event_loop.close(self)
+      @fd_lock.reset
     end
-
-    raise err if err
   end
 
-  private def unbuffered_flush
+  private def unbuffered_flush : Nil
     # Nothing
   end
 end

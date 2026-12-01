@@ -1,17 +1,5 @@
 require "./spec_helper"
 
-private def compile_and_run_file(source_file)
-  with_tempfile("executable_file") do |executable_file|
-    Process.run("bin/crystal", ["build", "--release", "-o", executable_file, source_file])
-    File.exists?(executable_file).should be_true
-
-    output, error = IO::Memory.new, IO::Memory.new
-    Process.run executable_file, output: output, error: error
-
-    {output.to_s, error.to_s}
-  end
-end
-
 private class FooError < Exception
   def message
     "#{super || ""} -- bar!"
@@ -34,11 +22,9 @@ describe "Exception" do
   it "inspects with cause" do
     cause = Exception.new("inner")
     ex = expect_raises(Exception, "wrapper") do
-      begin
-        raise cause
-      rescue ex
-        raise Exception.new("wrapper", cause: ex)
-      end
+      raise cause
+    rescue ex
+      raise Exception.new("wrapper", cause: ex)
     end
 
     ex.cause.should be(cause)
@@ -47,16 +33,14 @@ describe "Exception" do
     ex.inspect_with_backtrace.should contain("inner")
   end
 
-  {% unless flag?(:win32) %}
-    it "collect memory within ensure block" do
-      sample = datapath("collect_within_ensure")
+  pending_wasm32 "collect memory within ensure block", tags: %w[slow] do
+    sample = datapath("collect_within_ensure")
 
-      output, error = compile_and_run_file(sample)
+    _, output, error = compile_and_run_file(sample, ["--release"])
 
-      output.to_s.empty?.should be_true
-      error.to_s.should contain("Unhandled exception: Oh no! (Exception)")
-      error.to_s.should_not contain("Invalid memory access")
-      error.to_s.should_not contain("Illegal instruction")
-    end
-  {% end %}
+    output.to_s.should be_empty
+    error.to_s.should contain("Unhandled exception: Oh no! (Exception)")
+    error.to_s.should_not contain("Invalid memory access")
+    error.to_s.should_not contain("Illegal instruction")
+  end
 end
