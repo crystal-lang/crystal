@@ -181,8 +181,6 @@ describe "Semantic: exception" do
 
   it "types code with abstract exception that delegates method" do
     assert_type(<<-CRYSTAL) { int32 }
-      require "prelude"
-
       class Object
         def foo
           bar(1)
@@ -393,6 +391,30 @@ describe "Semantic: exception" do
     proc.def.body.as(ProcLiteral).def.raises?.should be_true
   end
 
+  it "marks `#as` as raises" do
+    result = assert_type(<<-CRYSTAL) { string }
+      def foo(x)
+        x.as(String)
+      end
+
+      foo(1 || "")
+      CRYSTAL
+    a_def = result.node.as(Expressions).last.as(Call).target_def
+    a_def.raises?.should be_true
+  end
+
+  it "does not mark `#as?` as raises" do
+    result = assert_type(<<-CRYSTAL) { nilable string }
+      def foo(x)
+        x.as?(String)
+      end
+
+      foo(1 || "")
+      CRYSTAL
+    a_def = result.node.as(Expressions).last.as(Call).target_def
+    a_def.raises?.should be_false
+  end
+
   it "shadows local variable (1)" do
     assert_type(<<-CRYSTAL) { union_of(int32, types["Exception"].virtual_type) }
       require "prelude"
@@ -422,8 +444,6 @@ describe "Semantic: exception" do
 
   it "doesn't consider vars as nilable inside else (#610)" do
     assert_type(<<-CRYSTAL) { int32 }
-      require "prelude"
-
       x = 1
       begin
         a = 1
@@ -523,8 +543,6 @@ describe "Semantic: exception" do
 
   it "marks instance variable as nilable if assigned inside rescue inside initialize" do
     assert_error <<-CRYSTAL, "instance variable '@x' of Foo must be Int32, not Nil"
-      require "prelude"
-
       class Coco < Exception
         def initialize(@x : Foo)
         end
@@ -563,6 +581,30 @@ describe "Semantic: exception" do
       CRYSTAL
   end
 
+  it "types a var introduced in an if inside ensure as nilable" do
+    assert_type(<<-CRYSTAL) { nilable int32 }
+      begin
+      ensure
+        if false
+          a = 1
+        end
+      end
+      a
+      CRYSTAL
+  end
+
+  it "types a var introduced in a while inside ensure as nilable" do
+    assert_type(<<-CRYSTAL) { nilable int32 }
+      begin
+      ensure
+        while false
+          a = 1
+        end
+      end
+      a
+      CRYSTAL
+  end
+
   it "doesn't infect type to variable before handler (#4002)" do
     assert_type(<<-CRYSTAL) { int32 }
       a = 1
@@ -595,6 +637,23 @@ describe "Semantic: exception" do
       CRYSTAL
     program = result.program
     program.vars["foo"].type.should be(program.nilable program.int32)
+  end
+
+  it "drops previous nilability when both body and rescue assign the variable" do
+    result = assert_type(<<-CRYSTAL) { bool }
+      if true
+        x = false
+      end
+
+      begin
+        x = true
+      rescue
+        x = false
+      end
+
+      x
+      CRYSTAL
+    result.program.vars["x"].type.should eq(result.program.bool)
   end
 
   it "can't return from ensure (#4470)" do
@@ -832,8 +891,8 @@ describe "Semantic: exception" do
       CRYSTAL
   end
 
-  it "types a var after begin rescue as having all possible types in begin and rescue" do
-    assert_type(<<-CRYSTAL) { union_of [float64, int32, char, string, bool] of Type }
+  it "merges the final body and rescue assignments after begin rescue" do
+    assert_type(<<-CRYSTAL) { union_of(string, bool) }
       a = 1.5
       begin
         a = 2
@@ -846,7 +905,7 @@ describe "Semantic: exception" do
       CRYSTAL
   end
 
-  it "types a var after begin rescue as having all possible types in begin and rescue (2)" do
+  it "types a var after begin rescue as having all possible types in begin and rescue" do
     assert_type(<<-CRYSTAL) { union_of [int32, char, string, nil_type] of Type }
       b = 2
       begin
