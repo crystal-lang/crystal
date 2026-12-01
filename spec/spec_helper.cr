@@ -322,7 +322,7 @@ def create_spec_compiler
   compiler
 end
 
-def run(code, filename : String? = nil, inject_primitives = true, debug = Crystal::Debug::None, flags = nil, *, file = __FILE__) : LLVM::GenericValue | SpecRunOutput
+def run(code, filename : String? = nil, inject_primitives = true, debug = Crystal::Debug::None, flags = nil, *, optimization : Compiler::OptimizationMode? = nil, file = __FILE__) : LLVM::GenericValue | SpecRunOutput
   if inject_primitives
     code = %(require "primitives"\n#{code})
   end
@@ -343,6 +343,7 @@ def run(code, filename : String? = nil, inject_primitives = true, debug = Crysta
 
     compiler = create_spec_compiler
     compiler.debug = debug
+    compiler.optimization_mode = optimization if optimization
     compiler.flags.concat flags if flags
     apply_program_flags(compiler.flags)
 
@@ -354,6 +355,7 @@ def run(code, filename : String? = nil, inject_primitives = true, debug = Crysta
     end
   else
     program = new_program(flags)
+    program.optimization_mode = optimization if optimization
     program.run(code, filename: filename, debug: debug)
   end
 end
