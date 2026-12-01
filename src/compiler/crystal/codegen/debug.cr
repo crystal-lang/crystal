@@ -371,12 +371,7 @@ module Crystal
       var = yield scope, file, location.line_number, debug_type
 
       if offset != 0
-        expr =
-          {% if LibLLVM::IS_LT_140 %}
-            di_builder.create_expression(Int64.static_array(DW_OP_plus_uconst, offset), 2)
-          {% else %}
-            di_builder.create_expression(UInt64.static_array(DW_OP_plus_uconst, offset), 2)
-          {% end %}
+        expr = di_builder.create_expression(UInt64.static_array(DW_OP_plus_uconst, offset), 2)
       else
         expr = di_builder.create_expression(nil, 0)
       end

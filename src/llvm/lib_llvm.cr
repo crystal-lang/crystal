@@ -61,7 +61,6 @@
 # See https://crystal-lang.org/reference/man/required_libraries.html#other-stdlib-libraries
 {% begin %}
   lib LibLLVM
-    IS_LT_140 = {{compare_versions(LibLLVM::VERSION, "14.0.0") < 0}}
     IS_LT_150 = {{compare_versions(LibLLVM::VERSION, "15.0.0") < 0}}
     IS_LT_160 = {{compare_versions(LibLLVM::VERSION, "16.0.0") < 0}}
     IS_LT_170 = {{compare_versions(LibLLVM::VERSION, "17.0.0") < 0}}
