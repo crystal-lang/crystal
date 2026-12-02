@@ -3180,6 +3180,23 @@ describe "Semantic: instance var" do
       CRYSTAL
   end
 
+  it "does not consider `::initialize` as initializing class's ivars" do
+    assert_error <<-CRYSTAL, "this 'initialize' doesn't explicitly initialize instance variable '@x' of Foo, rendering it nilable"
+      def initialize
+      end
+
+      class Foo
+        def initialize
+          @x = ""
+        end
+
+        def initialize(x)
+          ::initialize
+        end
+      end
+      CRYSTAL
+  end
+
   it "doesn't complain if not initialized in one initialize, but has initializer (#2465)" do
     assert_type(<<-CRYSTAL) { int32 }
       class Foo
@@ -5370,8 +5387,6 @@ describe "Semantic: instance var" do
 
   it "guesses virtual array type (3) (#5342)" do
     assert_type(<<-CRYSTAL) { array_of(array_of(int32).virtual_type).virtual_type }
-      require "prelude"
-
       class First(T) < Array(T)
       end
 
@@ -5427,8 +5442,6 @@ describe "Semantic: instance var" do
 
   it "guesses virtual array type (3) (#5342)" do
     assert_type(<<-CRYSTAL) { hash_of(hash_of(int32, int32).virtual_type, int32).virtual_type }
-      require "prelude"
-
       class First(K, V) < Hash(K, V)
       end
 
