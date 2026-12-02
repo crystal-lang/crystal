@@ -350,11 +350,6 @@ class LLVM::Builder
     Value.new LibLLVM.build_va_arg(self, list, type, name)
   end
 
-  @[Deprecated("Call `#set_current_debug_location(metadata, context)` or `#clear_current_debug_location` instead")]
-  def set_current_debug_location(line, column, scope, inlined_at = nil)
-    LibLLVMExt.set_current_debug_location(self, line, column, scope, inlined_at)
-  end
-
   def set_current_debug_location(metadata : Metadata, context : Context)
     LibLLVM.set_current_debug_location2(self, metadata)
   end
