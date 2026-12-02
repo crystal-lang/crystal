@@ -113,11 +113,6 @@ class LLVM::Module
     self
   end
 
-  @[Deprecated("The legacy pass manager was removed in LLVM 17. Use `LLVM::PassBuilderOptions` instead")]
-  def new_function_pass_manager
-    FunctionPassManager.new LibLLVM.create_function_pass_manager_for_module(self)
-  end
-
   def ==(other : self)
     @unwrap == other.@unwrap
   end
