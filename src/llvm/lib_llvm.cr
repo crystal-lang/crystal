@@ -61,7 +61,7 @@
 
 # Supported library versions:
 #
-# * LLVM (8-23; aarch64 requires 13+)
+# * LLVM (20-24)
 #
 # See https://crystal-lang.org/reference/man/required_libraries.html#other-stdlib-libraries
 {% begin %}
