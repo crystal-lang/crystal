@@ -117,6 +117,7 @@ class Crystal::CodeGenVisitor
       context.type = self_type
       context.vars = LLVMVars.new
       context.block_context = nil
+      context.proc_literal_counts = cross_module_inlinable_def?(target_def) ? Hash(UInt64, Int32).new(0) : nil
 
       @llvm_mod = fun_module_info.mod
       @llvm_context = @llvm_mod.context
