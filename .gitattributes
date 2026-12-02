@@ -1,6 +1,16 @@
 ## Sources
 
+# Default: normalize text files to LF
+* text=auto eol=lf
+
+# Default for Crystal files
 *.cr text eol=lf
+
+# Exclude some Windows scripts and configuration files
+*.bat text eol=crlf
+*.ps1 text eol=crlf
+*.iss text eol=crlf
+*.natvis text eol=crlf
 
 ## Sourced-in dependencies
 
