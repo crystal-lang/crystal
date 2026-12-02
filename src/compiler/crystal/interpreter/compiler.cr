@@ -3500,7 +3500,7 @@ class Crystal::Repl::Compiler < Crystal::Visitor
   # is in the bytecode. Once we know where we have to jump, we modify the
   # bytecode to patch it with the correct jump offset.
   private def patch_jump(offset : Int32)
-    (@instructions.instructions.to_unsafe + offset).as(Int32*).value = instructions_index
+    CompiledInstructions.write(@instructions.instructions.to_unsafe + offset, instructions_index)
   end
 
   # After we emit bytecode for a branch or jump, the last four bytes
