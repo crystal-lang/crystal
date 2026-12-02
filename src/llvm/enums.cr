@@ -147,12 +147,7 @@ module LLVM
     end
 
     private def self.load_llvm_typed_attributes
-      typed_attrs = [] of Attribute
-      typed_attrs << ByVal
-      typed_attrs << StructRet
-      typed_attrs << InAlloca
-
-      typed_attrs
+      [ByVal, StructRet, InAlloca]
     end
 
     def self.kind_for(member)
