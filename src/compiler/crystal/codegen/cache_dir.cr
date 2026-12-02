@@ -10,7 +10,7 @@ module Crystal
   # time for this.
   class CacheDir
     private COMPILER_LOCK_FILENAME = "compiler.lock"
-    private CACHE_LOCK_FILENAME    = ".cache.lock"
+    private CACHE_LOCK_FILENAME    = "cache.lock"
 
     def self.instance
       @@instance ||= new
@@ -146,7 +146,6 @@ module Crystal
 
     private def idle?(cachedir)
       return false if @owners.has_key?(cachedir)
-      return true unless File.info?(File.join(cachedir, COMPILER_LOCK_FILENAME))
       return false unless file = try_lock_impl?(cachedir)
 
       file.close

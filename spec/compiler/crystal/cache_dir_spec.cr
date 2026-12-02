@@ -10,11 +10,11 @@ describe Crystal::CacheDir do
 
       cache.lock("one_spec") do |cachedir|
         counter += 1
-        Dir.exists?(cachedir)
+        Dir.exists?(cachedir).should be_true
 
         cache.lock("another_spec") do |otherdir|
           counter += 1
-          Dir.exists?(otherdir)
+          Dir.exists?(otherdir).should be_true
         end
       end
       counter.should eq(2)
