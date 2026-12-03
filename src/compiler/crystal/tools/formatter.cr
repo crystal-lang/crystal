@@ -2474,7 +2474,8 @@ module Crystal
         # current token is not that object but a unary operator.
         if @token.type.unary_operator? && node.name == @token.type.to_s && !node.has_any_args?
           write @token.type
-          next_token_skip_space_or_newline
+          next_token
+          skip_space_after_unary_operator
           accept obj
           return false
         end
@@ -3330,7 +3331,7 @@ module Crystal
     def visit(node : Not)
       if @token.type.op_bang?
         write_token :OP_BANG
-        skip_space_or_newline
+        skip_space_after_unary_operator
         accept node.exp
       else
         # Can be `exp.!`
@@ -4660,6 +4661,27 @@ module Crystal
 
     def skip_space_or_newline(indent : Int32, last : Bool = false, at_least_one : Bool = false, next_comes_end : Bool = false)
       indent(indent) { skip_space_or_newline(last, at_least_one, next_comes_end) }
+    end
+
+    # Skips whitespace after a prefix unary operator, but keeps a single space
+    # if the operand starts with another unary operator and they were separated
+    # in the source (e.g. `- -1`, `! ~x`). Some of these would otherwise not
+    # parse (`--1`) or change meaning (`!~x`).
+    def skip_space_after_unary_operator
+      has_space = @token.type.space? || @token.type.newline?
+      skip_space_or_newline
+      write " " if has_space && starts_with_unary_operator?
+    end
+
+    def starts_with_unary_operator?
+      case @token.type
+      when .number?
+        @token.raw.starts_with?('+') || @token.raw.starts_with?('-')
+      when .op_minus_gt?, .unary_operator?
+        true
+      else
+        false
+      end
     end
 
     def slash_is_regex!
