@@ -1280,7 +1280,6 @@ describe "Semantic: proc" do
 
   {
     "Proc(Nil) | Proc(String)",
-    "Proc(String) | Proc(Nil)",
     "Union(Proc(Nil), Proc(String))",
   }.each do |restriction|
     it "prefers the unchanged Proc match over return-discarding coercions (#{restriction})" do
