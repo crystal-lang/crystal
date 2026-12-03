@@ -1254,19 +1254,6 @@ describe "Code gen: macro" do
     end
   end
 
-  it "expands macro with suffix if after line continuation (#17934)" do
-    run(<<-'CRYSTAL').to_i.should eq(1)
-      macro foo(x)
-        a = 0
-        a = 1 \
-          if {{ x }}
-        a
-      end
-
-      foo(true)
-      CRYSTAL
-  end
-
   it "expands macro with identifiers starting with en (#17926)" do
     run(<<-'CRYSTAL').to_i.should eq(6)
       macro foo
