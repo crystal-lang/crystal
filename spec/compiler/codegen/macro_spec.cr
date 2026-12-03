@@ -725,8 +725,6 @@ describe "Code gen: macro" do
 
   it "transforms hooks (bug)" do
     codegen(<<-CRYSTAL)
-      require "prelude"
-
       module GC
         def self.add_finalizer(object : T)
           object.responds_to?(:finalize)
@@ -1219,6 +1217,53 @@ describe "Code gen: macro" do
       end
 
       foo hello
+      CRYSTAL
+  end
+
+  it "expands macro with abstract def separated by several spaces (#17928)" do
+    run(<<-'CRYSTAL').to_i.should eq(1)
+      macro foo
+        abstract class A
+          abstract  def a : Int32
+        end
+
+        class B < A
+          def a : Int32
+            1
+          end
+        end
+      end
+
+      foo
+
+      B.new.a
+      CRYSTAL
+  end
+
+  ["", "    "].each do |indent|
+    it "keeps line numbers after macro with abstract followed by a newline (indent: #{indent.inspect}) (#17994)" do
+      run(<<-CRYSTAL, inject_primitives: false).to_i.should eq(7)
+        macro foo
+          abstract
+        #{indent}class A
+            end
+        end
+        foo
+        __LINE__
+        CRYSTAL
+    end
+  end
+
+  it "expands macro with identifiers starting with en (#17926)" do
+    run(<<-'CRYSTAL').to_i.should eq(6)
+      macro foo
+        endo = 1
+        encase = 2
+        enend = 3
+        endo &+ encase &+ enend
+      end
+
+      foo
       CRYSTAL
   end
 
