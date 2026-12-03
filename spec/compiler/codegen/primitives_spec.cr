@@ -305,11 +305,9 @@ describe "Code gen: primitives" do
   end
 
   it "codegens `llvm.prefetch.*` from a non-main LLVM module (#17636)" do
-    p0 = {% if LibLLVM::IS_LT_150 %} "p0i8" {% else %} "p0" {% end %}
-
     compile(<<-CRYSTAL)
       lib Intrinsics
-        fun prefetch = "llvm.prefetch.#{p0}"(address : Void*, rw : Int32, locality : Int32, cache_type : Int32)
+        fun prefetch = "llvm.prefetch.p0"(address : Void*, rw : Int32, locality : Int32, cache_type : Int32)
       end
 
       class Foo
@@ -401,13 +399,8 @@ describe "Code gen: primitives" do
       require "c/stdarg"
 
       lib LibIntrinsics
-        {% if #{LibLLVM::IS_LT_190} %}
-          fun va_start = "llvm.va_start"(ap : Void*)
-          fun va_end = "llvm.va_end"(ap : Void*)
-        {% else %}
-          fun va_start = "llvm.va_start.p0"(ap : Void*)
-          fun va_end = "llvm.va_end.p0"(ap : Void*)
-        {% end %}
+        fun va_start = "llvm.va_start.p0"(ap : Void*)
+        fun va_end = "llvm.va_end.p0"(ap : Void*)
       end
 
       struct VaList
@@ -443,9 +436,8 @@ describe "Code gen: primitives" do
             list = VaList.new
             list.next(Int32)
             CRYSTAL
-          type = {% if LibLLVM::IS_LT_150 %} "%VaList*" {% else %} "ptr" {% end %}
           str = mod.to_s
-          str.should contain("va_arg #{type} %list")
+          str.should contain("va_arg ptr %list")
         end
       {% end %}
 

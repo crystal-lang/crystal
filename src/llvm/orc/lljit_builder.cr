@@ -1,5 +1,3 @@
-{% skip_file if LibLLVM::IS_LT_110 %}
-
 @[Experimental("The C API wrapped by this type is marked as experimental by LLVM.")]
 class LLVM::Orc::LLJITBuilder
   protected def initialize(@unwrap : LibLLVM::OrcLLJITBuilderRef)

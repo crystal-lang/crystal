@@ -53,11 +53,7 @@ struct LLVM::Type
   end
 
   def pointer(address_space = 0) : LLVM::Type
-    {% if LibLLVM::IS_LT_150 %}
-      Type.new LibLLVM.pointer_type(self, address_space)
-    {% else %}
-      Type.new LibLLVM.pointer_type_in_context(LibLLVM.get_type_context(self), address_space)
-    {% end %}
+    Type.new LibLLVM.pointer_type_in_context(LibLLVM.get_type_context(self), address_space)
   end
 
   def array(count) : LLVM::Type
@@ -103,11 +99,7 @@ struct LLVM::Type
     when Kind::Array, Kind::Vector
       Type.new LibLLVM.get_element_type(self)
     when Kind::Pointer
-      {% if LibLLVM::IS_LT_150 %}
-        Type.new LibLLVM.get_element_type(self)
-      {% else %}
-        raise "Typed pointers are unavailable on LLVM 15.0 or above"
-      {% end %}
+      raise "Typed pointers are unavailable on LLVM 15.0 or above"
     else
       raise "Not a sequential type"
     end
@@ -190,31 +182,17 @@ struct LLVM::Type
   end
 
   def inline_asm(asm_string, constraints, has_side_effects = false, is_align_stack = false, can_throw = false, dialect : InlineAsmDialect = InlineAsmDialect::ATT)
-    value =
-      {% if LibLLVM::IS_LT_130 %}
-        LibLLVM.get_inline_asm(
-          self,
-          asm_string,
-          asm_string.bytesize,
-          constraints,
-          constraints.bytesize,
-          (has_side_effects ? 1 : 0),
-          (is_align_stack ? 1 : 0),
-          dialect,
-        )
-      {% else %}
-        LibLLVM.get_inline_asm(
-          self,
-          asm_string,
-          asm_string.bytesize,
-          constraints,
-          constraints.bytesize,
-          (has_side_effects ? 1 : 0),
-          (is_align_stack ? 1 : 0),
-          dialect,
-          (can_throw ? 1 : 0)
-        )
-      {% end %}
+    value = LibLLVM.get_inline_asm(
+      self,
+      asm_string,
+      asm_string.bytesize,
+      constraints,
+      constraints.bytesize,
+      (has_side_effects ? 1 : 0),
+      (is_align_stack ? 1 : 0),
+      dialect,
+      (can_throw ? 1 : 0)
+    )
     Value.new value
   end
 

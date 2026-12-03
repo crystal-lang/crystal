@@ -9,12 +9,7 @@ struct LLVM::GlobalCollection
   end
 
   def []?(name)
-    global =
-      {% if LibLLVM::IS_LT_200 %}
-        LibLLVM.get_named_global(@mod, name)
-      {% else %}
-        LibLLVM.get_named_global_with_length(@mod, name, name.bytesize)
-      {% end %}
+    global = LibLLVM.get_named_global_with_length(@mod, name, name.bytesize)
 
     global ? Value.new(global) : nil
   end

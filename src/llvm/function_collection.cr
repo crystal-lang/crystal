@@ -30,12 +30,7 @@ struct LLVM::FunctionCollection
   end
 
   def []?(name)
-    func =
-      {% if LibLLVM::IS_LT_200 %}
-        LibLLVM.get_named_function(@mod, name)
-      {% else %}
-        LibLLVM.get_named_function_with_length(@mod, name, name.bytesize)
-      {% end %}
+    func = LibLLVM.get_named_function_with_length(@mod, name, name.bytesize)
 
     func ? Function.new(func) : nil
   end

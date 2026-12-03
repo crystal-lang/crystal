@@ -139,9 +139,6 @@ jobs:
           INPUTS_LLVM_TARGETS: ${{ inputs.llvm_targets }}
           INPUTS_LLVM_LDFLAGS: ${{ inputs.llvm_ldflags }}
 
-      - name: Build LLVM extensions
-        run: make -f Makefile.win deps
-
       - name: Build Crystal
         run: |
           # any DLL that has been renamed in a release should be copied from

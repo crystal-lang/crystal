@@ -9,22 +9,13 @@ lib LibLLVM
   fun dispose_di_builder = LLVMDisposeDIBuilder(builder : DIBuilderRef)
   fun di_builder_finalize = LLVMDIBuilderFinalize(builder : DIBuilderRef)
 
-  {% if LibLLVM::IS_LT_110 %}
-    fun di_builder_create_compile_unit = LLVMDIBuilderCreateCompileUnit(
-      builder : DIBuilderRef, lang : LLVM::DwarfSourceLanguage, file_ref : MetadataRef, producer : Char*,
-      producer_len : SizeT, is_optimized : Bool, flags : Char*, flags_len : SizeT, runtime_ver : UInt,
-      split_name : Char*, split_name_len : SizeT, kind : DWARFEmissionKind, dwo_id : UInt,
-      split_debug_inlining : Bool, debug_info_for_profiling : Bool,
-    ) : MetadataRef
-  {% else %}
-    fun di_builder_create_compile_unit = LLVMDIBuilderCreateCompileUnit(
-      builder : DIBuilderRef, lang : LLVM::DwarfSourceLanguage, file_ref : MetadataRef, producer : Char*,
-      producer_len : SizeT, is_optimized : Bool, flags : Char*, flags_len : SizeT, runtime_ver : UInt,
-      split_name : Char*, split_name_len : SizeT, kind : DWARFEmissionKind, dwo_id : UInt,
-      split_debug_inlining : Bool, debug_info_for_profiling : Bool, sys_root : Char*,
-      sys_root_len : SizeT, sdk : Char*, sdk_len : SizeT,
-    ) : MetadataRef
-  {% end %}
+  fun di_builder_create_compile_unit = LLVMDIBuilderCreateCompileUnit(
+    builder : DIBuilderRef, lang : LLVM::DwarfSourceLanguage, file_ref : MetadataRef, producer : Char*,
+    producer_len : SizeT, is_optimized : Bool, flags : Char*, flags_len : SizeT, runtime_ver : UInt,
+    split_name : Char*, split_name_len : SizeT, kind : DWARFEmissionKind, dwo_id : UInt,
+    split_debug_inlining : Bool, debug_info_for_profiling : Bool, sys_root : Char*,
+    sys_root_len : SizeT, sdk : Char*, sdk_len : SizeT,
+  ) : MetadataRef
 
   fun di_builder_create_file = LLVMDIBuilderCreateFile(
     builder : DIBuilderRef, filename : Char*, filename_len : SizeT,
@@ -55,11 +46,10 @@ lib LibLLVM
     builder : DIBuilderRef, file : MetadataRef, parameter_types : MetadataRef*,
     num_parameter_types : UInt, flags : LLVM::DIFlags,
   ) : MetadataRef
-  {% unless LibLLVM::IS_LT_90 %}
-    fun di_builder_create_enumerator = LLVMDIBuilderCreateEnumerator(
-      builder : DIBuilderRef, name : Char*, name_len : SizeT, value : Int64, is_unsigned : Bool,
-    ) : MetadataRef
-  {% end %}
+  fun di_builder_create_enumerator = LLVMDIBuilderCreateEnumerator(
+    builder : DIBuilderRef, name : Char*, name_len : SizeT, value : Int64, is_unsigned : Bool,
+  ) : MetadataRef
+
   {% unless LibLLVM::IS_LT_210 %}
     fun di_builder_create_enumerator_of_arbitrary_precision = LLVMDIBuilderCreateEnumeratorOfArbitraryPrecision(
       builder : DIBuilderRef, name : Char*, name_len : SizeT, size_in_bits : UInt64, words : UInt64*, is_unsigned : Bool,
@@ -108,25 +98,14 @@ lib LibLLVM
   fun di_builder_get_or_create_subrange = LLVMDIBuilderGetOrCreateSubrange(builder : DIBuilderRef, lo : Int64, count : Int64) : MetadataRef
   fun di_builder_get_or_create_array = LLVMDIBuilderGetOrCreateArray(builder : DIBuilderRef, data : MetadataRef*, length : SizeT) : MetadataRef
 
-  {% if LibLLVM::IS_LT_140 %}
-    fun di_builder_create_expression = LLVMDIBuilderCreateExpression(builder : DIBuilderRef, addr : Int64*, length : SizeT) : MetadataRef
-  {% else %}
-    fun di_builder_create_expression = LLVMDIBuilderCreateExpression(builder : DIBuilderRef, addr : UInt64*, length : SizeT) : MetadataRef
-  {% end %}
+  fun di_builder_create_expression = LLVMDIBuilderCreateExpression(builder : DIBuilderRef, addr : UInt64*, length : SizeT) : MetadataRef
 
   fun metadata_replace_all_uses_with = LLVMMetadataReplaceAllUsesWith(target_metadata : MetadataRef, replacement : MetadataRef)
 
-  {% if LibLLVM::IS_LT_190 %}
-    fun di_builder_insert_declare_at_end = LLVMDIBuilderInsertDeclareAtEnd(
-      builder : DIBuilderRef, storage : ValueRef, var_info : MetadataRef,
-      expr : MetadataRef, debug_loc : MetadataRef, block : BasicBlockRef,
-    ) : ValueRef
-  {% else %}
-    fun di_builder_insert_declare_record_at_end = LLVMDIBuilderInsertDeclareRecordAtEnd(
-      builder : DIBuilderRef, storage : ValueRef, var_info : MetadataRef,
-      expr : MetadataRef, debug_loc : MetadataRef, block : BasicBlockRef,
-    ) : DbgRecordRef
-  {% end %}
+  fun di_builder_insert_declare_record_at_end = LLVMDIBuilderInsertDeclareRecordAtEnd(
+    builder : DIBuilderRef, storage : ValueRef, var_info : MetadataRef,
+    expr : MetadataRef, debug_loc : MetadataRef, block : BasicBlockRef,
+  ) : DbgRecordRef
 
   fun di_builder_create_auto_variable = LLVMDIBuilderCreateAutoVariable(
     builder : DIBuilderRef, scope : MetadataRef, name : Char*, name_len : SizeT, file : MetadataRef,
