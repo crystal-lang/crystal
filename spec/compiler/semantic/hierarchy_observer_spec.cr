@@ -36,7 +36,6 @@ private class HierarchyObserverProbe
 end
 
 describe Crystal::HierarchyObserver do
-
   it "observes non-recursive branches of a recursive alias" do
     program = semantic(<<-CRYSTAL).program
       abstract class Base; end
