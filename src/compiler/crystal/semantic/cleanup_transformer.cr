@@ -48,12 +48,6 @@ module Crystal
         initializer.value = initializer.value.transform(transformer)
       end
     end
-
-    def cleanup_files
-      tempfiles.each do |tempfile|
-        File.delete?(tempfile)
-      end
-    end
   end
 
   # This visitor runs at the end and does some simplifications to the resulting AST node.
@@ -86,7 +80,7 @@ module Crystal
 
     def after_transform(node)
       case node
-      when And, Or, If, RespondsTo, IsA, Assign
+      when And, Or, If, RespondsTo, IsA, Assign, Expressions
         # Nothing
       when BoolLiteral
         if node.value
@@ -799,12 +793,17 @@ module Crystal
     end
 
     def transform(node : ProcLiteral)
+      current_def = @current_def
+      @current_def = node.def
+
       body = node.def.body
       if node.def.no_returns? && !body.type?
         node.def.body = untyped_expression(body)
       else
         node.def.body = node.def.body.transform(self)
       end
+
+      @current_def = current_def
       node
     end
 
