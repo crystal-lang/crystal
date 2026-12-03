@@ -100,16 +100,38 @@ describe "Codegen: fun" do
       main_mod = codegen(<<-CRYSTAL, single_module: false, optimization: :o1)
         module Foo
           @[AlwaysInline]
-          def self.add(x)
+          def self.annotated(x)
             x &+= 1
           end
+
+          def self.inlined(x)
+            x &-= 1
+          end
+
+          @[NoInline]
+          def self.outlined(x)
+            x
+          end
         end
-        Foo.add(1)
+        Foo.annotated(1) &+ Foo.inlined(1) &+ Foo.outlined(1)
         CRYSTAL
-      function = main_mod.functions["*Foo::add<Int32>:Int32"]
-      function.attributes.should contain(LLVM::Attribute::AlwaysInline)
-      function.linkage.should eq(LLVM::Linkage::AvailableExternally)
-      function.basic_blocks.empty?.should be_false
+
+      # doesn't emit body for no-inline functions
+      annotated = main_mod.functions["*Foo::outlined<Int32>:Int32"]
+      annotated.linkage.should eq(LLVM::Linkage::External)
+      annotated.basic_blocks.empty?.should be_true
+
+      # emits body for always-inline functions
+      annotated = main_mod.functions["*Foo::annotated<Int32>:Int32"]
+      annotated.attributes.should contain(LLVM::Attribute::AlwaysInline)
+      annotated.linkage.should eq(LLVM::Linkage::AvailableExternally)
+      annotated.basic_blocks.empty?.should be_false
+
+      # emits body for low-complexity functions
+      inlined = main_mod.functions["*Foo::inlined<Int32>:Int32"]
+      inlined.attributes.should_not contain(LLVM::Attribute::AlwaysInline)
+      inlined.linkage.should eq(LLVM::Linkage::AvailableExternally)
+      inlined.basic_blocks.empty?.should be_false
     end
 
     it "emits an inlineable body after taking a cross-module function pointer" do
