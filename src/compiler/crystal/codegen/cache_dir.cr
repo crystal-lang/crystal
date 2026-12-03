@@ -46,7 +46,8 @@ module Crystal
         synchronize do
           if owner = @owners[cachedir]?
             return false unless owner.same?(Fiber.current)
-            # Borrow the outer-scope flock. No need to open + flock.
+
+            # This process already holds the lock, we can borrow it from the outer-scope. No need to open + flock.
           else
             Dir.mkdir_p(cachedir)
 
