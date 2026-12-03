@@ -233,9 +233,17 @@ def prepare_macro_call(macro_body, flags = nil, &)
   {program, a_macro, call}
 end
 
-def codegen(code, *, inject_primitives = true, single_module = false, debug = Crystal::Debug::None, filename = __FILE__)
+# Generates the LLVM IR for *code*. Returns the `LLVM::Module` for the main module.
+def codegen(code, *, inject_primitives = true, single_module = false, debug = Crystal::Debug::None, optimization : Compiler::OptimizationMode? = nil, filename = __FILE__)
+  result = codegen_all(code, inject_primitives: inject_primitives, single_module: single_module, debug: debug, optimization: optimization, filename: filename)
+  result[""].mod
+end
+
+# Generates the LLVM IR for *code*. Returns all the compiled units.
+def codegen_all(code, *, inject_primitives = true, single_module = false, debug = Crystal::Debug::None, optimization : Compiler::OptimizationMode? = nil, filename = __FILE__)
   result = semantic code, inject_primitives: inject_primitives, filename: filename
-  result.program.codegen(result.node, single_module: single_module, debug: debug)[""].mod
+  result.program.optimization_mode = optimization if optimization
+  result.program.codegen(result.node, single_module: single_module, debug: debug)
 end
 
 def compile(*codes, prelude = "empty", debug = Crystal::Debug::None, target = nil)
