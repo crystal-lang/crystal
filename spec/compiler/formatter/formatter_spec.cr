@@ -2755,6 +2755,30 @@ describe Crystal::Formatter do
   assert_format "@[Foo( # fox\n  1,\n)]\ndef foo\nend"
   assert_format "@[Foo( # fox\n  a: 1,\n)]\ndef foo\nend"
 
+  # closing delimiter after a line ended by a heredoc or comment
+  assert_format "if 1\n  foo( # fox\n  ) { }\nend"
+  assert_format "if 1\n  foo( # fox\n  ) do\n  end\nend"
+  assert_format "if 1\n  foo(1 # fox\n  ) { }\nend"
+  assert_format "if 1\n  foo(1 # fox\n    # bar\n  ) { }\nend"
+  assert_format "if 1\n  yield( # fox\n  )\nend"
+  assert_format "if 1\n  yield(1 # fox\n  )\nend"
+  assert_format "if 1\n  foo[<<-HEREDOC\n    foo\n    HEREDOC\n  ]\nend"
+  assert_format "if 1\n  foo[<<-HEREDOC,\n    foo\n    HEREDOC\n  ]?\nend", "if 1\n  foo[<<-HEREDOC\n    foo\n    HEREDOC\n  ]?\nend"
+
+  # closing delimiter on the line of the last argument, after an earlier comment
+  assert_format "if 1\n  foo(1, # fox\n    2)\nend"
+  assert_format "if 1\n  foo(1, # fox\n    2, &.bar)\nend"
+  assert_format "if 1\n  yield(1, # fox\n    2)\nend"
+  assert_format "foo(1, # fox\n  2\n) { }"
+  assert_format "foo\n  .bar(\n    1\n  ) { }"
+
+  # short block inside an index call after a comma followed by a heredoc or comment
+  assert_format "foo[<<-HEREDOC,\n  foo\n  HEREDOC\n  &.bar]"
+  assert_format "foo[<<-HEREDOC, &.bar]\n  foo\n  HEREDOC"
+  assert_format "foo[1, # fox\n  &.bar]"
+  assert_format "foo[ # fox\n  &.bar]"
+  assert_format "if 1\n  foo[1, # fox\n    &.bar]\nend"
+
   assert_format <<-CRYSTAL,
     def foo
       {% if flag?(:foo) %}

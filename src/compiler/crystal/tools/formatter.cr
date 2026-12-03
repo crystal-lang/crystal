@@ -1183,10 +1183,10 @@ module Crystal
       if named_args = node.named_args
         write_token :OP_LPAREN
         skip_space
-        has_newlines, found_comment, _ = format_named_args([] of ASTNode, named_args, @indent + 2)
+        has_newlines, _, _ = format_named_args([] of ASTNode, named_args, @indent + 2)
         # `format_named_args` doesn't skip trailing comma
         if @token.type.op_comma?
-          finish_args(true, has_newlines, false, found_comment, @indent)
+          finish_args(true, has_newlines, false, @indent)
         else
           skip_space_or_newline
           write_token :OP_RPAREN
@@ -2508,7 +2508,17 @@ module Crystal
             skip_space if args.empty? || @token.passed_backslash_newline
 
             has_newlines, _, _ = format_args args, true, node.named_args
-            if @token.type.op_comma? || @token.type.newline?
+            if block = node.block
+              # foo[&.bar], `format_block` takes care of the comma, if any
+              skip_space_or_newline(@indent + 2)
+              has_args = !node.args.empty? || !!node.named_args
+              if @wrote_newline && !@token.type.op_comma?
+                write_indent(@indent + 2)
+              end
+              format_block(block, has_args)
+              skip_space_or_newline(@indent + 2)
+              write_indent if @wrote_newline
+            elsif @token.type.op_comma? || @token.type.newline?
               if has_newlines
                 # Don't add a comma after a heredoc that didn't have one
                 write "," unless heredocs_pending_at_newline?
@@ -2517,18 +2527,13 @@ module Crystal
                 write_indent
                 skip_space_or_newline
               else
-                next_token_skip_space_or_newline
+                next_token
+                skip_space_or_newline(@indent + 2)
+                write_indent if @wrote_newline
               end
             else
-              found_comment = skip_space_or_newline
-              write_indent if found_comment
-            end
-
-            # foo[&.bar]
-            if (block = node.block) && @token.type.op_amp?
-              has_args = !node.args.empty? || node.named_args
-              write "," if has_args
-              format_block(block, has_args)
+              skip_space_or_newline(@indent + 2)
+              write_indent if @wrote_newline
             end
 
             write_token :OP_RSQUARE
@@ -2697,7 +2702,6 @@ module Crystal
       has_args = node.has_any_args?
 
       has_newlines = false
-      found_comment = false
 
       # For special calls we want to format `.as (Int32)` into `.as(Int32)`
       # so we remove the space between "as" and "(".
@@ -2736,9 +2740,9 @@ module Crystal
 
         write "("
         has_parentheses = true
-        has_newlines, found_comment, _ = format_call_args(node, true, base_indent)
+        has_newlines, _, _ = format_call_args(node, true, base_indent)
         # `skip_space` changes the indent itself after a backslash-newline
-        found_comment ||= @token.passed_backslash_newline ? skip_space : skip_space(base_indent + 2)
+        @token.passed_backslash_newline ? skip_space : skip_space(base_indent + 2)
         if @token.type.newline?
           ends_with_newline = true
         end
@@ -2749,7 +2753,7 @@ module Crystal
       elsif has_args || node.block_arg
         write " " unless passed_backslash_newline
         skip_space
-        has_newlines, found_comment, _ = format_call_args(node, false, base_indent)
+        has_newlines, _, _ = format_call_args(node, false, base_indent)
       end
 
       if block = node.block
@@ -2774,14 +2778,13 @@ module Crystal
               write "," if !@token.type.op_rparen? # foo(1, &.foo) case
             end
           elsif !has_args && @wrote_newline && !@token.type.op_rparen? # foo( # comment ↵  &.foo) case
-            found_comment = false
             block_indent += 2
             write_indent(block_indent)
           end
           if @token.type.op_rparen?
-            if ends_with_newline
-              write_line unless found_comment || @wrote_newline
-              write_indent
+            if ends_with_newline || @wrote_newline
+              write_line unless @wrote_newline
+              write_indent(base_indent)
             end
             write ")"
             next_token_skip_space_or_newline
@@ -2802,7 +2805,7 @@ module Crystal
         end
       end
 
-      finish_args(has_parentheses, has_newlines, ends_with_newline, found_comment, base_indent)
+      finish_args(has_parentheses, has_newlines, ends_with_newline, base_indent)
 
       false
     end
@@ -2951,11 +2954,11 @@ module Crystal
       has_newlines
     end
 
-    def finish_args(has_parentheses, has_newlines, ends_with_newline, found_comment, column)
+    def finish_args(has_parentheses, has_newlines, ends_with_newline, column)
       if has_parentheses
         if @token.type.op_comma?
           next_token
-          found_comment |= skip_space(column + 2, write_comma: true)
+          found_comment = skip_space(column + 2, write_comma: true)
           if @token.type.newline? && has_newlines
             write ","
             write_line
@@ -2975,7 +2978,8 @@ module Crystal
               write_indent(column)
             end
           end
-        elsif found_comment
+        elsif @wrote_newline && !ends_with_newline
+          # A heredoc or comment already ended the line
           write_indent(column)
         end
         check :OP_RPAREN
@@ -2996,7 +3000,7 @@ module Crystal
       # A comment before the first argument is handled by `format_args`
       skip_space if (args.empty? && !named_args) || @token.passed_backslash_newline
 
-      has_newlines, found_comment, _ = format_args args, true, named_args: named_args
+      has_newlines, _, _ = format_args args, true, named_args: named_args
       skip_space
       ends_with_newline = false
       if @token.type.newline?
@@ -3004,7 +3008,7 @@ module Crystal
         next_token
       end
       skip_space_or_newline(@indent + 2)
-      finish_args(true, has_newlines, ends_with_newline, found_comment, @indent)
+      finish_args(true, has_newlines, ends_with_newline, @indent)
     end
 
     private def setter_arg_needs_assignment_syntax?(arg)
