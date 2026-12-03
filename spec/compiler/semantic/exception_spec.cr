@@ -181,8 +181,6 @@ describe "Semantic: exception" do
 
   it "types code with abstract exception that delegates method" do
     assert_type(<<-CRYSTAL) { int32 }
-      require "prelude"
-
       class Object
         def foo
           bar(1)
@@ -446,8 +444,6 @@ describe "Semantic: exception" do
 
   it "doesn't consider vars as nilable inside else (#610)" do
     assert_type(<<-CRYSTAL) { int32 }
-      require "prelude"
-
       x = 1
       begin
         a = 1
@@ -547,8 +543,6 @@ describe "Semantic: exception" do
 
   it "marks instance variable as nilable if assigned inside rescue inside initialize" do
     assert_error <<-CRYSTAL, "instance variable '@x' of Foo must be Int32, not Nil"
-      require "prelude"
-
       class Coco < Exception
         def initialize(@x : Foo)
         end
@@ -643,6 +637,22 @@ describe "Semantic: exception" do
       CRYSTAL
     program = result.program
     program.vars["foo"].type.should be(program.nilable program.int32)
+  end
+
+  it "preserves nil-if-read from the body when rescue assigns the variable (#15760)" do
+    result = assert_type(<<-CRYSTAL) { nilable bool }
+      if true
+        x = false
+      end
+
+      begin
+      rescue
+        x = false
+      end
+
+      x
+      CRYSTAL
+    result.program.vars["x"].type.should eq(result.program.nilable(result.program.bool))
   end
 
   it "drops previous nilability when both body and rescue assign the variable" do
