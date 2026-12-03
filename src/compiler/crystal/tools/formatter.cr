@@ -2737,7 +2737,8 @@ module Crystal
         write "("
         has_parentheses = true
         has_newlines, found_comment, _ = format_call_args(node, true, base_indent)
-        found_comment ||= skip_space
+        # `skip_space` changes the indent itself after a backslash-newline
+        found_comment ||= @token.passed_backslash_newline ? skip_space : skip_space(base_indent + 2)
         if @token.type.newline?
           ends_with_newline = true
         end
@@ -2772,6 +2773,10 @@ module Crystal
             else
               write "," if !@token.type.op_rparen? # foo(1, &.foo) case
             end
+          elsif !has_args && @wrote_newline && !@token.type.op_rparen? # foo( # comment ↵  &.foo) case
+            found_comment = false
+            block_indent += 2
+            write_indent(block_indent)
           end
           if @token.type.op_rparen?
             if ends_with_newline
@@ -2908,7 +2913,8 @@ module Crystal
         write_token :OP_COMMA
         found_comment = skip_space(needed_indent)
         if found_comment || @token.type.newline?
-          write_indent(needed_indent) unless @last_is_heredoc
+          # Without a comment, `format_args` handles the newline after a heredoc
+          write_indent(needed_indent) if found_comment || !@last_is_heredoc
         else
           write " "
         end
@@ -2918,7 +2924,7 @@ module Crystal
     end
 
     def format_block_arg(block_arg, needed_indent)
-      skip_space_or_newline
+      skip_space_or_newline(needed_indent)
       if @token.type.op_comma?
         write ","
         next_token
@@ -2933,6 +2939,10 @@ module Crystal
         else
           write " "
         end
+      elsif @wrote_newline
+        # A comment before the only argument already ended the line
+        write_indent(needed_indent)
+        has_newlines = true
       end
       skip_space_or_newline
       write_token :OP_AMP
@@ -2981,7 +2991,11 @@ module Crystal
 
     def format_parenthesized_args(args, named_args = nil)
       write "("
-      next_token_skip_space
+      next_token
+
+      # A comment before the first argument is handled by `format_args`
+      skip_space if (args.empty? && !named_args) || @token.passed_backslash_newline
+
       has_newlines, found_comment, _ = format_args args, true, named_args: named_args
       skip_space
       ends_with_newline = false
@@ -3074,8 +3088,13 @@ module Crystal
             write " "
             accept body
           end
-          skip_space_or_newline
-          write " "
+          skip_space_or_newline(@indent + 2)
+          if @wrote_newline
+            # A heredoc or comment already ended the line
+            write_indent
+          else
+            write " "
+          end
         end
         write_token :OP_RCURLY
       else

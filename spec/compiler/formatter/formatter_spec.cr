@@ -2725,6 +2725,36 @@ describe Crystal::Formatter do
   assert_format "foo(\n  <<-HEREDOC, # fox\n  foo\n  HEREDOC\n  &block\n)"
   assert_format "foo(\n  <<-HEREDOC,\n  foo\n  HEREDOC\n  # fox\n  &block\n)"
 
+  # named argument after a heredoc followed by a comment
+  assert_format "foo(\n  <<-HEREDOC, # fox\n  foo\n  HEREDOC\n  a: 1,\n)"
+  assert_format "foo(\n  <<-HEREDOC, # fox\n  foo\n  HEREDOC\n  a: 1,\n  &.bar\n)"
+  assert_format "if 1\n  foo(\n    <<-HEREDOC, # fox\n    foo\n    HEREDOC\n    a: 1,\n  )\nend"
+
+  # closing brace of a block after a line ended by its body
+  assert_format "foo { <<-HEREDOC\n  foo\n  HEREDOC\n}"
+  assert_format "if 1\n  foo { <<-HEREDOC\n    foo\n    HEREDOC\n  }\nend"
+  assert_format "foo { 1 # fox\n}"
+  assert_format "foo { 1 # fox\n  # bar\n}"
+
+  # comment before a block argument without other arguments
+  assert_format "foo( # fox\n  &block\n)"
+  assert_format "foo( # fox\n  # bar\n  &block\n)"
+  assert_format "foo( # fox\n  &block)"
+  assert_format "if 1\n  foo( # fox\n    &block\n  )\nend"
+  assert_format "foo( # fox\n  &.bar\n)"
+  assert_format "foo( # fox\n  # bar\n  &.bar\n)"
+  assert_format "foo( # fox\n  &.bar)"
+  assert_format "if 1\n  foo( # fox\n    &.bar\n  )\nend"
+  assert_format "if 1\n  foo( # fox\n    &.bar)\nend"
+
+  # comment before the first argument of `yield` and annotations
+  assert_format "yield( # fox\n  1,\n  2,\n)"
+  assert_format "yield( # fox\n  # bar\n  1\n)"
+  assert_format "yield( # fox\n  <<-HEREDOC,\n  foo\n  HEREDOC\n)"
+  assert_format "if 1\n  yield( # fox\n    1\n  )\nend"
+  assert_format "@[Foo( # fox\n  1,\n)]\ndef foo\nend"
+  assert_format "@[Foo( # fox\n  a: 1,\n)]\ndef foo\nend"
+
   assert_format <<-CRYSTAL,
     def foo
       {% if flag?(:foo) %}
