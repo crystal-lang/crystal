@@ -25,9 +25,9 @@ jobs:
           ref: master
           persist-credentials: false
 
-      - uses: cachix/install-nix-action@v31.11.5
+      - uses: cachix/install-nix-action@v32.1.0
 
-      - uses: cachix/cachix-action@v17
+      - uses: cachix/cachix-action@v18
         with:
           name: devenv
 
