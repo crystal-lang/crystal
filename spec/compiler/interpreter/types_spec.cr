@@ -18,23 +18,27 @@ describe Crystal::Repl::Interpreter do
     end
 
     it "interprets class for virtual_type type" do
-      interpret(<<-CRYSTAL, prelude: "prelude").should eq(%("Bar"))
+      interpret(<<-CRYSTAL).should eq("Bar")
+          #{def_class_name}
+
           class Foo; end
           class Bar < Foo; end
 
           bar = Bar.new || Foo.new
-          bar.class.to_s
+          bar.class.name
         CRYSTAL
     end
 
     it "interprets class for virtual_type type (struct)" do
-      interpret(<<-CRYSTAL, prelude: "prelude").should eq(%("Baz"))
+      interpret(<<-CRYSTAL).should eq("Baz")
+          #{def_class_name}
+
           abstract struct Foo; end
           struct Bar < Foo; end
           struct Baz < Foo; end
 
           baz = Baz.new || Bar.new
-          baz.class.to_s
+          baz.class.name
         CRYSTAL
     end
 
@@ -120,7 +124,7 @@ describe Crystal::Repl::Interpreter do
     end
 
     it "interprets class_crystal_instance_type_id" do
-      interpret(<<-CRYSTAL, prelude: "prelude").should eq("true")
+      interpret(<<-CRYSTAL).should be_true
         class Foo
         end
 

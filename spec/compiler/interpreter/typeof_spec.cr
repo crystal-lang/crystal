@@ -14,7 +14,9 @@ describe Crystal::Repl::Interpreter do
     end
 
     it "interprets typeof virtual type" do
-      interpret(<<-CRYSTAL, prelude: "prelude").should eq(%("Foo"))
+      interpret(<<-CRYSTAL).should eq("Foo")
+        #{def_class_name}
+
         abstract class Foo
         end
 
@@ -25,7 +27,7 @@ describe Crystal::Repl::Interpreter do
         end
 
         foo = Baz.new.as(Foo)
-        typeof(foo).to_s
+        typeof(foo).name
       CRYSTAL
     end
   end
