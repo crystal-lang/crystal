@@ -127,17 +127,21 @@ class Crystal::Repl::Compiler
         put_i32 type_id(owner), node: node
       end
     when "class_crystal_instance_type_id"
-      type =
-        if obj
-          discard_value(obj)
-          obj.type
-        else
-          scope
-        end
+      unless @wants_value
+        discard_value obj if obj
+        return
+      end
 
-      return unless @wants_value
+      type = obj ? obj.type : scope
 
-      put_i32 type_id(type.instance_type), node: node
+      case type
+      when VirtualMetaclassType
+        request_obj_or_self_and_cast_if_needed(node, obj, owner)
+        put_instance_type node: node
+      else
+        discard_value obj if obj
+        put_type type.instance_type, node: node
+      end
     when "allocate"
       type =
         if obj
