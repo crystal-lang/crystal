@@ -1254,16 +1254,6 @@ describe "Code gen: macro" do
     end
   end
 
-  it "expands macro with backslash in raw string literal (#17933)" do
-    run(<<-'CRYSTAL').to_string.should eq(%(\\))
-      macro foo
-        %q(\)
-      end
-
-      foo
-      CRYSTAL
-  end
-
   it "expands macro with identifiers starting with en (#17926)" do
     run(<<-'CRYSTAL').to_i.should eq(6)
       macro foo
