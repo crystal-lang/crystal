@@ -1,6 +1,11 @@
 require "./codegen"
+require "./def_body_complexity"
 
 class Crystal::CodeGenVisitor
+  private AUTO_INLINE_THRESHOLD = 5
+
+  @cross_module_inlinable = Hash(Def, Bool).new.compare_by_identity
+
   def typed_fun?(mod : LLVM::Module, name : String) : LLVMTypedFunction?
     if func = mod.functions[name]?
       LLVMTypedFunction.new(@fun_types[{mod, name}], func)
@@ -58,7 +63,13 @@ class Crystal::CodeGenVisitor
   end
 
   private def cross_module_inlinable_def?(target_def)
-    !@single_module && !@program.optimization_mode.o0? && !@debug.variables? && target_def.always_inline?
+    return false if @single_module || @program.optimization_mode.o0? || @debug.variables?
+    return false if target_def.no_inline?
+    return true if target_def.always_inline?
+
+    @cross_module_inlinable.put_if_absent(target_def) do
+      DefBodyComplexity.calculate(target_def) <= AUTO_INLINE_THRESHOLD
+    end
   end
 
   def main_fun(name)
