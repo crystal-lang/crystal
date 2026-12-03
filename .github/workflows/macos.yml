@@ -27,12 +27,12 @@ jobs:
         with:
           persist-credentials: false
 
-      - uses: cachix/install-nix-action@v31.11.5
+      - uses: cachix/install-nix-action@v32.1.0
         with:
           extra_nix_config: |
             experimental-features = nix-command
 
-      - uses: cachix/cachix-action@v17
+      - uses: cachix/cachix-action@v18
         with:
           name: crystal-lang-ci
           authToken: "${{ secrets.CACHIX_AUTH_TOKEN }}"
@@ -61,12 +61,12 @@ jobs:
         with:
           persist-credentials: false
 
-      - uses: cachix/install-nix-action@v31.11.5
+      - uses: cachix/install-nix-action@v32.1.0
         with:
           extra_nix_config: |
             experimental-features = nix-command
 
-      - uses: cachix/cachix-action@v17
+      - uses: cachix/cachix-action@v18
         with:
           name: crystal-lang-ci
           authToken: "${{ secrets.CACHIX_AUTH_TOKEN }}"

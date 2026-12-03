@@ -61,7 +61,7 @@ jobs:
           git config --global core.autocrlf false
 
       - name: Enable Developer Command Prompt
-        uses: TheMrMilchmann/setup-msvc-dev@v4.1.0
+        uses: TheMrMilchmann/setup-msvc-dev@v4.1.1
         with:
           arch: ${{ env.WIN_ARCH }}
 
@@ -122,7 +122,7 @@ jobs:
         run: git config --global core.autocrlf false
 
       - name: Enable Developer Command Prompt
-        uses: TheMrMilchmann/setup-msvc-dev@v4.1.0
+        uses: TheMrMilchmann/setup-msvc-dev@v4.1.1
         with:
           arch: ${{ env.WIN_ARCH }}
 
