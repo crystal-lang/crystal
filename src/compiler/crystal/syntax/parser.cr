@@ -3573,16 +3573,24 @@ module Crystal
         end
         next_token_skip_space
         check :OP_PERCENT_RCURLY
+        source_start = current_pos
 
         macro_state.control_nest += 1
         body, end_location = parse_macro_body(start_location, macro_state)
         macro_state.control_nest -= 1
 
         check_ident :end
+        # The source so far ends with the `{% end` that closes the block
+        source = string_range(source_start, current_pos).sub(/\{%\s*end\z/, "")
         next_token_skip_space
         check :OP_PERCENT_RCURLY
 
-        return MacroVerbatim.new(body).at(location).at_end(token_end_location)
+        # Like the lexer, skip the whitespace after `%}\`
+        if source.starts_with?('\\') && source[1]?.try(&.ascii_whitespace?)
+          source = source.lchop.lstrip
+        end
+
+        return MacroVerbatim.new(body, source).at(location).at_end(token_end_location)
       else
         # will be parsed as a normal expression
       end
