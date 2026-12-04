@@ -107,7 +107,7 @@ class Crystal::Repl::Compiler
         discard_value obj
         return unless @wants_value
 
-        put_type type, node: node
+        put_type type.metaclass, node: node
       end
     when "object_crystal_type_id"
       unless @wants_value

@@ -1004,4 +1004,15 @@ describe "Semantic: lib" do
       {% end %}
       CRYSTAL
   end
+
+  it "doesn't error if defining the same variadic lib fun twice" do
+    assert_type(<<-CRYSTAL) { int64 }
+      lib LibFoo
+        fun foo(x : Int32, ...) : Int64
+        fun foo(x : Int32, ...) : Int64
+      end
+
+      LibFoo.foo(1)
+      CRYSTAL
+  end
 end
