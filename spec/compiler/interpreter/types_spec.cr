@@ -10,7 +10,7 @@ describe Crystal::Repl::Interpreter do
 
     it "interprets class for non-union type" do
       context, repl_value = interpret_with_context("1.class")
-      repl_value.value.should eq(context.program.int32)
+      repl_value.value.should eq(context.program.int32.metaclass)
     end
 
     it "discards class for non-union type" do
@@ -98,6 +98,26 @@ describe Crystal::Repl::Interpreter do
         e = E.new(A.new)
         base = e.@base
         base.class.name
+        CRYSTAL
+    end
+
+    it "interprets class followed by upcast to virtual metaclass" do
+      interpret(<<-CRYSTAL).should be_true
+        class Class
+          def ==(other : Class) : Bool
+            crystal_type_id == other.crystal_type_id
+          end
+        end
+
+        class Foo
+        end
+
+        class Bar < Foo
+        end
+
+        bar = Bar.as(Foo.class)
+        bar2 = Bar.new.class.as(Foo.class)
+        bar2 == bar && bar2 == Bar
         CRYSTAL
     end
 

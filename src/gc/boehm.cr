@@ -51,7 +51,9 @@ require "crystal/tracing"
 lib LibGC
   {% unless flag?(:win32) %}
     {% pkg_config_name = ((ann = LibGC.annotations(Link).find(&.["pkg_config"])) && ann["pkg_config"]) || ((ann = LibGC.annotations(Link).find(&.[0])) && ann[0]) %}
-    VERSION = {{ `pkg-config #{pkg_config_name} --silence-errors --modversion || printf "0.0.0"`.chomp.stringify }}
+    # this has to be wrapped in `sh -c` since on a Windows host the compiler
+    # passes the command string to `LibC.CreateProcessW`
+    VERSION = {{ `sh -c 'pkg-config #{pkg_config_name} --silence-errors --modversion || printf "0.0.0"'`.chomp.stringify }}
   {% end %}
 
   alias Int = LibC::Int
