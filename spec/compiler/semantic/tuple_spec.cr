@@ -381,7 +381,21 @@ describe "Semantic: tuples" do
 
   it "errors on recursive splat expansion (1) (#361)" do
     assert_error <<-CRYSTAL, "recursive splat expansion"
-      require "prelude"
+      require "compiler_spec_prelude"
+
+      struct Tuple
+        def to_a : Array(Union(*T))
+          to_a(&.as(Union(*T)))
+        end
+
+        def to_a(& : Union(*T) -> U) forall U
+          buffer = Array(U).new(size)
+          {% for i in 0...T.size %}
+            buffer.push yield self[{{i}}]
+          {% end %}
+          buffer
+        end
+      end
 
       def foo(type, *args)
         foo 1, args.to_a
@@ -473,7 +487,7 @@ describe "Semantic: tuples" do
 
   it "accepts tuple covariance in array" do
     assert_type(<<-CRYSTAL) { tuple_of [types["Foo"].virtual_type!, types["Foo"].virtual_type!] }
-      require "prelude"
+      require "compiler_spec_prelude"
 
       class Foo
       end
@@ -546,7 +560,7 @@ describe "Semantic: tuples" do
 
   it "errors on tuple too big (#3816)" do
     assert_error <<-CRYSTAL, "tuple size cannot be greater than 300 (size is 302)"
-      require "prelude"
+      require "compiler_spec_prelude/tuple"
 
       pos = {0, 0}
       while true
@@ -579,7 +593,7 @@ describe "Semantic: tuples" do
 
   it "doesn't crash on tuple in not executed block (#6718)" do
     assert_type(<<-CRYSTAL) { nil_type }
-      require "prelude"
+      require "compiler_spec_prelude"
 
       def pending(&block)
       end

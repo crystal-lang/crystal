@@ -6,7 +6,7 @@ describe "Semantic: NoReturn" do
   end
 
   it "types raise as NoReturn" do
-    assert_type("require \"prelude\"; raise \"foo\"") { no_return }
+    assert_type(%(require "compiler_spec_prelude"; raise "foo")) { no_return }
   end
 
   it "types union of NoReturn and something else" do
@@ -24,7 +24,7 @@ describe "Semantic: NoReturn" do
   it "assumes if condition's type filters when else is no return" do
     assert_type(<<-CRYSTAL) { int32 }
       lib LibC
-        fun exit : NoReturn
+        fun abort : NoReturn
       end
 
       class Foo
@@ -34,7 +34,7 @@ describe "Semantic: NoReturn" do
       end
 
       foo = Foo.new || nil
-      LibC.exit unless foo
+      LibC.abort unless foo
 
       foo.foo
       CRYSTAL
@@ -42,7 +42,7 @@ describe "Semantic: NoReturn" do
 
   it "computes NoReturn in a lazy way inside if then (#314) (1)" do
     assert_type(<<-CRYSTAL) { union_of(int32, string) }
-      require "prelude"
+      require "compiler_spec_prelude"
 
       a = 1
       b = 1
@@ -64,7 +64,7 @@ describe "Semantic: NoReturn" do
 
   it "computes NoReturn in a lazy way inside if then (#314) (2)" do
     assert_type(<<-CRYSTAL) { int32 }
-      require "prelude"
+      require "compiler_spec_prelude"
 
       a = 1
       b = 1
@@ -85,7 +85,7 @@ describe "Semantic: NoReturn" do
 
   it "computes NoReturn in a lazy way inside if then (#314) (3)" do
     assert_type(<<-CRYSTAL) { nilable(string) }
-      require "prelude"
+      require "compiler_spec_prelude"
 
       a = 1
       c = nil
@@ -111,7 +111,7 @@ describe "Semantic: NoReturn" do
 
   it "computes NoReturn in a lazy way inside if then (#314) (4)" do
     assert_type(<<-CRYSTAL) { nil_type }
-      require "prelude"
+      require "compiler_spec_prelude"
 
       a = 1
       c = nil
@@ -135,8 +135,13 @@ describe "Semantic: NoReturn" do
   end
 
   it "computes NoReturn in a lazy way inside if then (#314) (5)" do
-    assert_error <<-CRYSTAL, "undefined method 'size' for Nil"
-      require "prelude"
+    assert_error <<-CRYSTAL, "undefined method 'coco' for Nil"
+      require "compiler_spec_prelude"
+
+      struct Foo
+        def coco
+        end
+      end
 
       a = 1
       x = nil
@@ -145,10 +150,10 @@ describe "Semantic: NoReturn" do
         if a == 1
           x.not_nil!
         else
-          b = "hello"
+          b = Foo.new
         end
 
-        b.size
+        b.coco
 
         b = nil
 
@@ -160,7 +165,7 @@ describe "Semantic: NoReturn" do
 
   it "computes NoReturn in a lazy way inside if else (#314) (1)" do
     assert_type(<<-CRYSTAL) { union_of(int32, string) }
-      require "prelude"
+      require "compiler_spec_prelude"
 
       a = 1
       b = 1
@@ -183,7 +188,7 @@ describe "Semantic: NoReturn" do
 
   it "computes NoReturn in a lazy way inside if else (#314) (2)" do
     assert_type(<<-CRYSTAL) { int32 }
-      require "prelude"
+      require "compiler_spec_prelude"
 
       a = 1
       b = 1
@@ -205,7 +210,7 @@ describe "Semantic: NoReturn" do
 
   it "computes NoReturn in a lazy way inside if else (#314) (3)" do
     assert_type(<<-CRYSTAL) { nilable(string) }
-      require "prelude"
+      require "compiler_spec_prelude"
 
       a = 1
       c = nil
@@ -232,7 +237,7 @@ describe "Semantic: NoReturn" do
 
   it "computes NoReturn in a lazy way inside if else (#314) (4)" do
     assert_type(<<-CRYSTAL) { nil_type }
-      require "prelude"
+      require "compiler_spec_prelude"
 
       a = 1
       c = nil
@@ -257,20 +262,25 @@ describe "Semantic: NoReturn" do
   end
 
   it "computes NoReturn in a lazy way inside if else (#314) (5)" do
-    assert_error <<-CRYSTAL, "undefined method 'size' for Nil"
-      require "prelude"
+    assert_error <<-CRYSTAL, "undefined method 'coco' for Nil"
+      require "compiler_spec_prelude"
+
+      struct Foo
+        def coco
+        end
+      end
 
       a = 1
       x = nil
 
       while a < 10
         if a == 1
-          b = "hello"
+          b = Foo.new
         else
           x.not_nil!
         end
 
-        b.size
+        b.coco
 
         b = nil
 
@@ -320,9 +330,11 @@ describe "Semantic: NoReturn" do
 
   it "types as NoReturn if typeof(exp)'s exp is NoReturn" do
     assert_type(<<-CRYSTAL) { no_return.metaclass }
-      require "prelude"
+      lib LibC
+        fun abort : NoReturn
+      end
 
-      typeof(raise("").foo)
+      typeof(LibC.abort.foo)
       CRYSTAL
   end
 

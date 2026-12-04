@@ -158,19 +158,19 @@ describe "Code gen: tuple" do
   end
 
   it "codegens tuple [3..2]?" do
-    run("#{range_new}; {1, true}[3..2]?.nil?").to_b.should be_true
+    run(%(#{range_new}; {1, true}[3..2]?.nil?)).to_b.should be_true
   end
 
   it "codegens tuple [-3..2]?" do
-    run("#{range_new}; {1, true}[-3..2]?.nil?").to_b.should be_true
+    run(%(#{range_new}; {1, true}[-3..2]?.nil?)).to_b.should be_true
   end
 
   it "codegens tuple metaclass [0..0]" do
-    run("#{range_new}; Tuple(Int32, Char)[0..0].is_a?(Tuple(Int32).class)").to_b.should be_true
+    run(%(#{range_new}; Tuple(Int32, Char)[0..0].is_a?(Tuple(Int32).class))).to_b.should be_true
   end
 
   it "codegens tuple metaclass [0..1]" do
-    run("#{range_new}; Tuple(Int32, Char)[0..1].is_a?(Tuple(Int32, Char).class)").to_b.should be_true
+    run(%(#{range_new}; Tuple(Int32, Char)[0..1].is_a?(Tuple(Int32, Char).class))).to_b.should be_true
   end
 
   it "codegens tuple metaclass [1..0]" do
@@ -186,7 +186,7 @@ describe "Code gen: tuple" do
   end
 
   it "codegens tuple metaclass [3..2]?" do
-    run("#{range_new}; Tuple(Int32, Char)[3..2]?.nil?").to_b.should be_true
+    run(%(#{range_new}; Tuple(Int32, Char)[3..2]?.nil?)).to_b.should be_true
   end
 
   it "codegens splats inside tuples" do
@@ -250,7 +250,8 @@ describe "Code gen: tuple" do
 
   it "codegens tuple union (bug because union size was computed incorrectly)" do
     run(<<-CRYSTAL).to_i.should eq(1)
-      require "prelude"
+      require "compiler_spec_prelude"
+
       x = 1 == 1 ? {1, 1, 1} : {1}
       i = 2
       x[i]
@@ -515,7 +516,7 @@ describe "Code gen: tuple" do
 
   it "downcasts union to mixed union with mixed tuple types" do
     run(<<-CRYSTAL).to_i.should eq(1)
-      require "prelude"
+      require "compiler_spec_prelude"
 
       t = {1} || 2 || {true}
       t = {1} || 2

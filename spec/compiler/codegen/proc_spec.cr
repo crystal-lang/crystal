@@ -52,7 +52,8 @@ describe "Code gen: proc" do
 
   it "call proc pointer of instance method that raises" do
     run(<<-CRYSTAL).to_i.should eq(1)
-      require "prelude"
+      require "compiler_spec_prelude"
+
       class Foo
         def coco
           raise "foo"
@@ -61,7 +62,9 @@ describe "Code gen: proc" do
 
       foo = Foo.new
       f = ->foo.coco
-      f.call rescue 1
+      result = f.call rescue 1
+
+      result
       CRYSTAL
   end
 
@@ -173,7 +176,7 @@ describe "Code gen: proc" do
 
   it "allows passing proc type to C automatically" do
     run(<<-CRYSTAL).to_i.should eq(1)
-      require "prelude"
+      require "compiler_spec_prelude"
 
       lib LibC
         fun qsort(base : Void*, nel : LibC::SizeT, width : LibC::SizeT, callback : (Void*, Void* -> Int32))
@@ -181,9 +184,9 @@ describe "Code gen: proc" do
 
       ary = [3, 1, 4, 2]
       LibC.qsort(ary.to_unsafe.as(Void*), LibC::SizeT.new(ary.size), LibC::SizeT.new(sizeof(Int32)), ->(a : Void*, b : Void*) {
-        a = a.as(Int32*)
-        b = b.as(Int32*)
-        a.value <=> b.value
+        a = a.as(Int32*).value
+        b = b.as(Int32*).value
+        a > b ? 1 : (a < b ? -1 : 0)
       })
       ary[0]
       CRYSTAL
@@ -568,7 +571,7 @@ describe "Code gen: proc" do
 
   it "codegens proc that accepts array of type" do
     run(<<-CRYSTAL).to_i.should eq(2)
-      require "prelude"
+      require "compiler_spec_prelude"
 
       class Foo
         def foo
@@ -708,7 +711,7 @@ describe "Code gen: proc" do
 
   it "codegens proc to implicit self in constant (#647)" do
     run(<<-CRYSTAL).to_i.should eq(1)
-      require "prelude"
+      require "compiler_spec_prelude/once"
 
       module Foo
         def self.blah
@@ -768,7 +771,7 @@ describe "Code gen: proc" do
 
   it "uses alias of proc with virtual type (#1347)" do
     run(<<-CRYSTAL).to_i.should eq(2)
-      require "prelude"
+      require "compiler_spec_prelude"
 
       class Class1
         def foo
@@ -961,7 +964,7 @@ describe "Code gen: proc" do
 
   it "calls function pointer" do
     run(<<-CRYSTAL).to_i.should eq(2)
-      require "prelude"
+      require "compiler_spec_prelude"
 
       fun foo(f : Int32 -> Int32) : Int32
         f.call(1)
@@ -1041,8 +1044,8 @@ describe "Code gen: proc" do
   end
 
   it "raises if returning closure from top-level fun (#14691)" do
-    run(<<-CRYSTAL).to_b.should be_true
-      require "prelude"
+    run(<<-CRYSTAL).to_i.should eq(1)
+      require "compiler_spec_prelude"
 
       @[Raises]
       fun foo(x : Int32) : -> Int32
@@ -1051,10 +1054,11 @@ describe "Code gen: proc" do
 
       begin
         foo(1)
+        0
       rescue
-        true
+        1
       else
-        false
+        2
       end
       CRYSTAL
   end

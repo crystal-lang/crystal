@@ -24,13 +24,13 @@ describe "Code gen: multi assign" do
 
     it "doesn't raise if value size in 1 to n assignment doesn't match target count" do
       run(<<-CRYSTAL).to_i.should eq(4)
-        require "prelude"
+        require "compiler_spec_prelude"
 
         begin
           a, b = [1, 2, 3]
           4
         rescue ex : Exception
-          raise ex unless ex.message == "Multiple assignment count mismatch"
+          raise ex unless (ex.message || "") == "Multiple assignment count mismatch"
           5
         end
         CRYSTAL
@@ -40,7 +40,7 @@ describe "Code gen: multi assign" do
   context "strict_multi_assign" do
     it "supports 1 to n assignment" do
       run(<<-CRYSTAL, flags: %w(strict_multi_assign)).to_i.should eq(123)
-        require "prelude"
+        require "compiler_spec_prelude"
 
         class Foo
           include Indexable(Int32)
@@ -61,13 +61,13 @@ describe "Code gen: multi assign" do
 
     it "raises if value size in 1 to n assignment doesn't match target count" do
       run(<<-CRYSTAL, flags: %w(strict_multi_assign)).to_i.should eq(5)
-        require "prelude"
+        require "compiler_spec_prelude"
 
         begin
           a, b = [1, 2, 3]
           4
         rescue ex : Exception
-          raise ex unless ex.message == "Multiple assignment count mismatch"
+          raise ex unless (ex.message || "") == "Multiple assignment count mismatch"
           5
         end
         CRYSTAL
@@ -130,7 +130,7 @@ describe "Code gen: multi assign" do
 
   it "supports 1 to n assignment, with splat on left-hand side (1)" do
     run(<<-CRYSTAL).to_i.should eq(12345)
-      require "prelude"
+      require "compiler_spec_prelude"
 
       a, *b, c = {1, 2, 3, 4, 5}
       a &* 10000 &+ b[0] &* 1000 &+ b[1] &* 100 &+ b[2] &* 10 &+ c
@@ -159,7 +159,7 @@ describe "Code gen: multi assign" do
 
   it "supports 1 to n assignment, splat is empty (1)" do
     run(<<-CRYSTAL).to_b.should be_true
-      require "prelude"
+      require "compiler_spec_prelude"
 
       _, *x, _ = {1, 2}
       x.is_a?(Tuple())
@@ -189,21 +189,21 @@ describe "Code gen: multi assign" do
   end
 
   it "supports 1 to n assignment, raises if too short" do
-    run(<<-CRYSTAL).to_b.should be_true
-      require "prelude"
+    run(<<-CRYSTAL).to_string.should eq("Multiple assignment count mismatch")
+      require "compiler_spec_prelude"
 
       begin
         a, *b, c = [1]
-        false
+        ""
       rescue ex : IndexError
-        ex.message == "Multiple assignment count mismatch"
+        ex.message || ""
       end
       CRYSTAL
   end
 
   it "supports 1 to n assignment, raises if out of bounds (1)" do
     run(<<-CRYSTAL).to_b.should be_true
-      require "prelude"
+      require "compiler_spec_prelude"
 
       begin
         *a, b, c = [1]
@@ -216,7 +216,7 @@ describe "Code gen: multi assign" do
 
   it "supports 1 to n assignment, raises if out of bounds (2)" do
     run(<<-CRYSTAL).to_b.should be_true
-      require "prelude"
+      require "compiler_spec_prelude"
 
       begin
         a, b, *c = [1]

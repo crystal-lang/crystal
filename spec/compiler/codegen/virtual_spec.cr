@@ -182,7 +182,11 @@ describe "Code gen: virtual type" do
 
   it "codegens call to Object#to_s from virtual type" do
     run(<<-CRYSTAL)
-      require "prelude"
+      class Object
+        def to_s
+          {{ @type.name }}
+        end
+      end
 
       class Foo
       end
@@ -197,7 +201,11 @@ describe "Code gen: virtual type" do
 
   it "codegens call to Object#to_s from nilable type" do
     run(<<-CRYSTAL)
-      require "prelude"
+      class Object
+        def to_s
+          {{ @type.name }}
+        end
+      end
 
       class Foo
       end
@@ -255,7 +263,11 @@ describe "Code gen: virtual type" do
 
   it "initializes ivars to nil even if object never instantiated" do
     run(<<-CRYSTAL)
-      require "prelude"
+      class Object
+        def to_s
+          {{ @type.name }}
+        end
+      end
 
       class Ref
       end
@@ -288,6 +300,7 @@ describe "Code gen: virtual type" do
 
       f = Foo.new || Bar.new
       f.foo
+      nil
       CRYSTAL
   end
 
@@ -649,7 +662,7 @@ describe "Code gen: virtual type" do
 
   it "codegens new for virtual class with one type" do
     run(<<-CRYSTAL).to_i.should eq(123)
-      require "prelude"
+      require "compiler_spec_prelude"
 
       abstract class Foo
       end
@@ -668,7 +681,7 @@ describe "Code gen: virtual type" do
 
   it "codegens new for virtual class with two types" do
     run(<<-CRYSTAL).to_i.should eq(456)
-      require "prelude"
+      require "compiler_spec_prelude"
 
       abstract class Foo
       end
@@ -694,7 +707,7 @@ describe "Code gen: virtual type" do
 
   it "codegens new for new on virtual abstract class (#3835)" do
     run(<<-CRYSTAL).to_string.should eq("Can't instantiate abstract class Foo")
-      require "prelude"
+      require "compiler_spec_prelude"
 
       abstract class Foo
       end
@@ -709,7 +722,7 @@ describe "Code gen: virtual type" do
         (Foo || Bar).new
         ""
       rescue ex
-        ex.message.not_nil!
+        ex.message || ""
       end
       CRYSTAL
   end

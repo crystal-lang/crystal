@@ -573,7 +573,7 @@ describe "Semantic: proc" do
 
   it "uses array argument of proc arg (1)" do
     assert_type(<<-CRYSTAL) { nil_type }
-      require "prelude"
+      require "compiler_spec_prelude"
 
       class Foo
       end
@@ -592,7 +592,7 @@ describe "Semantic: proc" do
 
   it "uses array argument of proc arg (2)" do
     assert_type(<<-CRYSTAL) { proc_of(array_of(types["Foo"].virtual_type), types["Foo"].virtual_type) }
-      require "prelude"
+      require "compiler_spec_prelude"
 
       class Foo
       end
@@ -612,13 +612,15 @@ describe "Semantic: proc" do
 
   it "uses array argument of proc arg (3)" do
     assert_type(<<-CRYSTAL) { proc_of(array_of(types["Foo"].virtual_type), types["Foo"].virtual_type) }
-      require "prelude"
+      require "compiler_spec_prelude"
 
       class Foo
       end
 
       class Bar < Foo
-        getter value
+        def value
+          @value
+        end
 
         def initialize(@value : Int32)
         end
@@ -653,7 +655,7 @@ describe "Semantic: proc" do
 
   it "doesn't let passing an non-covariant generic argument" do
     assert_error <<-CRYSTAL, "no overload matches"
-      require "prelude"
+      require "compiler_spec_prelude"
 
       class Foo
       end

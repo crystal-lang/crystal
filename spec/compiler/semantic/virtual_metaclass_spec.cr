@@ -35,7 +35,7 @@ describe "Semantic: virtual metaclass" do
 
   it "allows allocating virtual type when base class is abstract" do
     assert_type(<<-CRYSTAL) { types["Foo"].virtual_type }
-      require "prelude"
+      require "compiler_spec_prelude"
 
       abstract class Foo
       end
@@ -53,7 +53,7 @@ describe "Semantic: virtual metaclass" do
 
   it "yields virtual type in block arg if class is abstract" do
     assert_type(<<-CRYSTAL) { array_of(types["Foo"].virtual_type) }
-      require "prelude"
+      require "compiler_spec_prelude"
 
       abstract class Foo
         def clone

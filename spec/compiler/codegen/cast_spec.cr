@@ -21,7 +21,7 @@ describe "Code gen: cast" do
 
   it "casts from int to int" do
     run(<<-CRYSTAL).to_i.should eq(1)
-      require "prelude"
+      require "compiler_spec_prelude"
 
       a = 1
       b = a.as(Int32)
@@ -31,7 +31,7 @@ describe "Code gen: cast" do
 
   it "casts from union to single type" do
     run(<<-CRYSTAL).to_i.should eq(1)
-      require "prelude"
+      require "compiler_spec_prelude"
 
       a = 1 || 'a'
       b = a.as(Int32)
@@ -40,22 +40,17 @@ describe "Code gen: cast" do
   end
 
   it "casts from union to single type raises TypeCastError" do
-    run(<<-CRYSTAL).to_b.should be_true
-      require "prelude"
-
+    result = link_and_run(<<-CRYSTAL, prelude: "compiler_spec_prelude/main")
       a = 1 || 'a'
-      begin
-        a.as(Char)
-        false
-      rescue ex
-        ex.message.not_nil!.includes?("Cast from Int32 to Char failed") && (ex.class == TypeCastError)
-      end
+      a.as(Char)
       CRYSTAL
+    result.status.exit_code.should eq(1)
+    result.output.should contain("TypeCastError: Cast from Int32 to Char failed")
   end
 
   it "casts from union to another union" do
     run(<<-CRYSTAL).to_i.should eq(1)
-      require "prelude"
+      require "compiler_spec_prelude"
 
       a = 1 || 1.5 || 'a'
       b = a.as(Int32 | Float64)
@@ -64,43 +59,46 @@ describe "Code gen: cast" do
   end
 
   it "casts from union to another union raises TypeCastError" do
-    run(<<-CRYSTAL).to_b.should be_true
-      require "prelude"
+    result = link_and_run(<<-CRYSTAL, prelude: "compiler_spec_prelude/main")
+      require "compiler_spec_prelude"
 
       a = 1 || 1.5 || 'a'
-      begin
-        a.as(Float64 | Char)
-        false
-      rescue ex
-        ex.message.not_nil!.includes?("Cast from Int32 to (Char | Float64) failed") && (ex.class == TypeCastError)
-      end
+      a.as(Float64 | Char)
       CRYSTAL
+    result.status.exit_code.should eq(1)
+    result.output.should contain("TypeCastError: Cast from Int32 to (Char | Float64) failed")
   end
 
   it "upcasts from union to union with different alignment" do
     run(<<-CRYSTAL).to_i.should eq(1)
-      require "prelude"
+      require "compiler_spec_prelude"
 
       a = 1 || 2_i64
-      a.as(Int32 | Int64 | Int128)
+      x = a.as(Int32 | Int64 | Int128)
+
+      x.to_i32
       CRYSTAL
   end
 
   it "downcasts from union to union with different alignment" do
     run(<<-CRYSTAL).to_i.should eq(1)
-      require "prelude"
+      require "compiler_spec_prelude"
 
       a = 1 || 2_i64 || 3_i128
-      a.as(Int32 | Int64)
+      x = a.as(Int32 | Int64)
+
+      x.to_i32
       CRYSTAL
   end
 
   it "sidecasts from union to union with different alignment" do
     run(<<-CRYSTAL).to_i.should eq(1)
-      require "prelude"
+      require "compiler_spec_prelude"
 
       a = 1 || 2_i64
-      a.as(Int32 | Int128)
+      x = a.as(Int32 | Int128)
+
+      x.to_i32
       CRYSTAL
   end
 
@@ -141,7 +139,7 @@ describe "Code gen: cast" do
 
   it "casts from virtual to single type" do
     run(<<-CRYSTAL).to_i.should eq(1)
-      require "prelude"
+      require "compiler_spec_prelude"
 
       class CastSpecFoo
       end
@@ -162,8 +160,8 @@ describe "Code gen: cast" do
   end
 
   it "casts from virtual to single type raises TypeCastError" do
-    run(<<-CRYSTAL).to_b.should be_true
-      require "prelude"
+    result = link_and_run(<<-CRYSTAL, prelude: "compiler_spec_prelude/main")
+      require "compiler_spec_prelude"
 
       class CastSpecFoo
       end
@@ -178,13 +176,11 @@ describe "Code gen: cast" do
       end
 
       a = CastSpecBar.new || CastSpecFoo.new || CastSpecBaz.new
-      begin
-        a.as(CastSpecBaz)
-        false
-      rescue ex
-        ex.message.not_nil!.includes?("Cast from CastSpecBar to CastSpecBaz failed") && (ex.class == TypeCastError)
-      end
+      a.as(CastSpecBaz)
+      ""
       CRYSTAL
+    result.status.exit_code.should eq(1)
+    result.output.should contain("TypeCastError: Cast from CastSpecBar to CastSpecBaz failed")
   end
 
   it "casts from pointer to pointer" do
@@ -196,7 +192,7 @@ describe "Code gen: cast" do
 
   it "casts to module" do
     run(<<-CRYSTAL).to_i.should eq(2)
-      require "prelude"
+      require "compiler_spec_prelude"
 
       module CastSpecMoo
         def moo
@@ -230,7 +226,7 @@ describe "Code gen: cast" do
 
   it "casts from nilable to nil" do
     run(<<-CRYSTAL).to_b.should be_true
-      require "prelude"
+      require "compiler_spec_prelude"
 
       a = 1 == 2 ? Reference.new : nil
       c = a.as(Nil)
@@ -239,17 +235,15 @@ describe "Code gen: cast" do
   end
 
   it "casts from nilable to nil raises TypeCastError" do
-    run(<<-CRYSTAL).to_b.should be_true
-      require "prelude"
+    result = link_and_run(<<-CRYSTAL, prelude: "compiler_spec_prelude/main")
+      require "compiler_spec_prelude"
 
       a = 1 == 1 ? Reference.new : nil
-      begin
-        a.as(Nil)
-        false
-      rescue ex
-        ex.message.not_nil!.includes?("Cast from Reference to Nil failed") && (ex.class == TypeCastError)
-      end
+      a.as(Nil)
+      ""
       CRYSTAL
+    result.status.success?.should be_false
+    result.output.should contain("TypeCastError: Cast from Reference to Nil failed")
   end
 
   it "casts to base class making it virtual" do
@@ -310,7 +304,8 @@ describe "Code gen: cast" do
 
   it "casts (bug)" do
     run(<<-CRYSTAL).to_i.should eq(123)
-      require "prelude"
+      require "compiler_spec_prelude"
+
       (1 || 1.1).as(Int32)
       123
       CRYSTAL
@@ -394,7 +389,7 @@ describe "Code gen: cast" do
 
   it "casts with block var that changes type (#3341)" do
     codegen(<<-CRYSTAL)
-      require "prelude"
+      require "compiler_spec_prelude"
 
       class Object
         def try
@@ -412,7 +407,7 @@ describe "Code gen: cast" do
 
   it "casts between union types, where union has a tuple type (#3377)" do
     codegen(<<-CRYSTAL)
-      require "prelude"
+      require "compiler_spec_prelude"
 
       v = 1 || true || 1.0
       (v || {v}).as(Bool | Float64)
@@ -452,7 +447,7 @@ describe "Code gen: cast" do
 
   it "casts from nilable type to virtual type (#3512)" do
     run(<<-CRYSTAL).to_i.should eq(1)
-      require "prelude"
+      require "compiler_spec_prelude"
 
       class Foo
         def foo

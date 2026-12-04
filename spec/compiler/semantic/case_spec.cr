@@ -125,8 +125,8 @@ describe "semantic: case" do
   end
 
   it "checks exhaustiveness of enum (all cases covered)" do
-    assert_no_errors <<-CRYSTAL
-      require "prelude"
+    assert_no_errors <<-CRYSTAL, inject_primitives: true
+      require "compiler_spec_prelude"
 
       enum Color
         Red
@@ -144,8 +144,8 @@ describe "semantic: case" do
   end
 
   it "checks exhaustiveness of enum through method (all cases covered)" do
-    assert_no_errors <<-CRYSTAL
-      require "prelude"
+    assert_no_errors <<-CRYSTAL, inject_primitives: true
+      require "compiler_spec_prelude"
 
       enum Color
         Red
@@ -283,7 +283,7 @@ describe "semantic: case" do
 
   it "can prove case is exhaustive for @[Flags] enum when matching type" do
     assert_no_errors <<-CRYSTAL
-      require "prelude"
+      require "compiler_spec_prelude"
 
       @[Flags]
       enum Color
