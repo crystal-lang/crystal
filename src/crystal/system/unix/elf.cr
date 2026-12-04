@@ -21,6 +21,11 @@ class Crystal::System::ELF
     SHN_UNDEF  =      0
     SHN_XINDEX = 0xffff
 
+    SHT_SYMTAB = 2
+    SHT_STRTAB = 3
+
+    STT_FUNC = 2
+
     struct Header
       ei_magic : UInt8[4]
       ei_class : UInt8
@@ -56,6 +61,26 @@ class Crystal::System::ELF
       sh_addralign : ULong
       sh_entsize : ULong
     end
+
+    {% if flag?(:bits64) %}
+      struct Symbol
+        st_name : UInt32
+        st_info : UInt8
+        st_other : UInt8
+        st_shndx : UInt16
+        st_value : UInt64
+        st_size : UInt64
+      end
+    {% else %}
+      struct Symbol
+        st_name : UInt32
+        st_value : UInt32
+        st_size : UInt32
+        st_info : UInt8
+        st_other : UInt8
+        st_shndx : UInt16
+      end
+    {% end %}
   end
 
   def self.open(path : String) : self?
@@ -102,6 +127,47 @@ class Crystal::System::ELF
   end
 
   def section?(name : String, &)
+    sh_pointer, e_shnum, e_shstrndx = section_headers
+
+    sh_str = (sh_pointer + e_shstrndx.to_u64 * header.value.e_shentsize).as(LibELF::SectionHeader*)
+    sh_names = @pointer + sh_str.value.sh_offset
+
+    e_shnum.times do
+      sh = sh_pointer.as(LibELF::SectionHeader*)
+      sh_name = sh_names + sh.value.sh_name
+
+      if name_equal?(name, sh_name)
+        bytes = Bytes.new(@pointer + sh.value.sh_offset, sh.value.sh_size)
+        return yield bytes, sh.value.sh_offset.to_i64
+      end
+
+      sh_pointer += header.value.e_shentsize
+    end
+  end
+
+  def symbol_tables?(&)
+    sh_pointer, e_shnum, _ = section_headers
+    sh_cursor = sh_pointer
+    shentsize = header.value.e_shentsize
+
+    e_shnum.times do
+      sh = sh_cursor.as(LibELF::SectionHeader*)
+
+      if sh.value.sh_type == LibELF::SHT_SYMTAB && sh.value.sh_link < e_shnum
+        sh_str = (sh_pointer + sh.value.sh_link.to_u64 * shentsize).as(LibELF::SectionHeader*)
+
+        if sh_str.value.sh_type == LibELF::SHT_STRTAB
+          symtab = Bytes.new(@pointer + sh.value.sh_offset, sh.value.sh_size)
+          strtab = Bytes.new(@pointer + sh_str.value.sh_offset, sh_str.value.sh_size)
+          return yield symtab, strtab
+        end
+      end
+
+      sh_cursor += shentsize
+    end
+  end
+
+  private def section_headers
     sh_pointer = @pointer + header.value.e_shoff
 
     e_shnum = header.value.e_shnum
@@ -115,20 +181,7 @@ class Crystal::System::ELF
       e_shstrndx = sh_0.value.sh_link
     end
 
-    sh_str = (sh_pointer + e_shstrndx.to_u64 * header.value.e_shentsize).as(LibELF::SectionHeader*)
-    sh_names = @pointer + sh_str.value.sh_offset
-
-    e_shnum.times do |i|
-      sh = sh_pointer.as(LibELF::SectionHeader*)
-      sh_name = sh_names + sh.value.sh_name
-
-      if name_equal?(name, sh_name)
-        bytes = Bytes.new(@pointer + sh.value.sh_offset, sh.value.sh_size)
-        return yield bytes, sh.value.sh_offset.to_i64
-      end
-
-      sh_pointer += header.value.e_shentsize
-    end
+    {sh_pointer, e_shnum, e_shstrndx}
   end
 
   private def name_equal?(name : String, pointer : UInt8*) : Bool
