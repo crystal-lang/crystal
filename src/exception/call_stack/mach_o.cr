@@ -70,4 +70,10 @@ struct Exception::CallStack
       end
     end
   end
+
+  protected def self.dladdr(ip, &)
+    if LibC.dladdr(ip, out info) != 0
+      yield info.dli_fname, info.dli_sname, info.dli_saddr
+    end
+  end
 end
