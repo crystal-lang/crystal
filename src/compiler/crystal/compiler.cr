@@ -542,7 +542,14 @@ module Crystal
         {DEFAULT_LINKER, cmd, nil}
       else
         link_flags = @link_flags || ""
-        link_flags += " -rdynamic"
+
+        # ELF (dynamic): force symbols into the .dynsym section, so dladdr can
+        # resolve internal, non-dynamic, symbols.
+        # ELF (static): no .dynsym section, dladdr doesn't resolve anything.
+        # Mach-O: not needed, dladdr uses the Mach-O symbol table.
+        {% unless flag?(:darwin) || flag?(:static) %}
+          link_flags += " -rdynamic"
+        {% end %}
 
         if codegen_target.freebsd? || codegen_target.openbsd?
           # pkgs are installed to usr/local/lib but it's not in LIBRARY_PATH by
