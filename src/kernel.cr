@@ -594,6 +594,7 @@ end
   # - CRYSTAL_LOAD_DEBUG_INFO=0 will never use debug info (See Exception::CallStack.load_debug_info)
   # - CRYSTAL_LOAD_DEBUG_INFO=1 will load debug info on startup
   # - Other values will load debug info on demand: when the backtrace of the first exception is generated
+  Exception::CallStack.setup
   Exception::CallStack.load_debug_info if ENV["CRYSTAL_LOAD_DEBUG_INFO"]? == "1"
   Exception::CallStack.setup_crash_handler
 
