@@ -202,6 +202,10 @@ module Crystal
         # Consider `(x0, x1 = 0, x2 = 0)` and `(y0, y1 = 0)`; both overloads can
         # take 1 or 2 arguments, but only self could take 3, so other is stricter
         # than self.
+        #
+        # Pairs of variadic funs are also handled here, as they do not formally
+        # have a splat. `max_size` will be the largest positive value for a
+        # variadic fun.
         if self.max_size > other.max_size
           other_is_stricter
         elsif other.max_size > self.max_size
@@ -390,8 +394,14 @@ module Crystal
         return false
       end
 
+      # Consider varargs to be equivalent to single splat
+      self_varargs = !!self.def.as?(External).try(&.varargs?)
       self_splat_index = self.def.splat_index
+      self_splat_index ||= self.def.args.size if self_varargs
+
+      other_varargs = !!other.def.as?(External).try(&.varargs?)
       other_splat_index = other.def.splat_index
+      other_splat_index ||= other.def.args.size if other_varargs
 
       # If I double-splat but the other doesn't, I come later
       if self.def.double_splat && !other.def.double_splat
@@ -439,20 +449,23 @@ module Crystal
 
       if self_splat_index && other_splat_index
         if self_splat_index == other_splat_index
-          self_arg = self.def.args[self_splat_index]
-          other_arg = other.def.args[other_splat_index]
-          self_restriction = self_arg.restriction
-          other_restriction = other_arg.restriction
+          # varargs pairs have no restrictions
+          unless self_varargs || other_varargs
+            self_arg = self.def.args[self_splat_index]
+            other_arg = other.def.args[other_splat_index]
+            self_restriction = self_arg.restriction
+            other_restriction = other_arg.restriction
 
-          if self_restriction && other_restriction
-            # If both splat have restrictions, check which one is stricter
-            return false unless self_restriction.restriction_of?(other_restriction, owner, self_free_vars, other_free_vars)
-          elsif self_restriction
-            # If only self has a restriction, it's stricter than the other
-            return true
-          elsif other_restriction
-            # If only the other has a restriction, it's stricter than self
-            return false
+            if self_restriction && other_restriction
+              # If both splat have restrictions, check which one is stricter
+              return false unless self_restriction.restriction_of?(other_restriction, owner, self_free_vars, other_free_vars)
+            elsif self_restriction
+              # If only self has a restriction, it's stricter than the other
+              return true
+            elsif other_restriction
+              # If only the other has a restriction, it's stricter than self
+              return false
+            end
           end
         elsif self_splat_index < other_splat_index
           return false
