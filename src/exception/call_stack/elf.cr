@@ -19,6 +19,7 @@ struct Exception::CallStack
   DEBUG_ADDR        = ".debug_addr"
   DEBUG_STR_OFFSETS = ".debug_str_offsets"
 
+  @@program : Crystal::System::ELF?
   @@base_address = LibC::Elf_Addr.zero
   @@executable_object_base = Pointer(Void).null
   @@symbols : Crystal::ELF::Symbols?
@@ -31,13 +32,19 @@ struct Exception::CallStack
     end
   end
 
-  protected def self.load_debug_info_impl : Nil
+  def self.setup : Nil
     return unless path = Process.executable_path
     return unless program = Crystal::System::ELF.open(path)
 
+    @@program = program
     load_base_address(path, program)
     preload_symbols(program)
-    preload_dwarf_sections(program)
+  end
+
+  protected def self.load_debug_info_impl : Nil
+    if program = @@program
+      preload_dwarf_sections(program)
+    end
   end
 
   # Determine the address offset at which the program was loaded at.
