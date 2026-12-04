@@ -4,9 +4,9 @@ class Foo
   def initialize
     @v = 1 || true
 
-    # X64: [[DEST:%.*]] = bitcast %"(Bool | Int32 | StaticArray(UInt8, 12))"* {{.*}} to %"(Bool | Int32)"*
-    # X64-NEXT: [[SRC:%.*]] = load %"(Bool | Int32)", %"(Bool | Int32)"* {{.*}}
-    # X64-NEXT: store %"(Bool | Int32)" {{.*}}[[SRC]], %"(Bool | Int32)"* {{.*}}[[DEST]]
+    # X64: [[DEST:%.*]] = getelementptr inbounds %Foo, ptr %self, i32 0, i32 1
+    # X64: [[SRC:%.*]] = load %"(Bool | Int32)", ptr {{.*}}
+    # X64-NEXT: store %"(Bool | Int32)" {{.*}}[[SRC]], ptr {{.*}}[[DEST]]
   end
 end
 
