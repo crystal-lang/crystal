@@ -1042,8 +1042,8 @@ describe "Code gen: proc" do
   end
 
   it "raises if returning closure from top-level fun (#14691)" do
-    run(<<-CRYSTAL).to_b.should be_true
-      require "prelude"
+    run(<<-CRYSTAL).to_i.should eq(1)
+      require "compiler_spec_prelude"
 
       @[Raises]
       fun foo(x : Int32) : -> Int32
@@ -1052,10 +1052,11 @@ describe "Code gen: proc" do
 
       begin
         foo(1)
+        0
       rescue
-        true
+        1
       else
-        false
+        2
       end
       CRYSTAL
   end

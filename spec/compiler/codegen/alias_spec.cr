@@ -2,35 +2,53 @@ require "../../spec_helper"
 
 describe "Code gen: alias" do
   it "invokes methods on empty array of recursive alias (1)" do
-    run(<<-CRYSTAL).to_string.should eq("")
-      require "prelude"
+    run(<<-CRYSTAL).to_i.should eq(0)
+      require "compiler_spec_prelude"
+
+      class Object
+        def to_s
+          "."
+        end
+      end
 
       alias Alias = Array(Alias)
 
       a = [] of Alias
-      b = a.map(&.to_s).join
+      b = a.map(&.to_s).size
       CRYSTAL
   end
 
   it "invokes methods on empty array of recursive alias (2)" do
-    run(<<-CRYSTAL).to_string.should eq("")
-      require "prelude"
+    run(<<-CRYSTAL).to_i.should eq(0)
+      require "compiler_spec_prelude"
+
+      class Object
+        def to_s
+          "."
+        end
+      end
 
       alias Alias = Nil | Array(Alias)
 
       a = [] of Alias
-      b = a.map(&.to_s).join
+      b = a.map(&.to_s).size
       CRYSTAL
   end
 
   it "invokes methods on empty array of recursive alias (3)" do
-    run(<<-CRYSTAL).to_string.should eq("")
-      require "prelude"
+    run(<<-CRYSTAL).to_i.should eq(0)
+      require "compiler_spec_prelude"
+
+      class Object
+        def to_s
+          "."
+        end
+      end
 
       alias Alias = Nil | Array(Alias)
 
       a = [] of Alias
-      b = a.map(&.to_s).join
+      b = a.map(&.to_s).size
       CRYSTAL
   end
 

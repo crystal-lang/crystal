@@ -495,19 +495,16 @@ describe "Code gen: exception" do
 
   it "receives exception object" do
     run(<<-CRYSTAL).to_string.should eq("Ex1")
-      require "prelude"
+      require "compiler_spec_prelude"
 
       class Ex1 < Exception
-        def to_s(io)
-          io << "Ex1"
-        end
       end
 
       x = ""
       begin
         raise Ex1.new
       rescue ex
-        x = ex.to_s
+        x = ex.class.name
       end
 
       x
@@ -1276,13 +1273,14 @@ describe "Code gen: exception" do
 
   it "types parenthesized expression (#5511)" do
     run(<<-CRYSTAL).to_string.should eq("foo")
-      require "prelude"
+      require "compiler_spec_prelude"
 
-      begin
-        ((raise "foo").bar).baz
-      rescue ex
-        ex.message
-      end
+      x = begin
+            ((raise "foo").bar).baz
+          rescue ex
+            ex.message
+          end
+      x || ""
       CRYSTAL
   end
 

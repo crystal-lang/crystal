@@ -82,7 +82,12 @@ describe "Codegen: const" do
   end
 
   it "invokes block in const" do
-    run("require \"prelude\"; CONST = [\"1\"].map { |x| x.to_i }; CONST[0]").to_i.should eq(1)
+    run(<<-CRYSTAL).to_i.should eq(1)
+      require "compiler_spec_prelude"
+
+      CONST = ["1"].map { |value| value == "1" ? 1 : 0 }
+      CONST[0]
+      CRYSTAL
   end
 
   it "declare constants in right order" do

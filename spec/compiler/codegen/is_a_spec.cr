@@ -786,7 +786,14 @@ describe "Codegen: is_a?" do
 
   it "visits 1.to_s twice, may trigger enclosing_call (#4364)" do
     run(<<-CRYSTAL).to_b.should be_true
-      require "prelude"
+      require "compiler_spec_prelude"
+
+      # This test observes the conversion result through its type.
+      struct Int32
+        def to_s : String
+          "1"
+        end
+      end
 
       B = String
       1.to_s.is_a?(B)

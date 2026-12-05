@@ -182,7 +182,11 @@ describe "Code gen: virtual type" do
 
   it "codegens call to Object#to_s from virtual type" do
     run(<<-CRYSTAL)
-      require "prelude"
+      class Object
+        def to_s
+          {{ @type.name }}
+        end
+      end
 
       class Foo
       end
@@ -197,7 +201,11 @@ describe "Code gen: virtual type" do
 
   it "codegens call to Object#to_s from nilable type" do
     run(<<-CRYSTAL)
-      require "prelude"
+      class Object
+        def to_s
+          {{ @type.name }}
+        end
+      end
 
       class Foo
       end
@@ -255,7 +263,11 @@ describe "Code gen: virtual type" do
 
   it "initializes ivars to nil even if object never instantiated" do
     run(<<-CRYSTAL)
-      require "prelude"
+      class Object
+        def to_s
+          {{ @type.name }}
+        end
+      end
 
       class Ref
       end
@@ -288,6 +300,7 @@ describe "Code gen: virtual type" do
 
       f = Foo.new || Bar.new
       f.foo
+      nil
       CRYSTAL
   end
 

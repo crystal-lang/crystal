@@ -381,7 +381,21 @@ describe "Semantic: tuples" do
 
   it "errors on recursive splat expansion (1) (#361)" do
     assert_error <<-CRYSTAL, "recursive splat expansion"
-      require "prelude"
+      require "compiler_spec_prelude"
+
+      struct Tuple
+        def to_a : Array(Union(*T))
+          to_a(&.as(Union(*T)))
+        end
+
+        def to_a(& : Union(*T) -> U) forall U
+          buffer = Array(U).new(size)
+          {% for i in 0...T.size %}
+            buffer.push yield self[{{i}}]
+          {% end %}
+          buffer
+        end
+      end
 
       def foo(type, *args)
         foo 1, args.to_a

@@ -15,22 +15,18 @@ describe "Code gen: primitives" do
   end
 
   it "codegens int128" do
-    # LLVM's JIT doesn't seem to support 128
-    # bit integers well regarding GenericValue
-    run(<<-CRYSTAL).to_i.should eq(1)
-      require "prelude"
+    run(<<-CRYSTAL).to_b.should be_true
+      require "compiler_spec_prelude"
 
-      1_i128.to_i
+      1_i128.to_i == 1
       CRYSTAL
   end
 
   it "codegens uint128" do
-    # LLVM's JIT doesn't seem to support 128
-    # bit integers well regarding GenericValue
-    run(<<-CRYSTAL).to_i.should eq(1)
-      require "prelude"
+    run(<<-CRYSTAL).to_b.should be_true
+      require "compiler_spec_prelude"
 
-      1_u128.to_i
+      1_u128.to_i == 1
       CRYSTAL
   end
 

@@ -437,8 +437,10 @@ describe "Code gen: block" do
 
   it "break from block with value" do
     run(<<-CRYSTAL).to_i.should eq(20)
-      require "prelude"
-      10.times { break 20 }
+      require "compiler_spec_prelude"
+
+      result = 10.times { break 20 }
+      result || 0
       CRYSTAL
   end
 
@@ -1604,10 +1606,16 @@ describe "Code gen: block" do
 
   it "codegens proc forwarding from an unused yielded block value (#17125)" do
     run(<<-CRYSTAL).to_i.should eq(1)
-      require "prelude"
+      require "compiler_spec_prelude"
 
-      private record Foo,
-        proc : String ->
+      private struct Foo
+        def initialize(@proc : String ->)
+        end
+
+        def proc
+          @proc
+        end
+      end
 
       def bar(&proc : String ->)
         baz(&proc)

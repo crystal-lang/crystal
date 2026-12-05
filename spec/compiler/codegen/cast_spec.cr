@@ -82,25 +82,28 @@ describe "Code gen: cast" do
       require "compiler_spec_prelude"
 
       a = 1 || 2_i64
-      a.as(Int32 | Int64 | Int128)
+      x = a.as(Int32 | Int64 | Int128)
+      x.to_i32
       CRYSTAL
   end
 
   it "downcasts from union to union with different alignment" do
     run(<<-CRYSTAL).to_i.should eq(1)
-      require "prelude"
+      require "compiler_spec_prelude"
 
       a = 1 || 2_i64 || 3_i128
-      a.as(Int32 | Int64)
+      x = a.as(Int32 | Int64)
+      x.to_i32
       CRYSTAL
   end
 
   it "sidecasts from union to union with different alignment" do
     run(<<-CRYSTAL).to_i.should eq(1)
-      require "prelude"
+      require "compiler_spec_prelude"
 
       a = 1 || 2_i64
-      a.as(Int32 | Int128)
+      x = a.as(Int32 | Int128)
+      x.to_i32
       CRYSTAL
   end
 

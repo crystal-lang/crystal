@@ -920,8 +920,8 @@ describe "Code gen: macro" do
   end
 
   it "recalculates method when virtual metaclass type is added" do
-    run(<<-CRYSTAL).to_string.should eq("Test, RunnableTest")
-      require "prelude"
+    run(<<-CRYSTAL).to_b.should be_true
+      require "compiler_spec_prelude"
 
       class Global
         @@x = [] of String
@@ -961,13 +961,14 @@ describe "Code gen: macro" do
       end
 
       run
-      Global.x.clear
+      Global.x = [] of String
 
       class RunnableTest < Test
       end
 
       run
-      Global.x.join(", ")
+      names = Global.x
+      names.size == 2 && names[0] == "Test" && names[1] == "RunnableTest"
       CRYSTAL
   end
 

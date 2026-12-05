@@ -189,14 +189,14 @@ describe "Code gen: multi assign" do
   end
 
   it "supports 1 to n assignment, raises if too short" do
-    run(<<-CRYSTAL).to_b.should be_true
-      require "prelude"
+    run(<<-CRYSTAL).to_string.should eq("Multiple assignment count mismatch")
+      require "compiler_spec_prelude"
 
       begin
         a, *b, c = [1]
-        false
+        ""
       rescue ex : IndexError
-        ex.message == "Multiple assignment count mismatch"
+        ex.message || ""
       end
       CRYSTAL
   end
