@@ -334,17 +334,33 @@ def create_spec_compiler
   compiler
 end
 
-def run(code, filename : String? = nil, inject_primitives = true, debug = Crystal::Debug::None, flags = nil, *, file = __FILE__) : LLVM::GenericValue | SpecRunOutput
-  if inject_primitives
-    code = %(require "primitives"\n#{code})
+# Runs the source as a linked executable and returns its output and exit status.
+def link_and_run(code, *, prelude = "empty", debug = Crystal::Debug::None, flags = nil, file = __FILE__)
+  with_linked_executable(code, prelude: prelude, debug: debug, flags: flags, file: file) do |executable|
+    Process.capture_result(executable)
   end
+end
 
-  # Code that requires the prelude doesn't run in LLVM's MCJIT
-  # because of missing linked functions (which are available
-  # in the current executable!), so instead we compile
-  # the program and run it, printing the last
-  # expression and using that to compare the result.
+private def with_linked_executable(code, *, prelude, debug, flags, file, &)
+  compiler = create_spec_compiler
+  compiler.prelude = prelude
+  compiler.debug = debug
+  compiler.flags.concat flags if flags
+  apply_program_flags(compiler.flags)
+
+  with_temp_executable("crystal-spec-output", file: file) do |executable|
+    compiler.compile Compiler::Source.new("spec", code), executable
+    yield executable
+  end
+end
+
+def run(code, filename : String? = nil, inject_primitives = true, debug = Crystal::Debug::None, flags = nil, *, file = __FILE__) : LLVM::GenericValue | SpecRunOutput
   if code.includes?(%(require "prelude"))
+    # Code that requires the prelude doesn't run in LLVM's MCJIT
+    # because of missing linked functions (which are available
+    # in the current executable!), so instead we compile
+    # the program and run it, printing the last
+    # expression and using that to compare the result.
     ast = Parser.parse(code).as(Expressions)
     last = ast.expressions.last
     assign = Assign.new(Var.new("__tempvar"), last)
@@ -353,18 +369,21 @@ def run(code, filename : String? = nil, inject_primitives = true, debug = Crysta
     ast.expressions[-1] = exps
     code = ast.to_s
 
-    compiler = create_spec_compiler
-    compiler.debug = debug
-    compiler.flags.concat flags if flags
-    apply_program_flags(compiler.flags)
-
-    with_temp_executable("crystal-spec-output", file: file) do |output_filename|
-      compiler.compile Compiler::Source.new("spec", code), output_filename
-
-      output = Process.capture(output_filename)
-      return SpecRunOutput.new(output)
+    with_linked_executable(code, prelude: "prelude", debug: debug, flags: flags, file: file) do |executable|
+      SpecRunOutput.new(Process.capture(executable))
     end
+  elsif {{ flag?(:win32) || flag?(:darwin) }} && code.includes?(%(require "compiler_spec_prelude"))
+    # MCJIT cannot resolve the C++ type_info vtable from the MSVC static runtime.
+    ast = Parser.parse(code).as(Expressions)
+    ast.expressions[-1] = Call.new("print", ast.expressions.last)
+
+    result = link_and_run(ast.to_s, prelude: "compiler_spec_prelude/main", debug: debug, flags: flags, file: file)
+    fail "Linked compiler spec failed (#{result.status}): #{result.output}", file: file unless result.status.success?
+    SpecRunOutput.new(result.output)
   else
+    if inject_primitives
+      code = %(require "primitives"\n#{code})
+    end
     program = new_program(flags)
     program.run(code, filename: filename, debug: debug)
   end
