@@ -301,22 +301,35 @@ describe "Codegen: class var" do
   end
 
   it "initializes class var the moment it reaches it" do
-    run(<<-CRYSTAL).to_string.should eq("BAR")
-      require "prelude"
+    run(<<-CRYSTAL).to_b.should be_true
+      require "compiler_spec_prelude"
 
-      ENV["FOO"] = "BAR"
+      class State
+        @@value = 0
+
+        def self.value=(value : Int32)
+          @@value = value
+        end
+
+        def self.value
+          @@value
+        end
+      end
+
+      State.value = 42
 
       class Foo
-        @@x = ENV["FOO"]
+        @@x : Int32 = State.value
 
         def self.x
           @@x
         end
       end
 
-      w = Foo.x
-      z = Foo.x
-      z
+      State.value = 99
+      first = Foo.x
+      second = Foo.x
+      first == 42 && second == 42
       CRYSTAL
   end
 
