@@ -27,4 +27,23 @@ describe "Compiler" do
       end
     end
   end
+
+  describe "cross-compile" do
+    it "emits the object file to the exact `-o` path" do
+      compiler = create_spec_compiler
+      compiler.prelude = "empty"
+      compiler.cross_compile = true
+      compiler.codegen_target = Crystal::Codegen::Target.new("x86_64-windows-gnu")
+      compiler.stdout = stdout = IO::Memory.new
+
+      with_tempfile("cross-compile-output.foo") do |output_filename|
+        # `Command#compile` assigns `emit_base_filename` the same way
+        compiler.emit_base_filename = output_filename.rchop(File.extname(output_filename))
+        compiler.compile [Compiler::Source.new("main.cr", "1")], output_filename
+
+        File.exists?(output_filename).should be_true
+        stdout.to_s.should contain "#{output_filename} -o"
+      end
+    end
+  end
 end
