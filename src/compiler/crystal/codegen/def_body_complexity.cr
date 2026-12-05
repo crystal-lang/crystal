@@ -9,10 +9,18 @@ module Crystal
   class DefBodyComplexity < Visitor
     getter score = 0
 
-    def self.calculate(definition : Def) : Int32
-      visitor = new
+    def initialize(@cutoff : Int32 = Int32::MAX)
+    end
+
+    # Returns the score so far if it exceeds the maximum during traversal.
+    def self.calculate(definition : Def, cutoff : Int32 = Int32::MAX) : Int32
+      visitor = new(cutoff)
       definition.body.accept(visitor)
       visitor.score
+    end
+
+    def visit_any(node)
+      @score <= @cutoff
     end
 
     def visit(node : ASTNode)
@@ -25,8 +33,7 @@ module Crystal
     end
 
     def visit(node : InstanceVar | ReadInstanceVar | Assign | Primitive)
-      @score += 1
-      true
+      add_score(1)
     end
 
     def visit(node : Call)
@@ -50,23 +57,24 @@ module Crystal
         end
       end
 
-      @score += cost
-      true
+      add_score(cost)
     end
 
     def visit(node : If)
-      @score += 3
-      true
+      add_score(3)
     end
 
     def visit(node : While)
-      @score += 10
-      true
+      add_score(10)
     end
 
     def visit(node : ExceptionHandler)
-      @score += 15
-      true
+      add_score(15)
+    end
+
+    private def add_score(cost)
+      @score += cost
+      @score <= @cutoff
     end
   end
 end
