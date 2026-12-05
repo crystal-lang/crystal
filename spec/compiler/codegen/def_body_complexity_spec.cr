@@ -46,5 +46,9 @@ describe Crystal::DefBodyComplexity do
     Crystal::DefBodyComplexity.calculate(direct).should eq(19)
     Crystal::DefBodyComplexity.calculate(two_targets).should eq(22)
     Crystal::DefBodyComplexity.calculate(three_targets).should eq(25)
+
+    Crystal::DefBodyComplexity.calculate(direct, cutoff: 0).should eq(1)
+    Crystal::DefBodyComplexity.calculate(direct, cutoff: 1).should eq(11)
+    Crystal::DefBodyComplexity.calculate(direct, cutoff: 19).should eq(19)
   end
 end

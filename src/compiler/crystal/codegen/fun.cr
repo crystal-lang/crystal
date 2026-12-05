@@ -66,7 +66,8 @@ class Crystal::CodeGenVisitor
     return true if target_def.always_inline?
 
     @cross_module_inlinable.put_if_absent(target_def) do
-      DefBodyComplexity.calculate(target_def) <= @program.optimization_mode.inliner_threshold
+      threshold = @program.optimization_mode.inliner_threshold
+      DefBodyComplexity.calculate(target_def, cutoff: threshold) <= threshold
     end
   end
 
