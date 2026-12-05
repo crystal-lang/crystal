@@ -251,7 +251,8 @@ describe "Code gen: pointer" do
 
   it "gets pointer to constant" do
     run(<<-CRYSTAL).to_i.should eq(1)
-      require "prelude"
+      require "compiler_spec_prelude"
+
       FOO = 1
       pointerof(FOO).value
       CRYSTAL

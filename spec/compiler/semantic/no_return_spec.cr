@@ -6,7 +6,7 @@ describe "Semantic: NoReturn" do
   end
 
   it "types raise as NoReturn" do
-    assert_type("require \"prelude\"; raise \"foo\"") { no_return }
+    assert_type(%(require "compiler_spec_prelude"; raise "foo")) { no_return }
   end
 
   it "types union of NoReturn and something else" do
@@ -42,7 +42,7 @@ describe "Semantic: NoReturn" do
 
   it "computes NoReturn in a lazy way inside if then (#314) (1)" do
     assert_type(<<-CRYSTAL) { union_of(int32, string) }
-      require "prelude"
+      require "compiler_spec_prelude"
 
       a = 1
       b = 1
@@ -64,7 +64,7 @@ describe "Semantic: NoReturn" do
 
   it "computes NoReturn in a lazy way inside if then (#314) (2)" do
     assert_type(<<-CRYSTAL) { int32 }
-      require "prelude"
+      require "compiler_spec_prelude"
 
       a = 1
       b = 1
@@ -85,7 +85,7 @@ describe "Semantic: NoReturn" do
 
   it "computes NoReturn in a lazy way inside if then (#314) (3)" do
     assert_type(<<-CRYSTAL) { nilable(string) }
-      require "prelude"
+      require "compiler_spec_prelude"
 
       a = 1
       c = nil
@@ -111,7 +111,7 @@ describe "Semantic: NoReturn" do
 
   it "computes NoReturn in a lazy way inside if then (#314) (4)" do
     assert_type(<<-CRYSTAL) { nil_type }
-      require "prelude"
+      require "compiler_spec_prelude"
 
       a = 1
       c = nil
@@ -160,7 +160,7 @@ describe "Semantic: NoReturn" do
 
   it "computes NoReturn in a lazy way inside if else (#314) (1)" do
     assert_type(<<-CRYSTAL) { union_of(int32, string) }
-      require "prelude"
+      require "compiler_spec_prelude"
 
       a = 1
       b = 1
@@ -183,7 +183,7 @@ describe "Semantic: NoReturn" do
 
   it "computes NoReturn in a lazy way inside if else (#314) (2)" do
     assert_type(<<-CRYSTAL) { int32 }
-      require "prelude"
+      require "compiler_spec_prelude"
 
       a = 1
       b = 1
@@ -205,7 +205,7 @@ describe "Semantic: NoReturn" do
 
   it "computes NoReturn in a lazy way inside if else (#314) (3)" do
     assert_type(<<-CRYSTAL) { nilable(string) }
-      require "prelude"
+      require "compiler_spec_prelude"
 
       a = 1
       c = nil
@@ -232,7 +232,7 @@ describe "Semantic: NoReturn" do
 
   it "computes NoReturn in a lazy way inside if else (#314) (4)" do
     assert_type(<<-CRYSTAL) { nil_type }
-      require "prelude"
+      require "compiler_spec_prelude"
 
       a = 1
       c = nil

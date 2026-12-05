@@ -434,7 +434,7 @@ describe "Block inference" do
 
   it "maps block of union types to union types" do
     assert_type(<<-CRYSTAL) { array_of(union_of(types["Foo1"].virtual_type, types["Foo2"].virtual_type)) }
-      require "prelude"
+      require "compiler_spec_prelude"
 
       class Foo1
       end
@@ -500,7 +500,7 @@ describe "Block inference" do
 
   it "allows yielding multiple types when a union is expected" do
     assert_type(<<-CRYSTAL) { array_of(float64) }
-      require "prelude"
+      require "compiler_spec_prelude"
 
       class Foo
         include Enumerable(Int32 | Float64)
@@ -512,7 +512,7 @@ describe "Block inference" do
       end
 
       foo = Foo.new
-      foo.map &.to_f
+      foo.map &.to_f64
       CRYSTAL
   end
 
@@ -717,7 +717,7 @@ describe "Block inference" do
 
   it "passes #262" do
     assert_type(<<-CRYSTAL) { array_of(bool) }
-      require "prelude"
+      require "compiler_spec_prelude"
 
       h = {} of String => Int32
       h.map { true }

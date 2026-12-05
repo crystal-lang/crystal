@@ -165,7 +165,7 @@ describe "Codegen: class var" do
 
   it "initializes class var with array literal" do
     run(<<-CRYSTAL).to_i.should eq(3)
-      require "prelude"
+      require "compiler_spec_prelude"
 
       class Foo
         @@var = [1, 2, 4]
@@ -564,11 +564,11 @@ describe "Codegen: class var" do
 
   it "doesn't error if class var shares name with const (#7865)" do
     run(<<-CRYSTAL).to_string.should eq("asdfgh")
-      require "prelude"
+      require "compiler_spec_prelude"
 
       class Pattern
         @@A = "asdf"
-        A = "\#{@@A}gh"
+        A = @@A == "asdf" ? "asdfgh" : "unexpected"
       end
 
       Pattern::A
@@ -605,7 +605,7 @@ describe "Codegen: class var" do
 
   it "runs class var side effects (#8862)" do
     run(<<-CRYSTAL).to_i.should eq(6)
-      require "prelude"
+      require "compiler_spec_prelude"
 
       class Foo
         @@x = 0

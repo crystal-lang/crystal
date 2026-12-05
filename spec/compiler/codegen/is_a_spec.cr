@@ -157,7 +157,8 @@ describe "Codegen: is_a?" do
 
   it "evaluates method on filtered union type 3" do
     run(<<-CRYSTAL).to_i.should eq(5)
-      require "prelude"
+      require "compiler_spec_prelude"
+
       a = 1
       a = [1.1]
       a = [5]
@@ -283,7 +284,7 @@ describe "Codegen: is_a?" do
 
   it "codegens is_a? with a Const does comparison and gives true" do
     run(<<-CRYSTAL).to_b.should be_true
-      require "prelude"
+      require "compiler_spec_prelude/int"
       CONST = 1
       1.is_a?(CONST)
       CRYSTAL
@@ -291,7 +292,7 @@ describe "Codegen: is_a?" do
 
   it "codegens is_a? with a Const does comparison and gives false" do
     run(<<-CRYSTAL).to_b.should be_false
-      require "prelude"
+      require "compiler_spec_prelude/int"
       CONST = 1
       2.is_a?(CONST)
       CRYSTAL
@@ -912,7 +913,7 @@ describe "Codegen: is_a?" do
 
   it "does is_a? for generic type against generic class instance type (#12304)" do
     run(<<-CRYSTAL).to_b.should be_true
-      require "prelude"
+      require "compiler_spec_prelude"
 
       class A
       end

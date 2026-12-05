@@ -21,7 +21,7 @@ describe "Code gen: cast" do
 
   it "casts from int to int" do
     run(<<-CRYSTAL).to_i.should eq(1)
-      require "prelude"
+      require "compiler_spec_prelude"
 
       a = 1
       b = a.as(Int32)
@@ -31,7 +31,7 @@ describe "Code gen: cast" do
 
   it "casts from union to single type" do
     run(<<-CRYSTAL).to_i.should eq(1)
-      require "prelude"
+      require "compiler_spec_prelude"
 
       a = 1 || 'a'
       b = a.as(Int32)
@@ -55,7 +55,7 @@ describe "Code gen: cast" do
 
   it "casts from union to another union" do
     run(<<-CRYSTAL).to_i.should eq(1)
-      require "prelude"
+      require "compiler_spec_prelude"
 
       a = 1 || 1.5 || 'a'
       b = a.as(Int32 | Float64)
@@ -79,7 +79,7 @@ describe "Code gen: cast" do
 
   it "upcasts from union to union with different alignment" do
     run(<<-CRYSTAL).to_i.should eq(1)
-      require "prelude"
+      require "compiler_spec_prelude"
 
       a = 1 || 2_i64
       a.as(Int32 | Int64 | Int128)
@@ -141,7 +141,7 @@ describe "Code gen: cast" do
 
   it "casts from virtual to single type" do
     run(<<-CRYSTAL).to_i.should eq(1)
-      require "prelude"
+      require "compiler_spec_prelude"
 
       class CastSpecFoo
       end
@@ -196,7 +196,7 @@ describe "Code gen: cast" do
 
   it "casts to module" do
     run(<<-CRYSTAL).to_i.should eq(2)
-      require "prelude"
+      require "compiler_spec_prelude"
 
       module CastSpecMoo
         def moo
@@ -230,7 +230,7 @@ describe "Code gen: cast" do
 
   it "casts from nilable to nil" do
     run(<<-CRYSTAL).to_b.should be_true
-      require "prelude"
+      require "compiler_spec_prelude"
 
       a = 1 == 2 ? Reference.new : nil
       c = a.as(Nil)
@@ -310,7 +310,8 @@ describe "Code gen: cast" do
 
   it "casts (bug)" do
     run(<<-CRYSTAL).to_i.should eq(123)
-      require "prelude"
+      require "compiler_spec_prelude"
+
       (1 || 1.1).as(Int32)
       123
       CRYSTAL
@@ -394,7 +395,7 @@ describe "Code gen: cast" do
 
   it "casts with block var that changes type (#3341)" do
     codegen(<<-CRYSTAL)
-      require "prelude"
+      require "compiler_spec_prelude"
 
       class Object
         def try
@@ -412,7 +413,7 @@ describe "Code gen: cast" do
 
   it "casts between union types, where union has a tuple type (#3377)" do
     codegen(<<-CRYSTAL)
-      require "prelude"
+      require "compiler_spec_prelude"
 
       v = 1 || true || 1.0
       (v || {v}).as(Bool | Float64)
@@ -452,7 +453,7 @@ describe "Code gen: cast" do
 
   it "casts from nilable type to virtual type (#3512)" do
     run(<<-CRYSTAL).to_i.should eq(1)
-      require "prelude"
+      require "compiler_spec_prelude"
 
       class Foo
         def foo

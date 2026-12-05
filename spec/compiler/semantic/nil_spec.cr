@@ -19,10 +19,12 @@ describe "Semantic: nil" do
 
   it "marks instance variables as nil but doesn't explode on macros" do
     assert_type(<<-CRYSTAL) { int32 }
-      require "prelude"
+      require "compiler_spec_prelude"
 
       class Foo
-        getter :var
+        def var
+          @var
+        end
 
         def initialize
           @var = [1]

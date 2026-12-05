@@ -73,7 +73,7 @@ describe "Code gen: uninitialized" do
 
   it "works inside while/begin/rescue (bug inside #759)" do
     run(<<-CRYSTAL).to_i.should eq(3)
-      require "prelude"
+      require "compiler_spec_prelude"
 
       a = 3
       while 1

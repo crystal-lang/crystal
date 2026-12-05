@@ -36,7 +36,7 @@ describe "Code gen: alias" do
 
   it "casts to recursive alias" do
     run(<<-CRYSTAL).to_i.should eq(1)
-      require "prelude"
+      require "compiler_spec_prelude"
 
       class Bar(T)
       end

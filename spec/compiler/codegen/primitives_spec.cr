@@ -59,7 +59,7 @@ describe "Code gen: primitives" do
     # generation of the compiler
 
     it "codegens 1 + 2" do
-      run(%(require "prelude"; 1 + 2)).to_i.should eq(3)
+      run(%(require "compiler_spec_prelude"; 1 + 2)).to_i.should eq(3)
     end
 
     it "codegens 1 &+ 2" do
@@ -67,7 +67,7 @@ describe "Code gen: primitives" do
     end
 
     it "codegens 1 - 2" do
-      run(%(require "prelude"; 1 - 2)).to_i.should eq(-1)
+      run(%(require "compiler_spec_prelude"; 1 - 2)).to_i.should eq(-1)
     end
 
     it "codegens 1 &- 2" do
@@ -75,7 +75,7 @@ describe "Code gen: primitives" do
     end
 
     it "codegens 2 * 3" do
-      run(%(require "prelude"; 2 * 3)).to_i.should eq(6)
+      run(%(require "compiler_spec_prelude"; 2 * 3)).to_i.should eq(6)
     end
 
     it "codegens 2 &* 3" do
@@ -103,7 +103,7 @@ describe "Code gen: primitives" do
     end
 
     it "codegens 1.to_i16" do
-      run(%(require "prelude"; 1.to_i16)).to_i.should eq(1)
+      run(%(require "compiler_spec_prelude"; 1.to_i16)).to_i.should eq(1)
     end
 
     it "codegens 1.to_f!" do
