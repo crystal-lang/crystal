@@ -1235,9 +1235,7 @@ describe "Code gen: exception" do
   end
 
   it "runs NoReturn ensure (#3082)" do
-    run(<<-CRYSTAL).to_i.should eq(123)
-      require "prelude"
-
+    result = link_and_run(<<-CRYSTAL, prelude: "compiler_spec_prelude/main")
       begin
         print 1
         raise "OH NO"
@@ -1246,11 +1244,13 @@ describe "Code gen: exception" do
         print 2
       ensure
         print 3
-        exit
+        LibC.exit(6)
         print 4
       end
       print 5
       CRYSTAL
+    result.status.exit_code.should eq(6)
+    result.output.should eq("123")
   end
 
   it "catches exception thrown by as inside method (#4030)" do

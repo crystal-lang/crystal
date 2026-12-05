@@ -997,12 +997,11 @@ describe "Code gen: class" do
   end
 
   it "can use a Main class (#1628)" do
-    run(<<-CRYSTAL).to_i.should eq(1)
-      require "prelude"
-
+    # The generated Main and main object names collided on case-insensitive filesystems.
+    link_and_run(<<-CRYSTAL).status.success?.should be_true
       class Main
         def self.foo
-          1
+          0
         end
       end
 

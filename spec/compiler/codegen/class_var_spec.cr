@@ -504,12 +504,13 @@ describe "Codegen: class var" do
   end
 
   it "doesn't crash with pointerof from another module" do
-    run(<<-CRYSTAL).to_i.should eq(1)
-      require "prelude"
+    # The regression involved class-variable storage across codegen modules.
+    link_and_run(<<-CRYSTAL).status.exit_code.should eq(2)
+      require "compiler_spec_prelude"
 
       class Foo
         @@x : Int32?
-        @@x = 1
+        @@x = 2
 
         def self.x
           pointerof(@@x).value
@@ -522,7 +523,7 @@ describe "Codegen: class var" do
         end
       end
 
-      Bar.bar
+      LibC.exit(Bar.bar || 99)
       CRYSTAL
   end
 

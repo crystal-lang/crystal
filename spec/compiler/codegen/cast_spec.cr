@@ -40,17 +40,12 @@ describe "Code gen: cast" do
   end
 
   it "casts from union to single type raises TypeCastError" do
-    run(<<-CRYSTAL).to_b.should be_true
-      require "prelude"
-
+    result = link_and_run(<<-CRYSTAL, prelude: "compiler_spec_prelude/main")
       a = 1 || 'a'
-      begin
-        a.as(Char)
-        false
-      rescue ex
-        ex.message.not_nil!.includes?("Cast from Int32 to Char failed") && (ex.class == TypeCastError)
-      end
+      a.as(Char)
       CRYSTAL
+    result.status.exit_code.should eq(1)
+    result.output.should contain("TypeCastError: Cast from Int32 to Char failed")
   end
 
   it "casts from union to another union" do
@@ -64,17 +59,14 @@ describe "Code gen: cast" do
   end
 
   it "casts from union to another union raises TypeCastError" do
-    run(<<-CRYSTAL).to_b.should be_true
-      require "prelude"
+    result = link_and_run(<<-CRYSTAL, prelude: "compiler_spec_prelude/main")
+      require "compiler_spec_prelude"
 
       a = 1 || 1.5 || 'a'
-      begin
-        a.as(Float64 | Char)
-        false
-      rescue ex
-        ex.message.not_nil!.includes?("Cast from Int32 to (Char | Float64) failed") && (ex.class == TypeCastError)
-      end
+      a.as(Float64 | Char)
       CRYSTAL
+    result.status.exit_code.should eq(1)
+    result.output.should contain("TypeCastError: Cast from Int32 to (Char | Float64) failed")
   end
 
   it "upcasts from union to union with different alignment" do
@@ -165,8 +157,8 @@ describe "Code gen: cast" do
   end
 
   it "casts from virtual to single type raises TypeCastError" do
-    run(<<-CRYSTAL).to_b.should be_true
-      require "prelude"
+    result = link_and_run(<<-CRYSTAL, prelude: "compiler_spec_prelude/main")
+      require "compiler_spec_prelude"
 
       class CastSpecFoo
       end
@@ -181,13 +173,11 @@ describe "Code gen: cast" do
       end
 
       a = CastSpecBar.new || CastSpecFoo.new || CastSpecBaz.new
-      begin
-        a.as(CastSpecBaz)
-        false
-      rescue ex
-        ex.message.not_nil!.includes?("Cast from CastSpecBar to CastSpecBaz failed") && (ex.class == TypeCastError)
-      end
+      a.as(CastSpecBaz)
+      ""
       CRYSTAL
+    result.status.exit_code.should eq(1)
+    result.output.should contain("TypeCastError: Cast from CastSpecBar to CastSpecBaz failed")
   end
 
   it "casts from pointer to pointer" do
@@ -242,17 +232,15 @@ describe "Code gen: cast" do
   end
 
   it "casts from nilable to nil raises TypeCastError" do
-    run(<<-CRYSTAL).to_b.should be_true
-      require "prelude"
+    result = link_and_run(<<-CRYSTAL, prelude: "compiler_spec_prelude/main")
+      require "compiler_spec_prelude"
 
       a = 1 == 1 ? Reference.new : nil
-      begin
-        a.as(Nil)
-        false
-      rescue ex
-        ex.message.not_nil!.includes?("Cast from Reference to Nil failed") && (ex.class == TypeCastError)
-      end
+      a.as(Nil)
+      ""
       CRYSTAL
+    result.status.success?.should be_false
+    result.output.should contain("TypeCastError: Cast from Reference to Nil failed")
   end
 
   it "casts to base class making it virtual" do
