@@ -509,8 +509,10 @@ module Crystal
         {linker, cmd, nil}
       elsif codegen_target.wasm?
         link_flags = @link_flags || ""
-        {"wasm-ld", %(wasm-ld "${@}" -o #{Process.quote_posix(output_filename)} #{link_flags} -lc #{program.lib_flags(@cross_compile)}), object_names}
-      elsif codegen_target.avr?
+        link_flags += " -lc"
+        ld = codegen_target.environment == "wasip1" ? "wasm-ld" : "wasm-component-ld"
+        {ld, %(#{ld} "${@}" -o #{Process.quote_posix(output_filename)} #{link_flags} #{program.lib_flags(@cross_compile)}), object_names}
+      elsif program.has_flag? "avr"
         link_flags = @link_flags || ""
         link_flags += " --target=avr-unknown-unknown -mmcu=#{@mcpu} -Wl,--gc-sections"
         {DEFAULT_LINKER, %(#{DEFAULT_LINKER} "${@}" -o #{Process.quote_posix(output_filename)} #{link_flags} #{program.lib_flags(@cross_compile)}), object_names}
@@ -789,8 +791,10 @@ module Crystal
         optimization_mode = @optimization_mode
         optimization_mode = OptimizationMode::O2 if optimization_mode.os? || optimization_mode.oz?
 
+        # Merging identical functions avoids optimizing the same function multiple times
         LLVM::PassBuilderOptions.new do |options|
-          LLVM.run_passes(llvm_mod, "default<#{optimization_mode}>", target_machine, options)
+          options.set_merge_functions(true)
+          LLVM.run_passes(llvm_mod, "mergefunc,default<#{optimization_mode}>", target_machine, options)
         end
       {% end %}
     end

@@ -49,45 +49,32 @@ class LLVM::Module
   end
 
   def new_builder : Builder
-    builder =
-      {% if LibLLVM::IS_LT_240 %}
-        Builder.new(LibLLVM.create_builder_in_context(@context))
-      {% else %}
-        Builder.new(LibLLVM.create_builder_for_module(self))
-      {% end %}
-
-    # FIXME: dispose in `LLVM::Module` itself (#13952), or simply let
-    # `Builder#finalize` do the work
-    @context.@builders << builder
-
-    builder
+    {% if LibLLVM::IS_LT_240 %}
+      Builder.new(LibLLVM.create_builder_in_context(@context), @context)
+    {% else %}
+      Builder.new(LibLLVM.create_builder_for_module(self), self)
+    {% end %}
   end
 
   def add_flag(module_flag : LibLLVM::ModuleFlagBehavior, key : String, val : Int32)
-    add_flag(module_flag, key, @context.int32.const_int(val))
+    add_flag(module_flag, key, @context.int32.const_int(val).to_metadata)
   end
 
   def add_flag(module_flag : LibLLVM::ModuleFlagBehavior, key : String, val : String)
-    LibLLVM.add_module_flag(
-      self,
-      module_flag,
-      key,
-      key.bytesize,
-      {% if LibLLVM::IS_LT_90 %}
-        LibLLVM.value_as_metadata(LibLLVM.md_string_in_context(@context, val, val.bytesize))
-      {% else %}
-        LibLLVM.md_string_in_context2(@context, val, val.bytesize)
-      {% end %},
-    )
+    add_flag(module_flag, key, @context.metadata_string(val))
   end
 
   def add_flag(module_flag : LibLLVM::ModuleFlagBehavior, key : String, val : Value)
+    add_flag(module_flag, key, val.to_metadata)
+  end
+
+  def add_flag(module_flag : LibLLVM::ModuleFlagBehavior, key : String, val : Metadata)
     LibLLVM.add_module_flag(
       self,
       module_flag,
       key,
       key.bytesize,
-      LibLLVM.value_as_metadata(val.to_unsafe)
+      val,
     )
   end
 
@@ -139,7 +126,6 @@ class LLVM::Module
 
   def to_s(io : IO) : Nil
     LLVM.to_io(LibLLVM.print_module_to_string(self), io)
-    self
   end
 
   def to_unsafe

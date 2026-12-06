@@ -4,11 +4,13 @@ private def t(kind : Crystal::Token::Kind)
   kind
 end
 
-private def assert_macro_literal_nest_zero(code, *, file = __FILE__, line = __LINE__)
+# Asserts that *code* followed by ` end` lexes as a sequence of macro literals
+# which together reproduce *code* verbatim, without leaving any open nesting.
+private def assert_lexes_macro_literal(code : String, *, file = __FILE__, line = __LINE__)
   lexer = Lexer.new("#{code} end")
-  macro_state = Token::MacroState.default
 
   literal = String.build do |io|
+    macro_state = Token::MacroState.default
     loop do
       token = lexer.next_macro_token(macro_state, false)
       break if token.type.macro_end?
@@ -60,6 +62,12 @@ describe "Lexer macro" do
 
     token = lexer.next_macro_token(token.macro_state, false)
     token.type.should eq(t :MACRO_END)
+  end
+
+  ["begin", "do", "if", "unless", "class", "struct", "module", "def", "while", "until", "case", "macro", "fun", "lib", "union", "annotation", "select", "enum"].each do |keyword|
+    it "lexes macro with #{keyword} as named argument (#17927)" do
+      assert_lexes_macro_literal %(foo(#{keyword}: 1))
+    end
   end
 
   ["begin", "do", "if", "unless", "class", "struct", "module", "def", "while", "until", "case", "macro", "fun", "lib", "annotation", "select"].each do |keyword|
@@ -203,6 +211,40 @@ describe "Lexer macro" do
 
       token = lexer.next_macro_token(token.macro_state, false)
       token.type.should eq(t :MACRO_END)
+    end
+  end
+
+  ["  ", "\t", " \t ", "\n", "\n    ", " \n\t", "\r\n", "\n\n"].each do |spaces|
+    it "lexes macro with nested abstract def separated by #{spaces.inspect} (#17928)" do
+      lexer = Lexer.new(%(hello\n  abstract#{spaces}def foo\nend))
+
+      token = lexer.next_macro_token(Token::MacroState.default, false)
+      token.type.should eq(t :MACRO_LITERAL)
+      token.value.should eq("hello\n  abstract#{spaces}def foo\n")
+      token.macro_state.nest.should eq(0)
+
+      token = lexer.next_macro_token(token.macro_state, false)
+      token.type.should eq(t :MACRO_END)
+      token.line_number.should eq(3 + spaces.count('\n'))
+    end
+
+    {"class", "struct"}.each do |keyword|
+      it "lexes macro with nested abstract #{keyword} separated by #{spaces.inspect} (#17928)" do
+        lexer = Lexer.new(%(hello\n  abstract#{spaces}#{keyword} Foo; end; end))
+
+        token = lexer.next_macro_token(Token::MacroState.default, false)
+        token.type.should eq(t :MACRO_LITERAL)
+        token.value.should eq("hello\n  abstract#{spaces}#{keyword} Foo; ")
+        token.macro_state.nest.should eq(1)
+
+        token = lexer.next_macro_token(token.macro_state, false)
+        token.type.should eq(t :MACRO_LITERAL)
+        token.value.should eq("end; ")
+
+        token = lexer.next_macro_token(token.macro_state, false)
+        token.type.should eq(t :MACRO_END)
+        token.line_number.should eq(2 + spaces.count('\n'))
+      end
     end
   end
 
@@ -496,6 +538,106 @@ describe "Lexer macro" do
     token.type.should eq(t :MACRO_END)
   end
 
+  it "lexes macro with if as suffix after line continuation (#17934)" do
+    lexer = Lexer.new("foo \\\n  if bar end")
+
+    token = lexer.next_macro_token(Token::MacroState.default, false)
+    token.type.should eq(t :MACRO_LITERAL)
+    token.value.should eq("foo \\\n  if bar ")
+    token.macro_state.nest.should eq(0)
+
+    token = lexer.next_macro_token(token.macro_state, false)
+    token.type.should eq(t :MACRO_END)
+  end
+
+  it "lexes macro with if as suffix after line continuation with CRLF (#17934)" do
+    lexer = Lexer.new("foo \\\r\n  if bar end")
+
+    token = lexer.next_macro_token(Token::MacroState.default, false)
+    token.type.should eq(t :MACRO_LITERAL)
+    token.value.should eq("foo \\\r\n  if bar ")
+    token.macro_state.nest.should eq(0)
+
+    token = lexer.next_macro_token(token.macro_state, false)
+    token.type.should eq(t :MACRO_END)
+  end
+
+  it "lexes macro with if after assign and line continuation" do
+    lexer = Lexer.new("x = \\\n  if 1; 2; end; end")
+
+    token = lexer.next_macro_token(Token::MacroState.default, false)
+    token.type.should eq(t :MACRO_LITERAL)
+    token.value.should eq("x = \\\n  if 1; 2; ")
+    token.macro_state.nest.should eq(1)
+
+    token = lexer.next_macro_token(token.macro_state, false)
+    token.type.should eq(t :MACRO_LITERAL)
+    token.value.should eq("end; ")
+
+    token = lexer.next_macro_token(token.macro_state, false)
+    token.type.should eq(t :MACRO_END)
+  end
+
+  it "lexes macro with identifier endo (#17926)" do
+    lexer = Lexer.new("endo = 1 end")
+
+    token = lexer.next_macro_token(Token::MacroState.default, false)
+    token.type.should eq(t :MACRO_LITERAL)
+    token.value.should eq("endo = 1 ")
+    token.macro_state.nest.should eq(0)
+
+    token = lexer.next_macro_token(token.macro_state, false)
+    token.type.should eq(t :MACRO_END)
+  end
+
+  it "lexes macro with identifier encase (#17926)" do
+    lexer = Lexer.new("encase = 1 end")
+
+    token = lexer.next_macro_token(Token::MacroState.default, false)
+    token.type.should eq(t :MACRO_LITERAL)
+    token.value.should eq("encase = 1 ")
+    token.macro_state.nest.should eq(0)
+
+    token = lexer.next_macro_token(token.macro_state, false)
+    token.type.should eq(t :MACRO_END)
+  end
+
+  it "lexes macro with identifier enumif (#17926)" do
+    lexer = Lexer.new("enumif = 1 end")
+
+    token = lexer.next_macro_token(Token::MacroState.default, false)
+    token.type.should eq(t :MACRO_LITERAL)
+    token.value.should eq("enumif = 1 ")
+    token.macro_state.nest.should eq(0)
+
+    token = lexer.next_macro_token(token.macro_state, false)
+    token.type.should eq(t :MACRO_END)
+  end
+
+  it "lexes macro with identifier enend (#17926)" do
+    lexer = Lexer.new("enend = 1 end")
+
+    token = lexer.next_macro_token(Token::MacroState.default, false)
+    token.type.should eq(t :MACRO_LITERAL)
+    token.value.should eq("enend = 1 ")
+    token.macro_state.nest.should eq(0)
+
+    token = lexer.next_macro_token(token.macro_state, false)
+    token.type.should eq(t :MACRO_END)
+  end
+
+  it "lexes macro with identifier endif (#17926)" do
+    lexer = Lexer.new("endif = 1 end")
+
+    token = lexer.next_macro_token(Token::MacroState.default, false)
+    token.type.should eq(t :MACRO_LITERAL)
+    token.value.should eq("endif = 1 ")
+    token.macro_state.nest.should eq(0)
+
+    token = lexer.next_macro_token(token.macro_state, false)
+    token.type.should eq(t :MACRO_END)
+  end
+
   it "lexes macro with semicolon before end" do
     lexer = Lexer.new(";end")
 
@@ -519,7 +661,7 @@ describe "Lexer macro" do
     %(lib Foo; end; class Bar; union Baz; end),
   ].each do |code|
     it "lexes macro with union as an identifier outside a lib body: #{code}" do
-      assert_macro_literal_nest_zero code
+      assert_lexes_macro_literal code
     end
   end
 
@@ -533,7 +675,7 @@ describe "Lexer macro" do
     %(lib Foo; @[Raises] fun foo; end),
   ].each do |code|
     it "lexes macro with fun not nesting inside a lib body: #{code}" do
-      assert_macro_literal_nest_zero code
+      assert_lexes_macro_literal code
     end
   end
 
@@ -546,7 +688,7 @@ describe "Lexer macro" do
     %(lib Foo; \\{% if x %} union Bar; end \\{% end %} union Baz; end; end),
   ].each do |code|
     it "lexes macro with union as a keyword inside a lib body: #{code}" do
-      assert_macro_literal_nest_zero code
+      assert_lexes_macro_literal code
     end
   end
 
@@ -726,6 +868,32 @@ describe "Lexer macro" do
 
     token = lexer.next_macro_token(token.macro_state, false)
     token.type.should eq(t :MACRO_EXPRESSION_START)
+  end
+
+  it "lexes macro with escaped hash and double curly brace inside string (#17935)" do
+    lexer = Lexer.new(%("\\\#{{1}}"))
+
+    token = lexer.next_macro_token(Token::MacroState.default, false)
+    token.type.should eq(t :MACRO_LITERAL)
+    token.value.should eq(%("\\\#))
+
+    token = lexer.next_macro_token(token.macro_state, false)
+    token.type.should eq(t :MACRO_EXPRESSION_START)
+  end
+
+  it "lexes macro with escaped hash and curly brace inside string (#17932)" do
+    lexer = Lexer.new(%("\\\#{" end))
+
+    token = lexer.next_macro_token(Token::MacroState.default, false)
+    token.type.should eq(t :MACRO_LITERAL)
+    token.value.should eq(%("\\\#))
+
+    token = lexer.next_macro_token(token.macro_state, false)
+    token.type.should eq(t :MACRO_LITERAL)
+    token.value.should eq(%({" ))
+
+    token = lexer.next_macro_token(token.macro_state, false)
+    token.type.should eq(t :MACRO_END)
   end
 
   it "keeps correct line number after lexes the part of keyword and newline (#4656)" do

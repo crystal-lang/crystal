@@ -492,6 +492,10 @@ abstract struct Enum
     parse?(string) || raise ArgumentError.new("Unknown enum #{self} value: #{string}")
   end
 
+  def self.parse(slice : Bytes) : self
+    parse?(slice) || raise ArgumentError.new("Unknown enum #{self} value: #{String.new(slice)}")
+  end
+
   # Returns the enum member that has the given name, or
   # `nil` if no such member exists. The comparison is made by using
   # `String#camelcase` and `String#downcase` between *string* and
@@ -508,6 +512,10 @@ abstract struct Enum
   #
   # If multiple members match the same normalized string, the first one is returned.
   def self.parse?(string : String) : self?
+    parse? string.to_slice
+  end
+
+  def self.parse?(slice : Bytes) : self?
     {% begin %}
       {%
         max_charsize = @type.constants.map(&.size).sort.last
@@ -521,7 +529,7 @@ abstract struct Enum
                        end
       %}
       buffer = uninitialized UInt8[{{ max_bytesize + 4 }}]
-      normalized = ::Enum.normalize_for_parse?(string, buffer.to_slice, {{ max_charsize }}, {{ max_bytesize }})
+      normalized = ::Enum.normalize_for_parse?(slice, buffer.to_slice, {{ max_charsize }}, {{ max_bytesize }})
       return nil unless normalized
 
       # Temporarily map all constants to their normalized value in order to
@@ -558,12 +566,12 @@ abstract struct Enum
   # Only `.parse?` is generated for each enum type: this method is not generic,
   # so it is compiled once, rather than inlining the blocks of `Char#downcase`
   # and `Char#each_byte` into every enum type's `.parse?`.
-  def self.normalize_for_parse?(string : String, buffer : Bytes, max_charsize : Int32, max_bytesize : Int32) : Bytes?
+  def self.normalize_for_parse?(slice : Bytes, buffer : Bytes, max_charsize : Int32, max_bytesize : Int32) : Bytes?
     # The following is an optimized normalization. It is equivalent to
     # `string.gsub('-', '_').camelcase.downcase` but does not allocate.
     appender = buffer.to_unsafe.appender
     char_counter = 0
-    string.each_char do |char|
+    Char::Reader.new(slice).each do |char|
       next if char == '-' || char == '_'
       char_counter += 1
       return nil if appender.size > max_bytesize

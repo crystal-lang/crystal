@@ -1,6 +1,9 @@
 require "spec"
+require "../support/wasm32"
 require "spec/helpers/string"
-require "big"
+{% unless flag?(:wasm32) %}
+  require "big"
+{% end %}
 
 private LENGTH_UNITS = ->(magnitude : Int32, number : Float64) do
   case magnitude
@@ -81,6 +84,10 @@ describe Number do
     it { assert_prints -1e-5.format(decimal_places: 7), "-0.0000100" }
     it { assert_prints -1e-4.format(decimal_places: 7), "-0.0001000" }
 
+    it { assert_prints Int64::MAX.format(decimal_places: 2), "9,223,372,036,854,775,807.00" }
+    it { assert_prints UInt64::MAX.format(decimal_places: 0), "18,446,744,073,709,551,615" }
+    it { assert_prints 9_007_199_254_740_993_i64.format(decimal_places: 1), "9,007,199,254,740,993.0" }
+
     it { assert_prints Float64::MAX.format, "179,769,313,486,231,570,814,527,423,731,704,356,798,070,567,525,844,996,598,917,476,803,157,260,780,028,538,760,589,558,632,766,878,171,540,458,953,514,382,464,234,321,326,889,464,182,768,467,546,703,537,516,986,049,910,576,551,282,076,245,490,090,389,328,944,075,868,508,455,133,942,304,583,236,903,222,948,165,808,559,332,123,348,274,797,826,204,144,723,168,738,177,180,919,299,881,250,404,026,184,124,858,368.0" }
     it { assert_prints Float64::MIN.format, "-179,769,313,486,231,570,814,527,423,731,704,356,798,070,567,525,844,996,598,917,476,803,157,260,780,028,538,760,589,558,632,766,878,171,540,458,953,514,382,464,234,321,326,889,464,182,768,467,546,703,537,516,986,049,910,576,551,282,076,245,490,090,389,328,944,075,868,508,455,133,942,304,583,236,903,222,948,165,808,559,332,123,348,274,797,826,204,144,723,168,738,177,180,919,299,881,250,404,026,184,124,858,368.0" }
     it { assert_prints Float64::MAX.format(decimal_places: 0), "179,769,313,486,231,570,814,527,423,731,704,356,798,070,567,525,844,996,598,917,476,803,157,260,780,028,538,760,589,558,632,766,878,171,540,458,953,514,382,464,234,321,326,889,464,182,768,467,546,703,537,516,986,049,910,576,551,282,076,245,490,090,389,328,944,075,868,508,455,133,942,304,583,236,903,222,948,165,808,559,332,123,348,274,797,826,204,144,723,168,738,177,180,919,299,881,250,404,026,184,124,858,368" }
@@ -96,29 +103,35 @@ describe Number do
     it { assert_prints (-Float64::INFINITY).format, "-Infinity" }
     it { assert_prints Float64::NAN.format, "NaN" }
 
-    it { assert_prints "12345678.90123".to_big_f.format, "12,345,678.90123" }
-    it { assert_prints "12345678.90123".to_big_f.format(decimal_places: 10), "12,345,678.9012300000" }
-    it { assert_prints "12345678.90123".to_big_f.format(decimal_places: -4), "12,350,000" }
+    pending_wasm32 { assert_prints "12345678.90123".to_big_f.format, "12,345,678.90123" }
+    pending_wasm32 { assert_prints "12345678.90123".to_big_f.format(decimal_places: 10), "12,345,678.9012300000" }
+    pending_wasm32 { assert_prints "12345678.90123".to_big_f.format(decimal_places: -4), "12,350,000" }
 
-    it { assert_prints (2.to_big_f ** 58).format, "288,230,376,151,711,744.0" }
-    it { assert_prints (2.to_big_f ** 58).format(decimal_places: 10), "288,230,376,151,711,744.0000000000" }
-    it { assert_prints (2.to_big_f ** 58).format(decimal_places: -5), "288,230,376,151,700,000" }
+    pending_wasm32 { assert_prints (2.to_big_f ** 58).format, "288,230,376,151,711,744.0" }
+    pending_wasm32 { assert_prints (2.to_big_f ** 58).format(decimal_places: 10), "288,230,376,151,711,744.0000000000" }
+    pending_wasm32 { assert_prints (2.to_big_f ** 58).format(decimal_places: -5), "288,230,376,151,700,000" }
 
-    it { assert_prints (2.to_big_f ** -16).format, "0.0000152587890625" }
-    it { assert_prints (2.to_big_f ** -16).format(decimal_places: 20), "0.00001525878906250000" }
-    it { assert_prints (2.to_big_f ** -16).format(decimal_places: 10), "0.0000152588" }
+    pending_wasm32 { assert_prints (2.to_big_f ** -16).format, "0.0000152587890625" }
+    pending_wasm32 { assert_prints (2.to_big_f ** -16).format(decimal_places: 20), "0.00001525878906250000" }
+    pending_wasm32 { assert_prints (2.to_big_f ** -16).format(decimal_places: 10), "0.0000152588" }
 
-    it { assert_prints "12345.67890123456789012345".to_big_d.format, "12,345.67890123456789012345" }
-    it { assert_prints "12345.67890123456789012345".to_big_d.format(decimal_places: 10), "12,345.6789012346" }
-    it { assert_prints "12345.67890123456789012345".to_big_d.format(decimal_places: -2), "12,300" }
+    pending_wasm32 { assert_prints "12345.67890123456789012345".to_big_d.format, "12,345.67890123456789012345" }
+    pending_wasm32 { assert_prints "12345.67890123456789012345".to_big_d.format(decimal_places: 10), "12,345.6789012346" }
+    pending_wasm32 { assert_prints "12345.67890123456789012345".to_big_d.format(decimal_places: -2), "12,300" }
 
-    it { assert_prints "12345.67890123456789012345e+20".to_big_d.format, "1,234,567,890,123,456,789,012,345.0" }
-    it { assert_prints "12345.67890123456789012345e+20".to_big_d.format(decimal_places: 10), "1,234,567,890,123,456,789,012,345.0000000000" }
-    it { assert_prints "12345.67890123456789012345e+20".to_big_d.format(decimal_places: -20), "1,234,600,000,000,000,000,000,000" }
+    pending_wasm32 { assert_prints "12345.67890123456789012345e+20".to_big_d.format, "1,234,567,890,123,456,789,012,345.0" }
+    pending_wasm32 { assert_prints "12345.67890123456789012345e+20".to_big_d.format(decimal_places: 10), "1,234,567,890,123,456,789,012,345.0000000000" }
+    pending_wasm32 { assert_prints "12345.67890123456789012345e+20".to_big_d.format(decimal_places: -20), "1,234,600,000,000,000,000,000,000" }
 
-    it { assert_prints "12345.67890123456789012345e-10".to_big_d.format, "0.000001234567890123456789012345" }
-    it { assert_prints "12345.67890123456789012345e-10".to_big_d.format(decimal_places: 40), "0.0000012345678901234567890123450000000000" }
-    it { assert_prints "12345.67890123456789012345e-10".to_big_d.format(decimal_places: 10), "0.0000012346" }
+    pending_wasm32 { assert_prints "12345.67890123456789012345e-10".to_big_d.format, "0.000001234567890123456789012345" }
+    pending_wasm32 { assert_prints "12345.67890123456789012345e-10".to_big_d.format(decimal_places: 40), "0.0000012345678901234567890123450000000000" }
+    pending_wasm32 { assert_prints "12345.67890123456789012345e-10".to_big_d.format(decimal_places: 10), "0.0000012346" }
+
+    pending_wasm32 { assert_prints 2315.to_big_i.format(decimal_places: 2), "2,315.00" }
+    pending_wasm32 { assert_prints (-2315).to_big_i.format(decimal_places: 2), "-2,315.00" }
+    pending_wasm32 { assert_prints (10.to_big_i ** 30 + 1).format(decimal_places: 1), "1,000,000,000,000,000,000,000,000,000,001.0" }
+    pending_wasm32 { assert_prints (10.to_big_i ** 30 + 1).format(decimal_places: -2), "1,000,000,000,000,000,000,000,000,000,000" }
+    pending_wasm32 { assert_prints 123_456_789.to_big_i.format(decimal_places: -3), "123,457,000" }
 
     it "extracts integer part correctly (#12997)" do
       assert_prints 1.9999998.format, "1.9999998"

@@ -189,8 +189,6 @@ describe "Code gen: cast" do
 
   it "casts from pointer to pointer" do
     run(<<-CRYSTAL).to_i.should eq(1)
-      require "prelude"
-
       a = 1_i64
       pointerof(a).as(Int32*).value
       CRYSTAL
@@ -418,6 +416,26 @@ describe "Code gen: cast" do
 
       v = 1 || true || 1.0
       (v || {v}).as(Bool | Float64)
+      CRYSTAL
+  end
+
+  it "preserves nil when widening a tuple union with optimization" do
+    # Only reproduces when optimizations are enabled.
+    run(<<-CRYSTAL, optimization: :o1).to_b.should be_true
+      def inner(n : Int32) : {Int64, Int64?}?
+        return {n.to_i64, n.to_i64} if n > 5
+        nil
+      end
+
+      def outer(n : Int32, flag : Bool) : {Int64, Int64?}?
+        if flag
+          inner(n)
+        else
+          {n.to_i64, nil.as(Int64?)}
+        end
+      end
+
+      outer(0, true).nil?
       CRYSTAL
   end
 

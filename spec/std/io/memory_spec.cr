@@ -494,6 +494,15 @@ describe IO::Memory do
     expect_raises(IO::EOFError) do
       io.skip(6)
     end
+
+    io.rewind
+    expect_raises(ArgumentError, "Negative bytes_count") do
+      io.skip(-1)
+    end
+    io.pos.should eq(0)
+
+    io.skip(0)
+    io.gets_to_end.should eq("hello")
   end
 
   it "skips_to_end" do
@@ -545,7 +554,7 @@ describe IO::Memory do
     end
   {% end %}
 
-  it "allocates for > 1 GB", tags: %w[slow] do
+  pending_wasm32 "allocates for > 1 GB", tags: %w[slow] do
     io = IO::Memory.new
     mbstring = "a" * 1024 * 1024
     1024.times { io << mbstring }

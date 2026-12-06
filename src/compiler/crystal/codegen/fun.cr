@@ -28,7 +28,14 @@ class Crystal::CodeGenVisitor
       # `self_type` is the lib type and merely serves to ensure that the
       # function does not have an automatic `%self` parameter.
       func = typed_fun?(@llvm_mod, mangled_name)
-      func || codegen_fun(mangled_name, target_def, self_type, fun_module_info: ModuleInfo.new(@llvm_mod, @llvm_typer, @builder))
+      func ||= codegen_fun(mangled_name, target_def, self_type, fun_module_info: ModuleInfo.new(@llvm_mod, @llvm_typer, @builder))
+
+      if @program.has_flag?("wasm32") && (wasm_import_module = target_def.wasm_import_module)
+        func.func.add_target_dependent_attribute("wasm-import-name", target_def.real_name)
+        func.func.add_target_dependent_attribute("wasm-import-module", wasm_import_module)
+      end
+
+      func
     else
       self_type_mod = type_module(self_type).mod
       func = typed_fun?(self_type_mod, mangled_name) || codegen_fun(mangled_name, target_def, self_type)
@@ -125,6 +132,16 @@ class Crystal::CodeGenVisitor
           context.fun.add_attribute "frame-pointer", value: "non-leaf"
         end
 
+        # LLVM's MergeFunctions only merges functions with equal attributes,
+        # so this lets it merge instances of a method, but not different
+        # methods, which a backtrace would then confuse. A def without a
+        # location gets its mangled name, which no other function has.
+        if location = target_def.location.try(&.expanded_location)
+          context.fun.add_attribute "crystal-def", value: "#{location} #{target_def.name}"
+        else
+          context.fun.add_attribute "crystal-def", value: mangled_name
+        end
+
         new_entry_block
 
         if is_closure
@@ -197,6 +214,7 @@ class Crystal::CodeGenVisitor
           accept target_def.body
         end
 
+        set_epilogue_debug_location target_def.body if @debug.line_numbers?
         codegen_return target_def.body.type?, target_def
 
         br_from_alloca_to_entry

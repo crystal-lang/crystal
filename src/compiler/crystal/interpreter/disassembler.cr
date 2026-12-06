@@ -73,7 +73,7 @@ module Crystal::Repl::Disassembler
 
   private def self.next_instruction(instructions, ip, t : T.class) forall T
     {
-      (instructions.instructions.to_unsafe + ip).as(T*).value,
+      CompiledInstructions.read(instructions.instructions.to_unsafe + ip, T),
       ip + sizeof(T),
     }
   end
