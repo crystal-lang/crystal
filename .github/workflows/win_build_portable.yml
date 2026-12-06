@@ -45,38 +45,23 @@ jobs:
           git config --global core.autocrlf false
 
       - name: Enable Developer Command Prompt
-        uses: TheMrMilchmann/setup-msvc-dev@368ef7d1ee4d1171b31d4a7f67f4d954f903f5a9 # v4.1.0
+        uses: TheMrMilchmann/setup-msvc-dev@v4.1.1
         with:
           arch: ${{ env.WIN_ARCH }}
 
       - name: Download Crystal source
-        uses: actions/checkout@v7
+        uses: actions/checkout@v7.0.1
         with:
           persist-credentials: false
 
       - name: Install Crystal
-        uses: crystal-lang/install-crystal@v1
-        if: ${{ inputs.arch == 'x86_64' }}
+        uses: crystal-lang/install-crystal@v1.10.0
         id: install-crystal
         with:
-          crystal: "1.21.1"
-
-      - name: Install Crystal (ARM64 stage-1 compiler)
-        uses: actions/download-artifact@v8
-        if: ${{ inputs.arch == 'aarch64' }}
-        id: install-aarch64-stage1-compiler
-        with:
-          name: crystal-aarch64-stage1
-          path: crystal-aarch64-stage1
-
-      - name: Add Crystal to PATH
-        if: ${{ inputs.arch == 'aarch64' }}
-        run: Add-Content $env:GITHUB_PATH "$env:INPUTS_CRYSTAL"
-        env:
-          INPUTS_CRYSTAL: ${{ steps.install-aarch64-stage1-compiler.outputs.download-path }}
+          crystal: "1.22.3"
 
       - name: Restore libraries
-        uses: actions/cache/restore@v6
+        uses: actions/cache/restore@v6.1.0
         with:
           path: |
             libs/pcre2-8.lib
@@ -91,7 +76,7 @@ jobs:
           key: libs-${{ inputs.arch }}-windows-msvc-${{ hashFiles('.github/workflows/win_build_libs.yml', 'etc/win-ci/*.ps1') }}
           fail-on-cache-miss: true
       - name: Restore OpenSSL
-        uses: actions/cache/restore@v6
+        uses: actions/cache/restore@v6.1.0
         with:
           path: |
             libs/crypto.lib
@@ -100,7 +85,7 @@ jobs:
           key: libs-openssl-${{ env.CI_SSL_VERSION }}-${{ inputs.arch }}-windows-msvc-${{ hashFiles('etc/win-ci/build-openssl.ps1') }}
           fail-on-cache-miss: true
       - name: Restore DLLs
-        uses: actions/cache/restore@v6
+        uses: actions/cache/restore@v6.1.0
         with:
           path: |
             libs/pcre2-8-dynamic.lib
@@ -122,7 +107,7 @@ jobs:
           key: dlls-${{ inputs.arch }}-windows-msvc-${{ hashFiles('.github/workflows/win_build_libs.yml', 'etc/win-ci/*.ps1') }}
           fail-on-cache-miss: true
       - name: Restore OpenSSL DLLs
-        uses: actions/cache/restore@v6
+        uses: actions/cache/restore@v6.1.0
         with:
           path: |
             libs/crypto-dynamic.lib
@@ -132,7 +117,7 @@ jobs:
           key: dlls-openssl-${{ env.CI_SSL_VERSION }}-${{ inputs.arch }}-windows-msvc-${{ hashFiles('etc/win-ci/build-openssl.ps1') }}
           fail-on-cache-miss: true
       - name: Restore LLVM DLLs
-        uses: actions/cache/restore@v6
+        uses: actions/cache/restore@v6.1.0
         with:
           path: |
             libs/llvm_VERSION
@@ -159,17 +144,14 @@ jobs:
 
       - name: Build Crystal
         run: |
-          cp dlls/libffi-8.dll "$env:CRYSTAL_DIR/"
-          cp dlls/libz.dll "$env:CRYSTAL_DIR/"
-          cp "dlls/libcrypto-$env:CI_SSL_MAJOR-$env:WIN_ARCH.dll" "$env:CRYSTAL_DIR/"
-          cp "dlls/libssl-$env:CI_SSL_MAJOR-$env:WIN_ARCH.dll" "$env:CRYSTAL_DIR/"
+          # any DLL that has been renamed in a release should be copied from
+          # `dlls/` to `steps.install-crystal.outputs.path` here
+
           bin/crystal.bat env
           make -f Makefile.win -B ${{ inputs.release && 'release=1' || '' }} interpreter=1
-        env:
-          CRYSTAL_DIR: ${{ inputs.arch == 'aarch64' && steps.install-aarch64-stage1-compiler.outputs.download-path || steps.install-crystal.outputs.path }}
 
       - name: Download shards release
-        uses: actions/checkout@v7
+        uses: actions/checkout@v7.0.1
         with:
           repository: crystal-lang/shards
           ref: v0.20.0
@@ -191,13 +173,13 @@ jobs:
           cp README.md crystal/
 
       - name: Upload Crystal binaries
-        uses: actions/upload-artifact@v7
+        uses: actions/upload-artifact@v7.0.2
         with:
           name: crystal-${{ inputs.arch }}-windows-msvc
           path: crystal
 
       - name: Upload Crystal binaries (compatibility)
-        uses: actions/upload-artifact@v7
+        uses: actions/upload-artifact@v7.0.2
         if: ${{ inputs.arch == 'x86_64' }}
         with:
           name: crystal

@@ -255,8 +255,6 @@ describe "Semantic: super" do
 
   it "errors no superclass method" do
     assert_error <<-CRYSTAL, "undefined method 'foo'"
-      require "prelude"
-
       class Foo
         def foo(x)
           super
@@ -549,6 +547,41 @@ describe "Semantic: super" do
       end
 
       Bar.new.foo(3)
+      CRYSTAL
+  end
+
+  it "does not consider `::super` as superclass method call" do
+    assert_type(<<-CRYSTAL) { int32 }
+      def super
+        1
+      end
+
+      class Foo
+        def foo
+          ::super
+        end
+      end
+
+      Foo.new.foo
+      CRYSTAL
+  end
+
+  it "does not consider `::super` as initializing base class's ivars" do
+    assert_error <<-CRYSTAL, "this 'initialize' doesn't initialize instance variable '@x' of Foo, with Bar < Foo, rendering it nilable"
+      def super
+      end
+
+      class Foo
+        def initialize
+          @x = ""
+        end
+      end
+
+      class Bar < Foo
+        def initialize
+          ::super
+        end
+      end
       CRYSTAL
   end
 end

@@ -394,6 +394,59 @@ describe "Code gen: macro" do
       CRYSTAL
   end
 
+  it "expands @type.name in virtual metaclass with generic subclasses (1)" do
+    run(<<-CRYSTAL).to_string.should eq("Bar(Int32)")
+      class Class
+        def to_s : String
+          {{ @type.name.stringify }}
+        end
+      end
+
+      class Foo
+      end
+
+      class Bar(T) < Foo
+      end
+
+      def name_of(klass : Foo.class)
+        klass.to_s
+      end
+
+      p = Pointer(Foo.class).malloc(1_u64)
+      p.value = Bar(Int32)
+      name_of(p.value)
+      p.value = Bar(Char)
+      p.value = Bar(Int32)
+      name_of(p.value)
+      CRYSTAL
+  end
+
+  it "expands @type.name in virtual metaclass with generic subclasses (2)" do
+    run(<<-CRYSTAL).to_string.should eq("Bar(Char)")
+      class Class
+        def to_s : String
+          {{ @type.name.stringify }}
+        end
+      end
+
+      class Foo
+      end
+
+      class Bar(T) < Foo
+      end
+
+      def name_of(klass : Foo.class)
+        klass.to_s
+      end
+
+      p = Pointer(Foo.class).malloc(1_u64)
+      p.value = Bar(Int32)
+      name_of(p.value)
+      p.value = Bar(Char)
+      name_of(p.value)
+      CRYSTAL
+  end
+
   it "doesn't skip abstract classes when defining macro methods" do
     run(<<-CRYSTAL).to_i.should eq(2)
       class Object
@@ -672,8 +725,6 @@ describe "Code gen: macro" do
 
   it "transforms hooks (bug)" do
     codegen(<<-CRYSTAL)
-      require "prelude"
-
       module GC
         def self.add_finalizer(object : T)
           object.responds_to?(:finalize)
@@ -1166,6 +1217,53 @@ describe "Code gen: macro" do
       end
 
       foo hello
+      CRYSTAL
+  end
+
+  it "expands macro with abstract def separated by several spaces (#17928)" do
+    run(<<-'CRYSTAL').to_i.should eq(1)
+      macro foo
+        abstract class A
+          abstract  def a : Int32
+        end
+
+        class B < A
+          def a : Int32
+            1
+          end
+        end
+      end
+
+      foo
+
+      B.new.a
+      CRYSTAL
+  end
+
+  ["", "    "].each do |indent|
+    it "keeps line numbers after macro with abstract followed by a newline (indent: #{indent.inspect}) (#17994)" do
+      run(<<-CRYSTAL, inject_primitives: false).to_i.should eq(7)
+        macro foo
+          abstract
+        #{indent}class A
+            end
+        end
+        foo
+        __LINE__
+        CRYSTAL
+    end
+  end
+
+  it "expands macro with identifiers starting with en (#17926)" do
+    run(<<-'CRYSTAL').to_i.should eq(6)
+      macro foo
+        endo = 1
+        encase = 2
+        enend = 3
+        endo &+ encase &+ enend
+      end
+
+      foo
       CRYSTAL
   end
 

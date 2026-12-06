@@ -636,8 +636,8 @@ module Crystal
       end
 
       it "executes to_utf16" do
-        assert_macro %({{"hello".to_utf16}}), "(::Slice(::UInt16).literal(104_u16, 101_u16, 108_u16, 108_u16, 111_u16, 0_u16))[0, 5]"
-        assert_macro %({{"TEST 😐🐙 ±∀ の".to_utf16}}), "(::Slice(::UInt16).literal(84_u16, 69_u16, 83_u16, 84_u16, 32_u16, 55357_u16, 56848_u16, 55357_u16, 56345_u16, 32_u16, 177_u16, 8704_u16, 32_u16, 12398_u16, 0_u16))[0, 14]"
+        assert_macro %({{"hello".to_utf16}}), "::Slice(::UInt16).literal(104_u16, 101_u16, 108_u16, 108_u16, 111_u16, 0_u16)[0, 5]"
+        assert_macro %({{"TEST 😐🐙 ±∀ の".to_utf16}}), "::Slice(::UInt16).literal(84_u16, 69_u16, 83_u16, 84_u16, 32_u16, 55357_u16, 56848_u16, 55357_u16, 56345_u16, 32_u16, 177_u16, 8704_u16, 32_u16, 12398_u16, 0_u16)[0, 14]"
       end
 
       it "executes to_i" do
@@ -2059,6 +2059,42 @@ module Crystal
         end
       end
 
+      it "executes superclass on instances of built-in generics (#17948)" do
+        assert_macro("{{x.superclass}}", %(Value)) do |program|
+          {x: TypeNode.new(program.pointer_of(program.int32))}
+        end
+        assert_macro("{{x.superclass}}", %(Value)) do |program|
+          {x: TypeNode.new(program.static_array_of(program.int32, 1))}
+        end
+        assert_macro("{{x.superclass}}", %(Value)) do |program|
+          {x: TypeNode.new(program.proc_of([program.int32, program.nil_type]))}
+        end
+        assert_macro("{{x.superclass}}", %(Value)) do |program|
+          {x: TypeNode.new(program.tuple_of([program.int32, program.string] of TypeVar))}
+        end
+        assert_macro("{{x.superclass}}", %(Value)) do |program|
+          {x: TypeNode.new(program.named_tuple_of({"a" => program.int32}))}
+        end
+      end
+
+      it "executes ancestors and <= on instances of built-in generics (#17948)" do
+        assert_macro("{{x.ancestors}}", %([Value, Object])) do |program|
+          {x: TypeNode.new(program.pointer_of(program.int32))}
+        end
+        assert_macro("{{x <= Value}}", %(true)) do |program|
+          {x: TypeNode.new(program.static_array_of(program.int32, 1))}
+        end
+        assert_macro("{{x <= Value}}", %(true)) do |program|
+          {x: TypeNode.new(program.proc_of([program.int32, program.nil_type]))}
+        end
+        assert_macro("{{x <= Struct}}", %(false)) do |program|
+          {x: TypeNode.new(program.tuple_of([program.int32, program.string] of TypeVar))}
+        end
+        assert_macro("{{x <= Struct}}", %(false)) do |program|
+          {x: TypeNode.new(program.named_tuple_of({"a" => program.int32}))}
+        end
+      end
+
       it "executes size of tuple" do
         assert_macro("{{x.size}}", "2") do |program|
           {x: TypeNode.new(program.tuple_of([program.int32, program.string] of TypeVar))}
@@ -2655,6 +2691,32 @@ module Crystal
 
           assert_macro("{{x.has_inner_pointers?}}", %(true)) do |program|
             {x: TypeNode.new(program.proc_of(program.void))}
+          end
+        end
+
+        it "works on metaclasses" do
+          assert_macro("{{x.has_inner_pointers?}}", %(false)) do |program|
+            {x: TypeNode.new(program.int32.metaclass)}
+          end
+
+          assert_macro("{{x.has_inner_pointers?}}", %(false)) do |program|
+            {x: TypeNode.new(program.string.metaclass)}
+          end
+
+          assert_macro("{{x.has_inner_pointers?}}", %(false)) do |program|
+            {x: TypeNode.new(program.proc.metaclass)}
+          end
+
+          assert_macro("{{x.has_inner_pointers?}}", %(false)) do |program|
+            {x: TypeNode.new(program.proc_of(program.void).metaclass)}
+          end
+
+          assert_macro("{{x.has_inner_pointers?}}", %(false)) do |program|
+            {x: TypeNode.new(program.enumerable.metaclass)}
+          end
+
+          assert_macro("{{x.has_inner_pointers?}}", %(false)) do |program|
+            {x: TypeNode.new(program.enumerable.instantiate([program.int32] of TypeVar).metaclass)}
           end
         end
 

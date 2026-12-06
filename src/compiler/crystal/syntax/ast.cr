@@ -1,14 +1,12 @@
 # Helper for `#pretty_print` implementation. It describes the type.
 private def pp_type(pp, left, right, &) : Nil
-  pp.text left
-  pp.group_sub do
+  pp.group(0, left, right) do
     pp.nest(2) do
       pp.breakable ""
       yield
     end
     pp.breakable ""
   end
-  pp.text right
 end
 
 # Helper for `#pretty_print` to emit optional properties.
@@ -96,12 +94,26 @@ module Crystal
     def doc=(doc)
     end
 
+    def name_size
+      return 0 unless self.responds_to?(:name) && (name = self.name)
+
+      case name
+      when ASTNode
+        name.name_size
+      else
+        name.to_s.size
+      end
+    end
+
     def name_location
       nil
     end
 
-    def name_size
-      0
+    def name_end_location
+      return unless loc = self.name_location
+      return unless (name_size = self.name_size).positive?
+
+      Location.new(loc.filename, loc.line_number, loc.column_number + name_size - 1)
     end
 
     def visibility=(visibility : Visibility)
@@ -389,6 +401,23 @@ module Crystal
       in .u128? then number.to_u128
       in .f32?  then number.to_f32
       in .f64?  then number.to_f64
+      end
+    end
+
+    def cast!(number) : Number::Primitive
+      case self
+      in .i8?   then number.to_i8!
+      in .i16?  then number.to_i16!
+      in .i32?  then number.to_i32!
+      in .i64?  then number.to_i64!
+      in .i128? then number.to_i128!
+      in .u8?   then number.to_u8!
+      in .u16?  then number.to_u16!
+      in .u32?  then number.to_u32!
+      in .u64?  then number.to_u64!
+      in .u128? then number.to_u128!
+      in .f32?  then number.to_f32!
+      in .f64?  then number.to_f64!
       end
     end
   end
@@ -794,10 +823,6 @@ module Crystal
     def initialize(@name : String)
     end
 
-    def name_size
-      name.size
-    end
-
     def clone_without_location
       Var.new(@name)
     end
@@ -882,13 +907,16 @@ module Crystal
     property block_arg : ASTNode?
     property named_args : Array(NamedArgument)?
     property name_location : Location?
-    @name_size = -1
     property doc : String?
     property visibility = Visibility::Public
     property? global : Bool
     property? expansion = false
     property? args_in_brackets = false
     property? has_parentheses = false
+
+    # A sentinel instead of `nil` keeps the ivar from being a union, which would
+    # make every `Call` larger.
+    @name_size = -1
 
     def initialize(@obj : ASTNode?, @name : String, @args : Array(ASTNode) = [] of ASTNode, @block = nil, @block_arg = nil, @named_args = nil, @global : Bool = false)
       if block = @block
@@ -916,14 +944,27 @@ module Crystal
       new nil, name, *args, global: true
     end
 
-    def name_size
-      if @name_size == -1
-        @name_size = name.to_s.ends_with?('=') || name.to_s.ends_with?('@') ? name.size - 1 : name.size
-      end
+    # The size of this call's name as written in the source code, which isn't
+    # always the size of `name`: see `#make_setter` and index calls such as `a[1]`,
+    # whose name isn't contiguous and so has a size of zero.
+    def name_size : Int32
+      @name_size = name.size if @name_size == -1
       @name_size
     end
 
-    setter name_size
+    setter name_size : Int32
+
+    # :nodoc:
+    #
+    # Turns this call into a setter assigning *value*: `foo` becomes `foo=(value)`
+    # and `foo[0]` becomes `foo.[]=(0, value)`.
+    #
+    # The `=` is a separate token, so it doesn't count towards `name_size`.
+    def make_setter(value : ASTNode) : Nil
+      @name_size = name_size
+      @name = "#{@name}="
+      @args << value
+    end
 
     def accept_children(visitor)
       @obj.try &.accept visitor
@@ -940,13 +981,6 @@ module Crystal
       clone.name_size = name_size
       clone.expansion = expansion?
       clone
-    end
-
-    def name_end_location
-      loc = @name_location
-      return unless loc
-
-      Location.new(loc.filename, loc.line_number, loc.column_number + name_size - 1)
     end
 
     # Returns `true` if this call has any arguments.
@@ -1226,10 +1260,6 @@ module Crystal
     def initialize(@name)
     end
 
-    def name_size
-      name.size
-    end
-
     def clone_without_location
       InstanceVar.new(@name)
     end
@@ -1293,10 +1323,6 @@ module Crystal
     property name : String
 
     def initialize(@name)
-    end
-
-    def name_size
-      name.size
     end
 
     def clone_without_location
@@ -1372,6 +1398,12 @@ module Crystal
     property doc : String?
     property parsed_annotations : Array(Annotation)?
 
+    # The location of the internal name, which differs from `#location`
+    # if the parameter has an external name (i.e. `baz` in `bar baz`).
+    # For instance/class variable parameters it points past the prefix
+    # (i.e. `baz` in `bar @baz`).
+    property name_location : Location?
+
     def initialize(@name : String, @default_value : ASTNode? = nil, @restriction : ASTNode? = nil, external_name : String? = nil, @parsed_annotations : Array(Annotation)? = nil)
       @external_name = external_name || @name
     end
@@ -1381,12 +1413,10 @@ module Crystal
       @restriction.try &.accept visitor
     end
 
-    def name_size
-      name.size
-    end
-
     def clone_without_location
-      Arg.new @name, @default_value.clone, @restriction.clone, @external_name.clone, @parsed_annotations.clone
+      arg = Arg.new @name, @default_value.clone, @restriction.clone, @external_name.clone, @parsed_annotations.clone
+      arg.name_location = name_location
+      arg
     end
 
     def_equals_and_hash name, default_value, restriction, external_name, parsed_annotations
@@ -1485,10 +1515,6 @@ module Crystal
       @body.accept visitor
     end
 
-    def name_size
-      name.size
-    end
-
     def clone_without_location
       a_def = Def.new(@name, @args.clone, @body.clone, @receiver.clone, @block_arg.clone, @return_type.clone, @macro_def, @block_arity, @abstract, @splat_index, @double_splat.clone, @free_vars)
       a_def.calls_super = calls_super?
@@ -1550,10 +1576,6 @@ module Crystal
       @body.accept visitor
       @double_splat.try &.accept visitor
       @block_arg.try &.accept visitor
-    end
-
-    def name_size
-      name.size
     end
 
     def clone_without_location
@@ -2213,13 +2235,7 @@ module Crystal
     def name_size
       var = @var
       case var
-      when Var
-        var.name.size
-      when InstanceVar
-        var.name.size
-      when ClassVar
-        var.name.size
-      when Global
+      when Var, InstanceVar, ClassVar, Global
         var.name.size
       when Path
         var.name_size
@@ -2259,11 +2275,7 @@ module Crystal
     def name_size
       var = @var
       case var
-      when Var
-        var.name.size
-      when InstanceVar
-        var.name.size
-      when ClassVar
+      when Var, InstanceVar, ClassVar
         var.name.size
       else
         raise "can't happen"
@@ -2680,10 +2692,6 @@ module Crystal
       clone
     end
 
-    def name_size
-      @name.size
-    end
-
     def has_any_args?
       args.present? || varargs
     end
@@ -3055,9 +3063,18 @@ module Crystal
   end
 
   class MacroVerbatim < UnaryExpression
-    def clone_without_location
-      MacroVerbatim.new(@exp.clone)
+    # The content as written in the source.
+    # Expanding the macro outputs it as is, so that the code keeps the lines of its source.
+    property source : String
+
+    def initialize(@exp, @source)
     end
+
+    def clone_without_location
+      MacroVerbatim.new(@exp.clone, @source)
+    end
+
+    def_equals_and_hash exp, source
   end
 
   # if inside a macro

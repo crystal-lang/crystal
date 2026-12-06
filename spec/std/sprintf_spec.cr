@@ -1,7 +1,9 @@
 require "./spec_helper"
 require "../support/number"
 require "spec/helpers/string"
-require "big"
+{% unless flag?(:wasm32) %}
+  require "big"
+{% end %}
 
 # use same name for `sprintf` and `IO#printf` so that `assert_prints` can be leveraged
 private def fprintf(format, *args)
@@ -367,19 +369,19 @@ describe "::sprintf" do
       assert_sprintf "%d", Int64::MIN, "-9223372036854775808"
     end
 
-    it "works with BigInt" do
+    pending_wasm32 "works with BigInt" do
       assert_sprintf "%d", 123.to_big_i, "123"
       assert_sprintf "%300.250d", 10.to_big_i ** 200, "#{" " * 50}#{"0" * 49}1#{"0" * 200}"
       assert_sprintf "%- #300.250X", 16.to_big_i ** 200 - 1, " 0X#{"0" * 50}#{"F" * 200}#{" " * 47}"
     end
 
-    it "works with BigFloat" do
+    pending_wasm32 "works with BigFloat" do
       assert_sprintf "%d", 123.to_big_f, "123"
       assert_sprintf "%80.70d", 2.to_big_i ** 200, "          0000000001606938044258990275541962092341162602522202993782792835301376"
       assert_sprintf "%- #70.60X", 2.to_big_f ** 200 - 2.to_big_f ** 120, " 0X0000000000FFFFFFFFFFFFFFFFFFFF000000000000000000000000000000       "
     end
 
-    it "works with BigDecimal" do
+    pending_wasm32 "works with BigDecimal" do
       assert_sprintf "%d", 123.to_big_d, "123"
       assert_sprintf "%300.250d", 10.to_big_d ** 200, "#{" " * 50}#{"0" * 49}1#{"0" * 200}"
       assert_sprintf "%- #300.250X", 16.to_big_d ** 200 - 1, " 0X#{"0" * 50}#{"F" * 200}#{" " * 47}"
@@ -863,6 +865,33 @@ describe "::sprintf" do
             assert_sprintf "%2a", 1194684.0, "0x1.23abcp+20"
             assert_sprintf "%2a", -1194684.0, "-0x1.23abcp+20"
             assert_sprintf "%+2a", 1194684.0, "+0x1.23abcp+20"
+          end
+
+          it "accounts for the number of exponent digits" do
+            assert_sprintf "%12a", hexfloat("0x1p+9"), "      0x1p+9"
+            assert_sprintf "%12a", hexfloat("0x1p+10"), "     0x1p+10"
+            assert_sprintf "%12a", hexfloat("0x1p+11"), "     0x1p+11"
+            assert_sprintf "%12a", hexfloat("0x1p+99"), "     0x1p+99"
+            assert_sprintf "%12a", hexfloat("0x1p+100"), "    0x1p+100"
+            assert_sprintf "%12a", hexfloat("0x1p+101"), "    0x1p+101"
+            assert_sprintf "%12a", hexfloat("0x1p+999"), "    0x1p+999"
+            assert_sprintf "%12a", hexfloat("0x1p+1000"), "   0x1p+1000"
+            assert_sprintf "%12a", hexfloat("0x1p+1001"), "   0x1p+1001"
+
+            assert_sprintf "%12a", hexfloat("0x1p-8"), "      0x1p-8"
+            assert_sprintf "%12a", hexfloat("0x1p-9"), "      0x1p-9"
+            assert_sprintf "%12a", hexfloat("0x1p-10"), "     0x1p-10"
+            assert_sprintf "%12a", hexfloat("0x1p-98"), "     0x1p-98"
+            assert_sprintf "%12a", hexfloat("0x1p-99"), "     0x1p-99"
+            assert_sprintf "%12a", hexfloat("0x1p-100"), "    0x1p-100"
+            assert_sprintf "%12a", hexfloat("0x1p-998"), "    0x1p-998"
+            assert_sprintf "%12a", hexfloat("0x1p-999"), "    0x1p-999"
+            assert_sprintf "%12a", hexfloat("0x1p-1000"), "   0x1p-1000"
+
+            assert_sprintf "%-12a", hexfloat("0x1p+10"), "0x1p+10     "
+            assert_sprintf "%012a", hexfloat("0x1p+10"), "0x000001p+10"
+            assert_sprintf "%-12a", hexfloat("0x1p-9"), "0x1p-9      "
+            assert_sprintf "%012a", hexfloat("0x1p-9"), "0x0000001p-9"
           end
 
           it "left-justifies on negative width" do
