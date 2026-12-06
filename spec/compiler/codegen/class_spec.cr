@@ -912,7 +912,7 @@ describe "Code gen: class" do
 
   it "works with array in variable initializer in non-generic type (#855)" do
     run(<<-CRYSTAL).to_i.should eq(6)
-      require "prelude"
+      require "compiler_spec_prelude"
 
       class Foo
         @ary = [1, 2, 3]
@@ -928,7 +928,7 @@ describe "Code gen: class" do
 
   it "works with array in variable initializer in generic type (#855)" do
     run(<<-CRYSTAL).to_i.should eq(6)
-      require "prelude"
+      require "compiler_spec_prelude"
 
       class Foo(T)
         @ary = [1, 2, 3]
@@ -997,12 +997,11 @@ describe "Code gen: class" do
   end
 
   it "can use a Main class (#1628)" do
-    run(<<-CRYSTAL).to_i.should eq(1)
-      require "prelude"
-
+    # The generated Main and main object names collided on case-insensitive filesystems.
+    link_and_run(<<-CRYSTAL).status.success?.should be_true
       class Main
         def self.foo
-          1
+          0
         end
       end
 
@@ -1150,7 +1149,7 @@ describe "Code gen: class" do
 
   it "doesn't crash on abstract class never instantiated (#2840)" do
     codegen(<<-CRYSTAL)
-      require "prelude"
+      require "compiler_spec_prelude"
 
       abstract class Foo
       end

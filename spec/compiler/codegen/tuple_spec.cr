@@ -250,7 +250,8 @@ describe "Code gen: tuple" do
 
   it "codegens tuple union (bug because union size was computed incorrectly)" do
     run(<<-CRYSTAL).to_i.should eq(1)
-      require "prelude"
+      require "compiler_spec_prelude"
+
       x = 1 == 1 ? {1, 1, 1} : {1}
       i = 2
       x[i]
@@ -515,7 +516,7 @@ describe "Code gen: tuple" do
 
   it "downcasts union to mixed union with mixed tuple types" do
     run(<<-CRYSTAL).to_i.should eq(1)
-      require "prelude"
+      require "compiler_spec_prelude"
 
       t = {1} || 2 || {true}
       t = {1} || 2

@@ -144,6 +144,8 @@ end
     __crystal_continue_unwind
   end
 {% elsif flag?(:win32) && flag?(:gnu) %}
+  require "c/basetsd"
+  require "c/win_def"
   require "c/winnt"
 
   lib LibUnwind

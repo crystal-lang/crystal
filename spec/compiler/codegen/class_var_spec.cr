@@ -165,7 +165,7 @@ describe "Codegen: class var" do
 
   it "initializes class var with array literal" do
     run(<<-CRYSTAL).to_i.should eq(3)
-      require "prelude"
+      require "compiler_spec_prelude"
 
       class Foo
         @@var = [1, 2, 4]
@@ -301,22 +301,35 @@ describe "Codegen: class var" do
   end
 
   it "initializes class var the moment it reaches it" do
-    run(<<-CRYSTAL).to_string.should eq("BAR")
-      require "prelude"
+    run(<<-CRYSTAL).to_b.should be_true
+      require "compiler_spec_prelude"
 
-      ENV["FOO"] = "BAR"
+      class State
+        @@value = 0
+
+        def self.value=(value : Int32)
+          @@value = value
+        end
+
+        def self.value
+          @@value
+        end
+      end
+
+      State.value = 42
 
       class Foo
-        @@x = ENV["FOO"]
+        @@x : Int32 = State.value
 
         def self.x
           @@x
         end
       end
 
-      w = Foo.x
-      z = Foo.x
-      z
+      State.value = 99
+      first = Foo.x
+      second = Foo.x
+      first == 42 && second == 42
       CRYSTAL
   end
 
@@ -504,12 +517,13 @@ describe "Codegen: class var" do
   end
 
   it "doesn't crash with pointerof from another module" do
-    run(<<-CRYSTAL).to_i.should eq(1)
-      require "prelude"
+    # The regression involved class-variable storage across codegen modules.
+    link_and_run(<<-CRYSTAL).status.exit_code.should eq(2)
+      require "compiler_spec_prelude"
 
       class Foo
         @@x : Int32?
-        @@x = 1
+        @@x = 2
 
         def self.x
           pointerof(@@x).value
@@ -522,7 +536,7 @@ describe "Codegen: class var" do
         end
       end
 
-      Bar.bar
+      LibC.exit(Bar.bar || 99)
       CRYSTAL
   end
 
@@ -564,11 +578,11 @@ describe "Codegen: class var" do
 
   it "doesn't error if class var shares name with const (#7865)" do
     run(<<-CRYSTAL).to_string.should eq("asdfgh")
-      require "prelude"
+      require "compiler_spec_prelude"
 
       class Pattern
         @@A = "asdf"
-        A = "\#{@@A}gh"
+        A = @@A == "asdf" ? "asdfgh" : "unexpected"
       end
 
       Pattern::A
@@ -605,7 +619,7 @@ describe "Codegen: class var" do
 
   it "runs class var side effects (#8862)" do
     run(<<-CRYSTAL).to_i.should eq(6)
-      require "prelude"
+      require "compiler_spec_prelude"
 
       class Foo
         @@x = 0

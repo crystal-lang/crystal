@@ -98,7 +98,7 @@ describe "Codegen: extern struct" do
 
   it "sets callback on extern struct" do
     run(<<-CRYSTAL).to_i.should eq(42)
-      require "prelude"
+      require "compiler_spec_prelude"
 
       @[Extern]
       struct Foo
@@ -121,7 +121,7 @@ describe "Codegen: extern struct" do
 
   it "sets callback on extern union" do
     run(<<-CRYSTAL).to_i.should eq(42)
-      require "prelude"
+      require "compiler_spec_prelude"
 
       @[Extern(union: true)]
       struct Foo

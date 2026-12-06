@@ -920,8 +920,8 @@ describe "Code gen: macro" do
   end
 
   it "recalculates method when virtual metaclass type is added" do
-    run(<<-CRYSTAL).to_string.should eq("Test, RunnableTest")
-      require "prelude"
+    run(<<-CRYSTAL).to_b.should be_true
+      require "compiler_spec_prelude"
 
       class Global
         @@x = [] of String
@@ -961,13 +961,14 @@ describe "Code gen: macro" do
       end
 
       run
-      Global.x.clear
+      Global.x = [] of String
 
       class RunnableTest < Test
       end
 
       run
-      Global.x.join(", ")
+      names = Global.x
+      names.size == 2 && names[0] == "Test" && names[1] == "RunnableTest"
       CRYSTAL
   end
 
@@ -1395,7 +1396,7 @@ describe "Code gen: macro" do
 
   it "can use macro inside array literal" do
     run(<<-CRYSTAL).to_i.should eq(42)
-      require "prelude"
+      require "compiler_spec_prelude"
 
       macro foo
         42
@@ -1408,7 +1409,7 @@ describe "Code gen: macro" do
 
   it "can use macro inside hash literal" do
     run(<<-CRYSTAL).to_i.should eq(42)
-      require "prelude"
+      require "compiler_spec_prelude"
 
       macro foo
         42
@@ -1849,7 +1850,7 @@ describe "Code gen: macro" do
 
   it "gets default value of instance variable of generic type" do
     run(<<-CRYSTAL).to_i.should eq(10)
-      require "prelude"
+      require "compiler_spec_prelude"
 
       struct Int32
         def self.foo
@@ -1916,8 +1917,8 @@ describe "Code gen: macro" do
   end
 
   it "expands macro with op assign inside assign (#5568)" do
-    run(<<-CRYSTAL).to_string.chomp.should eq("2")
-      require "prelude"
+    run(<<-CRYSTAL).to_i.should eq(2)
+      require "compiler_spec_prelude"
 
       macro expand
         {{ yield }}
@@ -1929,7 +1930,7 @@ describe "Code gen: macro" do
 
       expand do
         x = foo[:foo] += 1
-        puts x
+        x
       end
       CRYSTAL
   end

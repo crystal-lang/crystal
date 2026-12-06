@@ -82,7 +82,12 @@ describe "Codegen: const" do
   end
 
   it "invokes block in const" do
-    run("require \"prelude\"; CONST = [\"1\"].map { |x| x.to_i }; CONST[0]").to_i.should eq(1)
+    run(<<-CRYSTAL).to_i.should eq(1)
+      require "compiler_spec_prelude"
+
+      CONST = ["1"].map { |value| value == "1" ? 1 : 0 }
+      CONST[0]
+      CRYSTAL
   end
 
   it "declare constants in right order" do
@@ -158,7 +163,8 @@ describe "Codegen: const" do
 
   it "initialize const that might raise an exception" do
     run(<<-CRYSTAL).to_b.should be_true
-      require "prelude"
+      require "compiler_spec_prelude"
+
       CONST = (raise "OH NO" if 1 == 2)
 
       def doit
@@ -172,7 +178,7 @@ describe "Codegen: const" do
 
   it "allows implicit self in constant, called from another class (bug)" do
     run(<<-CRYSTAL).to_i.should eq(1)
-      require "prelude"
+      require "compiler_spec_prelude/once"
 
       module Foo
         def self.foo
@@ -194,7 +200,7 @@ describe "Codegen: const" do
 
   it "codegens two consts with same variable name" do
     run(<<-CRYSTAL).to_i.should eq(3)
-      require "prelude"
+      require "compiler_spec_prelude"
 
       CONST1 = begin
             a = 1
@@ -269,7 +275,7 @@ describe "Codegen: const" do
 
   it "doesn't crash if constant is used, but class is never instantiated (#1106)" do
     codegen(<<-CRYSTAL)
-      require "prelude"
+      require "compiler_spec_prelude/once"
 
       class Foo
         BAR = 1 || 2
@@ -285,7 +291,7 @@ describe "Codegen: const" do
 
   it "uses const before declaring it (hoisting)" do
     run(<<-CRYSTAL).to_i.should eq(3)
-      require "prelude"
+      require "compiler_spec_prelude"
 
       x = CONST
 
@@ -303,7 +309,7 @@ describe "Codegen: const" do
 
   it "uses const before declaring it in another module" do
     run(<<-CRYSTAL).to_i.should eq(3)
-      require "prelude"
+      require "compiler_spec_prelude"
 
       def foo
         a = 1
@@ -348,7 +354,7 @@ describe "Codegen: const" do
 
   it "gets pointerof constant" do
     run(<<-CRYSTAL).to_i.should eq(10)
-      require "prelude"
+      require "compiler_spec_prelude"
 
       z = pointerof(FOO).value
       FOO = 10
@@ -358,7 +364,7 @@ describe "Codegen: const" do
 
   it "gets pointerof complex constant" do
     run(<<-CRYSTAL).to_i.should eq(10)
-      require "prelude"
+      require "compiler_spec_prelude"
 
       z = pointerof(FOO).value
       FOO = begin
@@ -371,7 +377,7 @@ describe "Codegen: const" do
 
   it "gets pointerof constant inside class" do
     run(<<-CRYSTAL).to_i.should eq(42)
-      require "prelude"
+      require "compiler_spec_prelude"
 
       class Foo
         BAR = 42
@@ -502,7 +508,7 @@ describe "Codegen: const" do
 
   it "runs const side effects (#8862)" do
     run(<<-CRYSTAL).to_i.should eq(6)
-      require "prelude"
+      require "compiler_spec_prelude"
 
       class Foo
         @@x = 0

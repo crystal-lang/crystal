@@ -224,7 +224,7 @@ describe "Code gen: struct" do
 
   it "builds struct setter with fun type (1)" do
     codegen(<<-CRYSTAL)
-      require "prelude"
+      require "compiler_spec_prelude"
 
       lib LibC
         struct Foo
@@ -239,7 +239,7 @@ describe "Code gen: struct" do
 
   it "builds struct setter with fun type (2)" do
     codegen(<<-CRYSTAL)
-      require "prelude"
+      require "compiler_spec_prelude"
 
       lib LibC
         struct Foo
@@ -247,7 +247,7 @@ describe "Code gen: struct" do
         end
       end
 
-      foo = Pointer(LibC::Foo).malloc(1)
+      foo = Pointer(LibC::Foo).malloc(1_u64)
       foo.value.x = -> { }
       CRYSTAL
   end
@@ -360,7 +360,7 @@ describe "Code gen: struct" do
 
   it "sets instance var to proc" do
     run(<<-CRYSTAL).to_i.should eq(2)
-      require "prelude"
+      require "compiler_spec_prelude"
 
       lib LibFoo
         struct Foo
