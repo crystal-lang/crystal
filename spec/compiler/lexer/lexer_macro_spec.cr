@@ -262,21 +262,7 @@ describe "Lexer macro" do
     %(<<-'EOS'\n\#{begin}\nEOS\n),
   ].each do |code|
     it "lexes macro with keyword right after curly brace: #{code} (#17929)" do
-      lexer = Lexer.new("#{code} end")
-
-      literal = String.build do |io|
-        macro_state = Token::MacroState.default
-        loop do
-          token = lexer.next_macro_token(macro_state, false)
-          break if token.type.macro_end?
-
-          token.type.should eq(t :MACRO_LITERAL)
-          io << token.value
-          macro_state = token.macro_state
-        end
-        macro_state.nest.should eq(0)
-      end
-      literal.should eq("#{code} ")
+      assert_lexes_macro_literal code
     end
   end
 
