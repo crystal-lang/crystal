@@ -4537,14 +4537,15 @@ module Crystal
     end
 
     def next_token
+      write_line if heredocs_pending_at_newline?
       @token = @lexer.next_token
-      if @token.type.newline?
-        if !@lexer.heredocs.empty? && !@consuming_heredocs
-          write_line
-          consume_heredocs
-        end
-      end
-      @token
+    end
+
+    # Heredoc bodies are written along with the newline that precedes them
+    # (see `write_line`) rather than when that newline is read, so tokens after
+    # the heredoc start can still be written on the same line.
+    private def heredocs_pending_at_newline?
+      @token.type.newline? && !@lexer.heredocs.empty? && !@consuming_heredocs
     end
 
     def next_string_token
@@ -4911,6 +4912,7 @@ module Crystal
         @passed_backslash_newline = false
         @indent -= 2
       end
+      consume_heredocs if heredocs_pending_at_newline?
     end
 
     def increment_line

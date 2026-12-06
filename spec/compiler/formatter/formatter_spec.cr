@@ -2114,6 +2114,10 @@ describe Crystal::Formatter do
   assert_format "x, y = <<-FOO, <<-BAR\n  hello\n  FOO\n  world\n  BAR"
   assert_format "x, y, z = <<-FOO, <<-BAR, <<-BAZ\n  hello\n  FOO\n  world\n  BAR\n  qux\nBAZ"
 
+  assert_format "p <<-X.+(\n  a\n  X\n  \"b\")"
+  assert_format "p <<-X.foo(\n  a\n  X\n  \"b\")"
+  assert_format "p <<-X.+ \"b\"\n  a\n  X"
+
   assert_format "<<-FOO\nFOO"
 
   assert_format %(<<-FOO\n\#{"foo"}\nFOO)
