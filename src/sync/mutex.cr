@@ -15,8 +15,8 @@ module Sync
   # mutate said resources.
   #
   # With `:unchecked`, ownership checks are disabled. Relocking from the same
-  # fiber can deadlock, and unlocking an unlocked mutex or a mutex locked by
-  # another fiber is undefined behavior.
+  # fiber can deadlock. Unlocking from a fiber that does not hold the lock is
+  # invalid and raises an error.
   #
   # NOTE: Consider `Exclusive(T)` to protect a value `T` with a `Mutex`.
   class Mutex
