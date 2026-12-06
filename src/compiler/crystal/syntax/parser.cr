@@ -462,7 +462,6 @@ module Crystal
 
             atomic = Assign.new(atomic, atomic_value).at(location)
             atomic.doc = doc
-            atomic
           end
         when .assignment_operator?
           unexpected_token unless allow_ops
@@ -810,7 +809,6 @@ module Crystal
             atomic.name_location = name_location
             atomic.end_location = call_end_location(block, call_args, end_location)
             atomic.at(location)
-            atomic
           end
         when .op_lsquare_rsquare?, .op_lsquare_rsquare_question?
           check_void_value atomic, location
@@ -824,7 +822,6 @@ module Crystal
           atomic.name_location = name_location
           atomic.end_location = end_location
           atomic.name_size = 0 if atomic.is_a?(Call)
-          atomic
         when .op_lsquare?
           check_void_value atomic, location
 
@@ -868,7 +865,6 @@ module Crystal
           atomic.end_location = end_location
           atomic.name_size = 0
           atomic.args_in_brackets = true
-          atomic
         else
           break
         end
@@ -3577,16 +3573,24 @@ module Crystal
         end
         next_token_skip_space
         check :OP_PERCENT_RCURLY
+        source_start = current_pos
 
         macro_state.control_nest += 1
         body, end_location = parse_macro_body(start_location, macro_state)
         macro_state.control_nest -= 1
 
         check_ident :end
+        # The source so far ends with the `{% end` that closes the block
+        source = string_range(source_start, current_pos).sub(/\{%\s*end\z/, "")
         next_token_skip_space
         check :OP_PERCENT_RCURLY
 
-        return MacroVerbatim.new(body).at(location).at_end(token_end_location)
+        # Like the lexer, skip the whitespace after `%}\`
+        if source.starts_with?('\\') && source[1]?.try(&.ascii_whitespace?)
+          source = source.lchop.lstrip
+        end
+
+        return MacroVerbatim.new(body, source).at(location).at_end(token_end_location)
       else
         # will be parsed as a normal expression
       end
@@ -5072,9 +5076,8 @@ module Crystal
         slash_is_regex!
         next_token_skip_space_or_newline
 
-        if @token.keyword?(:out)
-          value = parse_out
-        else
+        value = parse_out?
+        unless value
           @call_args_start_locations << @token.location
           value =
             begin
@@ -5106,14 +5109,15 @@ module Crystal
     def parse_call_arg(found_double_splat = false)
       @call_args_start_locations.push @token.location
 
-      if @token.keyword?(:out)
+      location = @token.location
+
+      if out = parse_out?
         if found_double_splat
-          raise "out argument not allowed after double splat"
+          raise "out argument not allowed after double splat", location
         end
 
-        parse_out
+        out
       else
-        location = @token.location
         splat = nil
         case @token.type
         when .op_star?
@@ -5155,22 +5159,29 @@ module Crystal
       @call_args_start_locations.pop
     end
 
-    def parse_out
-      location = @token.location
-      next_token_skip_space_or_newline
-      name = @token.value.to_s
+    # Parses an out argument (like `out x`, `out @x` or `out _`) if the current
+    # token is the `out` keyword followed by a variable, an instance variable
+    # or an underscore. Otherwise returns `nil` and leaves the parser state
+    # untouched, so `out` can be parsed as a regular identifier (like in
+    # `property out : Int32` or `foo(out)`).
+    def parse_out? : Out?
+      return unless @token.keyword?(:out)
 
-      case @token.type
-      when .ident?
-        var = Var.new(name)
-        push_var var
-      when .instance_var?
-        var = InstanceVar.new(name)
-      when .underscore?
-        var = Underscore.new
-      else
-        raise "expecting variable or instance variable after out"
+      location = @token.location
+      var = lookahead(preserve_token_on_fail: true) do
+        next_token_skip_space_or_newline
+
+        case @token.type
+        when .ident?
+          Var.new(@token.value.to_s).tap { |var| push_var var }
+        when .instance_var?
+          InstanceVar.new(@token.value.to_s)
+        when .underscore?
+          Underscore.new
+        end
       end
+      return unless var
+
       var.at(@token.location).at_end(token_end_location)
       next_token
       Out.new(var).at(location).at_end(var)

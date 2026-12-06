@@ -1519,7 +1519,7 @@ module Crystal
 
     it_parses "macro foo(\na = 0\n)\nend", Macro.new("foo", [Arg.new("a", default_value: 0.int32)], Expressions.new)
 
-    it_parses "macro foo;{% verbatim do %}1{% foo %}2{% end %};end", Macro.new("foo", [] of Arg, Expressions.from([MacroVerbatim.new(Expressions.from(["1".macro_literal, MacroExpression.new("foo".var, false), "2".macro_literal] of ASTNode)), ";".macro_literal] of ASTNode))
+    it_parses "macro foo;{% verbatim do %}1{% foo %}2{% end %};end", Macro.new("foo", [] of Arg, Expressions.from([MacroVerbatim.new(Expressions.from(["1".macro_literal, MacroExpression.new("foo".var, false), "2".macro_literal] of ASTNode), "1{% foo %}2"), ";".macro_literal] of ASTNode))
 
     it_parses "macro foo\n{%\nif 1\n2\nelse\n3\nend\n%}end", Macro.new("foo", body: MacroExpression.new(If.new(1.int32, 2.int32, 3.int32), output: false))
 
@@ -1780,6 +1780,18 @@ module Crystal
     it_parses "foo(out @x); @x", [Call.new("foo", Out.new("@x".instance_var)), "@x".instance_var]
     it_parses "foo out _", Call.new("foo", Out.new(Underscore.new))
     it_parses "foo z: out x; x", [Call.new("foo", named_args: [NamedArgument.new("z", Out.new("x".var))]), "x".var]
+    it_parses "property out : Int32", Call.new("property", TypeDeclaration.new("out".var, "Int32".path))
+    it_parses "property out : Int32 = 1", Call.new("property", TypeDeclaration.new("out".var, "Int32".path, 1.int32))
+    it_parses "foo(out)", Call.new("foo", "out".call)
+    it_parses "foo out", Call.new("foo", "out".call)
+    it_parses "foo(out, 1)", Call.new("foo", "out".call, 1.int32)
+    it_parses "foo(out.bar)", Call.new("foo", Call.new("out".call, "bar"))
+    it_parses "foo(z: out)", Call.new("foo", named_args: [NamedArgument.new("z", "out".call)])
+    it_parses "foo(out\n)", Call.new("foo", "out".call)
+    it_parses "foo(out # comment\n)", Call.new("foo", "out".call)
+    it_parses "foo(out\nx); x", [Call.new("foo", Out.new("x".var)), "x".var]
+    it_parses "foo(out # comment\nx); x", [Call.new("foo", Out.new("x".var)), "x".var]
+    it_parses "foo(z: out\n)", Call.new("foo", named_args: [NamedArgument.new("z", "out".call)])
 
     it_parses "{1 => 2, 3 => 4}", HashLiteral.new([HashLiteral::Entry.new(1.int32, 2.int32), HashLiteral::Entry.new(3.int32, 4.int32)])
     it_parses "{1 =>\n2, 3 =>\n4}", HashLiteral.new([HashLiteral::Entry.new(1.int32, 2.int32), HashLiteral::Entry.new(3.int32, 4.int32)])
@@ -3902,6 +3914,34 @@ module Crystal
       location.line_number.should eq 2
       location = node.end_location.should_not be_nil
       location.line_number.should eq 5
+    end
+
+    it "keeps the source of a macro verbatim block" do
+      parser = Parser.new(<<-CRYSTAL)
+        macro finished
+          {% verbatim do %}
+            # comment
+            {% x = "a
+              b" %}
+            {{ x }}
+          {% end %}
+        end
+        CRYSTAL
+
+      node = parser.parse.should be_a Macro
+      node = node.body.should be_a Expressions
+      node = node.expressions[1].should be_a MacroVerbatim
+      node.source.should eq(%(\n    # comment\n    {% x = "a\n      b" %}\n    {{ x }}\n  ))
+    end
+
+    it "skips the whitespace after `%}\\` in the source of a macro verbatim block" do
+      parser = Parser.new("macro finished\n  {% verbatim do %}\\\n    1\n  {%end%}\nend")
+
+      node = parser.parse.should be_a Macro
+      node = node.body.should be_a Expressions
+      node = node.expressions[1].should be_a MacroVerbatim
+      node.exp.should eq(MacroLiteral.new("1\n  "))
+      node.source.should eq("1\n  ")
     end
 
     it "sets correct location for single node within another node" do

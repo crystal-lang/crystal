@@ -406,7 +406,7 @@ class Crystal::CodeGenVisitor
           position_at_end doesnt_match_label
         end
 
-        final_value = cast_to_pointer value, to_type
+        final_value = downcast_distinct_union_types(value, to_type, from_type)
         phi.add final_value, to_type, last: true
       end
     else
@@ -609,7 +609,7 @@ class Crystal::CodeGenVisitor
           position_at_end doesnt_match_label
         end
 
-        final_value = cast_to_pointer value, to_type
+        final_value = upcast_distinct_union_types(value, to_type, from_type)
         phi.add final_value, to_type, last: true
       end
     else

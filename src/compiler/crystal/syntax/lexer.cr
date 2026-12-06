@@ -1822,7 +1822,7 @@ module Crystal
               whitespace = false
             end
           when 'u'
-            if !delimiter_state && whitespace && next_char == 'm' && !ident_part_or_end?(next_char)
+            if !delimiter_state && whitespace && next_char == 'm' && peek_not_ident_part_or_end_next_char
               char = current_char
               nest += 1
               whitespace = true
@@ -1841,6 +1841,7 @@ module Crystal
       end
 
       char = current_char
+      line_continuation = false
 
       until char.in?('{', '\0') ||
             (char == '\\' && peek_next_char.in?('{', '%')) ||
@@ -1849,7 +1850,9 @@ module Crystal
         when '\n'
           incr_line_number 0
           whitespace = true
-          beginning_of_line = true
+          # A newline escaped with a backslash doesn't start a new line
+          beginning_of_line = true unless line_continuation
+          line_continuation = false
           char = next_char
 
           if !delimiter_state && heredocs && !heredocs.empty?
@@ -1873,19 +1876,21 @@ module Crystal
         when '\\'
           char = next_char
           if delimiter_state
-            # Backslashes are not escapes in raw string literals (`%q`, `<<-'HEREDOC'`),
-            # but `%w` and `%i` still allow escaping their delimiters
-            if delimiter_state.allow_escapes || delimiter_state.kind.array?
-              case char
-              when delimiter_state.end
-                char = next_char
-              when '\\'
+            case char
+            when delimiter_state.end
+              # Backslashes are not escapes in raw string literals (`%q`, `<<-'HEREDOC'`),
+              # but `%w` and `%i` still allow escaping their delimiters
+              if delimiter_state.allow_escapes || delimiter_state.kind.array?
                 char = next_char
               end
+            when '\\', '#'
+              # An escaped `#` must not start an interpolation
+              char = next_char
             end
             whitespace = false
           else
             whitespace = false
+            line_continuation = char == '\n' || (char == '\r' && peek_next_char == '\n')
           end
           next
         when '\'', '"'
@@ -2108,9 +2113,9 @@ module Crystal
       when 's'
         case next_char
         when 'e'
-          MacroKeywordState::Other if char_sequence?('l', 'e', 'c', 't') && !ident_part_or_end?(peek_next_char) && next_char
+          MacroKeywordState::Other if char_sequence?('l', 'e', 'c', 't') && peek_not_ident_part_or_end_next_char
         when 't'
-          MacroKeywordState::Other if char_sequence?('r', 'u', 'c', 't') && !ident_part_or_end?(peek_next_char) && next_char
+          MacroKeywordState::Other if char_sequence?('r', 'u', 'c', 't') && peek_not_ident_part_or_end_next_char
         end
       when 'u'
         if next_char == 'n'
