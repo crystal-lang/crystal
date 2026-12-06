@@ -343,8 +343,13 @@ abstract class Crystal::SemanticVisitor < Crystal::Visitor
     true
   end
 
-  def expand_macro(the_macro, node, mode = nil, *, visibility : Visibility, accept = true, &)
+  # Marks the def being typed as depending on when it's typed (see `Def#depends_on_typing_time?`)
+  def mark_depends_on_typing_time : Nil
     @typed_def.try &.depends_on_typing_time = true
+  end
+
+  def expand_macro(the_macro, node, mode = nil, *, visibility : Visibility, accept = true, &)
+    mark_depends_on_typing_time
 
     expanded_macro, macro_expansion_pragmas =
       eval_macro(node) do

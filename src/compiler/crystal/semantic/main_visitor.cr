@@ -2743,8 +2743,14 @@ module Crystal
       end
     end
 
+    # A proc literal is typed with its own visitor, but as part of the def holding it
+    def mark_depends_on_typing_time : Nil
+      def_being_typed = @fun_literal_context.as?(Def) || @typed_def
+      def_being_typed.try &.depends_on_typing_time = true
+    end
+
     def visit(node : TypeOf)
-      @typed_def.try &.depends_on_typing_time = true
+      mark_depends_on_typing_time
 
       # A typeof shouldn't change the type of variables:
       # so we keep the ones before it and restore them at the end
