@@ -1878,7 +1878,11 @@ module Crystal
           if delimiter_state
             case char
             when delimiter_state.end
-              char = next_char
+              # Backslashes are not escapes in raw string literals (`%q`, `<<-'HEREDOC'`),
+              # but `%w` and `%i` still allow escaping their delimiters
+              if delimiter_state.allow_escapes || delimiter_state.kind.array?
+                char = next_char
+              end
             when '\\', '#'
               # An escaped `#` must not start an interpolation
               char = next_char
