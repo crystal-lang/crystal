@@ -542,7 +542,6 @@ module Crystal
         {DEFAULT_LINKER, cmd, nil}
       else
         link_flags = @link_flags || ""
-        link_flags += " -rdynamic"
 
         if codegen_target.freebsd? || codegen_target.openbsd?
           # pkgs are installed to usr/local/lib but it's not in LIBRARY_PATH by
