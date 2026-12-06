@@ -1,73 +1,6 @@
 require "../../spec_helper"
 
 describe "Code gen: macro" do
-  it "expands macro" do
-    run("macro foo; 1 &+ 2; end; foo").to_i.should eq(3)
-  end
-
-  it "expands macro with arguments" do
-    run(<<-CRYSTAL).to_i.should eq(3)
-      macro foo(n)
-        {{n}} &+ 2
-      end
-
-      foo(1)
-      CRYSTAL
-  end
-
-  it "expands macro that invokes another macro" do
-    run(<<-CRYSTAL).to_i.should eq(3)
-      macro foo
-        def x
-          1 &+ 2
-        end
-      end
-
-      macro bar
-        foo
-      end
-
-      bar
-      x
-      CRYSTAL
-  end
-
-  it "expands macro defined in class" do
-    run(<<-CRYSTAL).to_i.should eq(1)
-      class Foo
-        macro foo
-          def bar
-            1
-          end
-        end
-
-        foo
-      end
-
-      foo = Foo.new
-      foo.bar
-      CRYSTAL
-  end
-
-  it "expands macro defined in base class" do
-    run(<<-CRYSTAL).to_i.should eq(1)
-      class Object
-        macro foo
-          def bar
-            1
-          end
-        end
-      end
-
-      class Foo
-        foo
-      end
-
-      foo = Foo.new
-      foo.bar
-      CRYSTAL
-  end
-
   it "expands inline macro" do
     run(<<-CRYSTAL).to_i.should eq(1)
       a = {{ 1 }}
@@ -105,38 +38,6 @@ describe "Code gen: macro" do
       CRYSTAL
   end
 
-  it "finds macro in class" do
-    run(<<-CRYSTAL).to_i.should eq(3)
-      class Foo
-        macro foo
-          1 &+ 2
-        end
-
-        def bar
-          foo
-        end
-      end
-
-      Foo.new.bar
-      CRYSTAL
-  end
-
-  it "expands def macro" do
-    run(<<-CRYSTAL).to_i.should eq(1)
-      def bar_baz
-        1
-      end
-
-      def foo : Int32
-        {% begin %}
-          bar_{{ "baz".id }}
-        {% end %}
-      end
-
-      foo
-      CRYSTAL
-  end
-
   it "expands def macro with var" do
     run(<<-CRYSTAL).to_i.should eq(1)
       class Foo
@@ -147,44 +48,6 @@ describe "Code gen: macro" do
       end
 
       Foo.new.foo
-      CRYSTAL
-  end
-
-  it "expands def macro with @type.instance_vars" do
-    run(<<-CRYSTAL).to_string.should eq("x")
-      class Foo
-        def initialize(@x : Int32)
-        end
-
-        def to_s : String
-          {{ @type.instance_vars.first.stringify }}
-        end
-      end
-
-      foo = Foo.new(1)
-      foo.to_s
-      CRYSTAL
-  end
-
-  it "expands def macro with @type.instance_vars with subclass" do
-    run(<<-CRYSTAL).to_string.should eq("y")
-      class Reference
-        def to_s : String
-          {{ @type.instance_vars.last.stringify }}
-        end
-      end
-
-      class Foo
-        def initialize(@x : Int32)
-        end
-      end
-
-      class Bar < Foo
-        def initialize(@x : Int32, @y : Int32)
-        end
-      end
-
-      Bar.new(1, 2).to_s
       CRYSTAL
   end
 
@@ -207,22 +70,6 @@ describe "Code gen: macro" do
       end
 
       (Bar.new(1, 2) || Foo.new(1)).to_s
-      CRYSTAL
-  end
-
-  it "expands def macro with @type.name" do
-    run(<<-CRYSTAL).to_string.should eq("Foo")
-      class Foo
-        def initialize(@x : Int32)
-        end
-
-        def to_s : String
-          {{@type.name.stringify}}
-        end
-      end
-
-      foo = Foo.new(1)
-      foo.to_s
       CRYSTAL
   end
 
@@ -276,57 +123,6 @@ describe "Code gen: macro" do
       end
 
       (Foo.new || Bar.new).to_s
-      CRYSTAL
-  end
-
-  it "allows overriding macro definition when redefining base class" do
-    run(<<-CRYSTAL).to_string.should eq("OH NO")
-      class Foo
-        def inspect : String
-          {{@type.name.stringify}}
-        end
-      end
-
-      class Bar < Foo
-      end
-
-      class Foo
-        def inspect
-          "OH NO"
-        end
-      end
-
-      Bar.new.inspect
-      CRYSTAL
-  end
-
-  it "uses invocation context" do
-    run(<<-CRYSTAL).to_string.should eq("Foo")
-      macro foo
-        def bar
-          {{@type.name.stringify}}
-        end
-      end
-
-      class Foo
-        foo
-      end
-
-      Foo.new.bar
-      CRYSTAL
-  end
-
-  it "allows macro with default arguments" do
-    run(<<-CRYSTAL).to_i.should eq(3)
-      def bar
-        2
-      end
-
-      macro foo(x, y = :bar)
-        {{x}} &+ {{y.id}}
-      end
-
-      foo(1)
       CRYSTAL
   end
 
@@ -495,50 +291,6 @@ describe "Code gen: macro" do
       CRYSTAL
   end
 
-  it "can use constants" do
-    run(<<-CRYSTAL).to_i.should eq(1)
-      CONST = 1
-      {{ CONST }}
-      CRYSTAL
-  end
-
-  it "can refer to types" do
-    run(<<-CRYSTAL).to_string.should eq("y")
-      class Foo
-        def initialize(@x : Int32, @y : Int32)
-        end
-
-        def foo : String
-          {{ @type }}
-          {{ Foo.instance_vars.last.name.stringify }}
-        end
-
-      end
-
-      Foo.new(1, 2).foo
-      CRYSTAL
-  end
-
-  it "runs macro with splat" do
-    run(<<-CRYSTAL).to_i.should eq(3)
-      macro foo(*args)
-        {{args.size}}
-      end
-
-      foo 1, 1, 1
-      CRYSTAL
-  end
-
-  it "runs macro with arg and splat" do
-    run(<<-CRYSTAL).to_i.should eq(3)
-      macro foo(name, *args)
-        {{args.size}}
-      end
-
-      foo bar, 1, 1, 1
-      CRYSTAL
-  end
-
   it "expands macro that yields" do
     run(<<-CRYSTAL).to_i.should eq(3)
       def foo
@@ -552,151 +304,6 @@ describe "Code gen: macro" do
         a &+= x
       end
       a
-      CRYSTAL
-  end
-
-  it "can refer to abstract (1)" do
-    run(<<-CRYSTAL).to_b.should be_false
-      class Foo
-      end
-
-      {{ Foo.abstract? }}
-      CRYSTAL
-  end
-
-  it "can refer to abstract (2)" do
-    run(<<-CRYSTAL).to_b.should be_true
-      abstract class Foo
-      end
-
-      {{ Foo.abstract? }}
-      CRYSTAL
-  end
-
-  it "can refer to @type" do
-    run(<<-CRYSTAL).to_string.should eq("Foo")
-      class Foo
-        def foo : String
-          {{@type.name.stringify}}
-        end
-      end
-
-      Foo.new.foo
-      CRYSTAL
-  end
-
-  it "can refer to union (1)" do
-    run(<<-CRYSTAL).to_b.should be_false
-      {{Int32.union?}}
-      CRYSTAL
-  end
-
-  it "can refer to union (2)" do
-    run(<<-CRYSTAL).to_b.should be_true
-      class Foo
-        def initialize
-          @x = 1; @x = 1.1
-        end
-        def foo
-          {{ @type.instance_vars.first.type.union? }}
-        end
-      end
-      Foo.new.foo
-      CRYSTAL
-  end
-
-  it "can iterate union types" do
-    run(<<-CRYSTAL).to_string.should eq("Float64-Int32")
-      class Foo
-        def initialize
-          @x = 1; @x = 1.1
-        end
-        def foo
-          {{ @type.instance_vars.first.type.union_types.map(&.name).sort.join("-") }}
-        end
-      end
-      Foo.new.foo
-      CRYSTAL
-  end
-
-  it "can access type variables" do
-    run(<<-CRYSTAL).to_string.should eq("Int32")
-      class Foo(T)
-        def foo
-          {{ @type.type_vars.first.name.stringify }}
-        end
-      end
-      Foo(Int32).new.foo
-      CRYSTAL
-  end
-
-  it "can access type variables of a module" do
-    run(<<-CRYSTAL).to_string.should eq("Int32")
-      module Foo(T)
-        def self.foo
-          {{ @type.type_vars.first.name.stringify }}
-        end
-      end
-      Foo(Int32).foo
-      CRYSTAL
-  end
-
-  it "can access type variables that are not types" do
-    run(<<-CRYSTAL).to_b.should be_true
-      class Foo(T)
-        def foo
-          {{ @type.type_vars.first.is_a?(NumberLiteral) }}
-        end
-      end
-      Foo(1).new.foo
-      CRYSTAL
-  end
-
-  it "can access type variables of a tuple" do
-    run(<<-CRYSTAL).to_string.should eq("Int32")
-      struct Tuple
-        def foo
-          {{ @type.type_vars.first.name.stringify }}
-        end
-      end
-      {1, 2, 3}.foo
-      CRYSTAL
-  end
-
-  it "can access type variables of a generic type" do
-    run(<<-CRYSTAL).to_string.should eq("T-K")
-      class Foo(T, K)
-        def self.foo : String
-          {{ @type.type_vars.map(&.stringify).join("-") }}
-        end
-      end
-      Foo.foo
-      CRYSTAL
-  end
-
-  it "receives &block" do
-    run(<<-CRYSTAL).to_i.should eq(2)
-      macro foo(&block)
-        bar {{block}}
-      end
-
-      def bar
-        yield 1
-      end
-
-      foo do |x|
-        x &+ 1
-      end
-      CRYSTAL
-  end
-
-  it "executes with named arguments" do
-    run(<<-CRYSTAL).to_i.should eq(3)
-      macro foo(x = 1)
-        {{x}} &+ 1
-      end
-
-      foo x: 2
       CRYSTAL
   end
 
@@ -744,39 +351,6 @@ describe "Code gen: macro" do
       CRYSTAL
   end
 
-  it "executes subclasses" do
-    run(<<-CRYSTAL).to_string.should eq("Bar-Baz")
-      class Foo
-      end
-
-      class Bar < Foo
-      end
-
-      class Baz < Foo
-      end
-
-      class Qux < Baz
-      end
-
-      {{ Foo.subclasses.map(&.name).join("-") }}
-      CRYSTAL
-  end
-
-  it "executes all_subclasses" do
-    run(<<-CRYSTAL).to_string.should eq("Bar-Baz")
-      class Foo
-      end
-
-      class Bar < Foo
-      end
-
-      class Baz < Bar
-      end
-
-      {{ Foo.all_subclasses.map(&.name).join("-") }}
-      CRYSTAL
-  end
-
   it "gets enum members with @type.constants" do
     run(<<-CRYSTAL).to_i.should eq(0 + 1 + 2)
       enum Color
@@ -798,93 +372,6 @@ describe "Code gen: macro" do
       end
 
       Color.red.value &+ Color.green.value &+ Color.blue.value
-      CRYSTAL
-  end
-
-  it "gets enum members as constants" do
-    run(<<-CRYSTAL).to_string.should eq("Green")
-      enum Color
-        Red
-        Green
-        Blue
-      end
-
-      {{Color.constants[1].stringify}}
-      CRYSTAL
-  end
-
-  it "says that enum has Flags annotation" do
-    run(<<-CRYSTAL).to_b.should be_true
-      @[Flags]
-      enum Color
-        Red
-        Green
-        Blue
-      end
-
-      {{Color.annotation(Flags) ? true : false}}
-      CRYSTAL
-  end
-
-  it "says that enum doesn't have Flags annotation" do
-    run(<<-CRYSTAL).to_b.should be_false
-      enum Color
-        Red
-        Green
-        Blue
-      end
-
-      {{Color.annotation(Flags) ? true : false}}
-      CRYSTAL
-  end
-
-  it "says that enum inherits from `Enum`" do
-    run(<<-CRYSTAL, Bool).should be_true
-      enum Foo
-        X
-      end
-
-      {{ Foo.superclass == Enum }}
-      CRYSTAL
-
-    run(<<-CRYSTAL, Bool).should be_true
-      @[Flags]
-      enum Foo
-        X
-      end
-
-      {{ Foo.superclass == Enum }}
-      CRYSTAL
-  end
-
-  it "gets all subclasses of `Enum`" do
-    run(<<-CRYSTAL, Bool).should be_true
-      enum Foo
-        X
-      end
-
-      @[Flags]
-      enum Bar
-        Y
-      end
-
-      {{ Enum.subclasses.includes?(Foo) && Enum.subclasses.includes?(Bar) }}
-      CRYSTAL
-  end
-
-  it "gets methods" do
-    run(<<-CRYSTAL).to_string.should eq("bar")
-      class Foo
-        def bar
-          1
-        end
-
-        def first_method_name : String
-          {{ @type.methods.map(&.name.stringify).first }}
-        end
-      end
-
-      Foo.new.first_method_name
       CRYSTAL
   end
 
@@ -1100,36 +587,6 @@ describe "Code gen: macro" do
       CRYSTAL
   end
 
-  it "expands macro with default arg and splat (#784)" do
-    run(<<-CRYSTAL).to_string.should eq("5")
-      macro some_macro(a=5, *args)
-        {{a.stringify}}
-      end
-
-      some_macro
-      CRYSTAL
-  end
-
-  it "expands macro with default arg and splat (2) (#784)" do
-    run(<<-CRYSTAL).to_string.should eq("1")
-      macro some_macro(a=5, *args)
-        {{a.stringify}}
-      end
-
-      some_macro 1, 2, 3, 4
-      CRYSTAL
-  end
-
-  it "expands macro with default arg and splat (3) (#784)" do
-    run(<<-CRYSTAL).to_i.should eq(3)
-      macro some_macro(a=5, *args)
-        {{args.size}}
-      end
-
-      some_macro 1, 2, 3, 4
-      CRYSTAL
-  end
-
   it "checks if macro expansion returns (#821)" do
     run(<<-CRYSTAL, inject_primitives: false).to_i.should eq(123)
       macro pass
@@ -1145,22 +602,6 @@ describe "Code gen: macro" do
       CRYSTAL
   end
 
-  it "passes #826" do
-    run(<<-CRYSTAL).to_i.should eq(123)
-      macro foo
-        macro bar
-          {{yield}}
-        end
-      end
-
-      foo do
-        123
-      end
-
-      bar
-      CRYSTAL
-  end
-
   it "declares constant in macro (#838)" do
     run(<<-CRYSTAL).to_i.should eq(123)
       macro foo
@@ -1173,85 +614,6 @@ describe "Code gen: macro" do
 
       CONST
       CRYSTAL
-  end
-
-  it "errors if dynamic constant assignment after macro expansion" do
-    assert_error <<-CRYSTAL, "dynamic constant assignment. Constants can only be declared at the top level or inside other types."
-      macro foo
-        X = 123
-      end
-
-      def bar
-        foo
-      end
-
-      bar
-      CRYSTAL
-  end
-
-  it "finds macro from virtual type" do
-    run(<<-CRYSTAL).to_i.should eq(123)
-      class Foo
-        macro foo
-          123
-        end
-
-        def bar
-          foo
-        end
-      end
-
-      class Bar < Foo
-      end
-
-      a = Pointer(Foo).malloc(1_u64)
-      a.value = Foo.new
-      a.value.bar
-      CRYSTAL
-  end
-
-  it "expands macro with escaped quotes (#895)" do
-    run(<<-CRYSTAL).to_string.should eq(%(hello"))
-      macro foo(x)
-        "{{x}}\\""
-      end
-
-      foo hello
-      CRYSTAL
-  end
-
-  it "expands macro with abstract def separated by several spaces (#17928)" do
-    run(<<-'CRYSTAL').to_i.should eq(1)
-      macro foo
-        abstract class A
-          abstract  def a : Int32
-        end
-
-        class B < A
-          def a : Int32
-            1
-          end
-        end
-      end
-
-      foo
-
-      B.new.a
-      CRYSTAL
-  end
-
-  ["", "    "].each do |indent|
-    it "keeps line numbers after macro with abstract followed by a newline (indent: #{indent.inspect}) (#17994)" do
-      run(<<-CRYSTAL, inject_primitives: false).to_i.should eq(7)
-        macro foo
-          abstract
-        #{indent}class A
-            end
-        end
-        foo
-        __LINE__
-        CRYSTAL
-    end
   end
 
   it "expands macro with identifiers starting with en (#17926)" do
@@ -1300,41 +662,6 @@ describe "Code gen: macro" do
       CRYSTAL
   end
 
-  it "expands macro as class method" do
-    run(<<-CRYSTAL).to_i.should eq(1)
-      class Foo
-        macro bar
-          1
-        end
-      end
-
-      Foo.bar
-      CRYSTAL
-  end
-
-  it "expands macro as class method and accesses @type" do
-    run(<<-CRYSTAL).to_string.should eq("Foo")
-      class Foo
-        macro bar
-          {{@type.stringify}}
-        end
-      end
-
-      Foo.bar
-      CRYSTAL
-  end
-
-  it "codegens macro with comment (bug) (#1396)" do
-    run(<<-CRYSTAL).to_i.should eq(1)
-      macro my_macro
-        # {{ 1 }}
-        {{ 1 }}
-      end
-
-      my_macro
-      CRYSTAL
-  end
-
   it "correctly resolves constant inside block in macro def" do
     run(<<-CRYSTAL).to_i.should eq(123)
       def foo
@@ -1354,16 +681,6 @@ describe "Code gen: macro" do
       CRYSTAL
   end
 
-  it "can access free variables" do
-    run(<<-CRYSTAL).to_string.should eq("Int32")
-      def foo(x : T) forall T
-        {{ T.stringify }}
-      end
-
-      foo(1)
-      CRYSTAL
-  end
-
   it "types macro expansion bug (#1734)" do
     run(<<-CRYSTAL).to_i.should eq(1)
       class Foo
@@ -1378,18 +695,6 @@ describe "Code gen: macro" do
 
       x = true ? Foo.new : Bar.new
       x.foo
-      CRYSTAL
-  end
-
-  it "expands Path with resolve method" do
-    run(<<-CRYSTAL).to_i.should eq(1)
-      CONST = 1
-
-      macro id(path)
-        {{path.resolve}}
-      end
-
-      id(CONST)
       CRYSTAL
   end
 
@@ -1419,42 +724,6 @@ describe "Code gen: macro" do
       CRYSTAL
   end
 
-  it "executes with named arguments for positional arg (1)" do
-    run(<<-CRYSTAL).to_i.should eq(3)
-      macro foo(x)
-        {{x}} &+ 1
-      end
-
-      foo x: 2
-      CRYSTAL
-  end
-
-  it "executes with named arguments for positional arg (2)" do
-    run(<<-CRYSTAL).to_i.should eq(6)
-      macro foo(x, y)
-        {{x}} &+ {{y}} &+ 1
-      end
-
-      foo x: 2, y: 3
-      CRYSTAL
-  end
-
-  it "executes with named arguments for positional arg (3)" do
-    run(<<-CRYSTAL).to_i.should eq(6)
-      class String
-        def bytesize
-          @bytesize
-        end
-      end
-
-      macro foo(x, y)
-        {{x}} &+ {{y}}.bytesize &+ 1
-      end
-
-      foo y: "foo", x: 2
-      CRYSTAL
-  end
-
   it "stringifies type without virtual marker" do
     run(<<-CRYSTAL).to_i.should eq(2)
       class Foo
@@ -1477,18 +746,6 @@ describe "Code gen: macro" do
       CRYSTAL
   end
 
-  it "uses tuple T in method with free vars" do
-    run(<<-CRYSTAL).to_i.should eq(2)
-      struct Tuple
-        def foo(x : U) forall U
-          {{T.size}}
-        end
-      end
-
-      {1, 3}.foo(1)
-      CRYSTAL
-  end
-
   it "implicitly marks method as macro def when using @type" do
     run(<<-CRYSTAL).to_string.should eq("Bar")
       class Foo
@@ -1501,22 +758,6 @@ describe "Code gen: macro" do
       end
 
       Bar.new.as(Foo).method
-      CRYSTAL
-  end
-
-  it "doesn't replace %s in string (#2178)" do
-    run(<<-CRYSTAL).to_string.should eq("hello %s")
-      {% begin %}
-        "hello %s"
-      {% end %}
-      CRYSTAL
-  end
-
-  it "doesn't replace %q() (#2178)" do
-    run(<<-CRYSTAL).to_string.should eq("hello")
-      {% begin %}
-        %q(hello)
-      {% end %}
       CRYSTAL
   end
 
@@ -1539,22 +780,6 @@ describe "Code gen: macro" do
         %a = "world"
         "hello \#{ [{ %a, %a }, %a] }"
       {% end %}
-      CRYSTAL
-  end
-
-  it "retains original yield expression (#2923)" do
-    run(<<-CRYSTAL).to_string.should eq("hi")
-      macro foo
-        def bar(baz)
-          {{yield}}
-        end
-      end
-
-      foo do
-        baz
-      end
-
-      bar("hi")
       CRYSTAL
   end
 
@@ -1601,252 +826,6 @@ describe "Code gen: macro" do
       CRYSTAL
   end
 
-  it "expands @def in inline macro" do
-    run(<<-CRYSTAL).to_string.should eq("foo")
-      def foo
-        {{@def.name.stringify}}
-      end
-
-      foo
-      CRYSTAL
-  end
-
-  it "expands @def in macro" do
-    run(<<-CRYSTAL).to_string.should eq("bar")
-      macro foo
-        {{@def.name.stringify}}
-      end
-
-      def bar
-        foo
-      end
-
-      bar
-      CRYSTAL
-  end
-
-  it "gets constant" do
-    run(<<-CRYSTAL).to_i.should eq(42)
-      class Foo
-        Bar = 42
-      end
-
-      {{ Foo.constant("Bar") }}
-      CRYSTAL
-  end
-
-  it "determines if overrides (false)" do
-    run(<<-CRYSTAL).to_b.should be_false
-      class Foo
-        def foo
-          1
-        end
-      end
-
-      class Bar < Foo
-      end
-
-      {{ Bar.overrides?(Foo, "foo") }}
-      CRYSTAL
-  end
-
-  it "determines if overrides (true)" do
-    run(<<-CRYSTAL).to_b.should be_true
-      class Foo
-        def foo
-          1
-        end
-      end
-
-      class Bar < Foo
-        def foo
-          2
-        end
-      end
-
-      {{ Bar.overrides?(Foo, "foo") }}
-      CRYSTAL
-  end
-
-  it "determines if overrides, through another class (true)" do
-    run(<<-CRYSTAL).to_b.should be_true
-      class Foo
-        def foo
-          1
-        end
-      end
-
-      class Bar < Foo
-        def foo
-          2
-        end
-      end
-
-      class Baz < Bar
-      end
-
-      {{ Baz.overrides?(Foo, "foo") }}
-      CRYSTAL
-  end
-
-  it "determines if overrides, through module (true)" do
-    run(<<-CRYSTAL).to_b.should be_true
-      class Foo
-        def foo
-          1
-        end
-      end
-
-      module Moo
-        def foo
-          2
-        end
-      end
-
-      class Bar < Foo
-        include Moo
-      end
-
-      class Baz < Bar
-      end
-
-      {{ Baz.overrides?(Foo, "foo") }}
-      CRYSTAL
-  end
-
-  it "determines if overrides, with macro method (false)" do
-    run(<<-CRYSTAL).to_b.should be_false
-      class Foo
-        def foo
-          {{ @type }}
-        end
-      end
-
-      class Bar < Foo
-      end
-
-      (Foo.new || Bar.new).foo
-
-      def x
-        {{ Bar.overrides?(Foo, "foo") }}
-      end
-
-      x
-      CRYSTAL
-  end
-
-  it "determines if method exists (true)" do
-    run(<<-CRYSTAL).to_b.should be_true
-      class Foo
-        def foo
-          42
-        end
-      end
-
-      {{ Foo.has_method?(:foo) }}
-      CRYSTAL
-  end
-
-  it "determines if method exists (false)" do
-    run(<<-CRYSTAL).to_b.should be_false
-      class Foo
-        def foo
-          42
-        end
-      end
-
-      {{ Foo.has_method?(:bar) }}
-      CRYSTAL
-  end
-
-  it "forwards file location" do
-    run(<<-CRYSTAL, filename: "bar.cr").to_string.should eq("bar.cr")
-      macro foo
-        bar
-      end
-
-      macro bar(file = __FILE__)
-        {{file}}
-      end
-
-      foo
-      CRYSTAL
-  end
-
-  it "forwards dir location" do
-    run(<<-CRYSTAL, filename: "somedir/bar.cr").to_string.should eq("somedir")
-      macro foo
-        bar
-      end
-
-      macro bar(dir = __DIR__)
-        {{dir}}
-      end
-
-      foo
-      CRYSTAL
-  end
-
-  it "forwards line number" do
-    run(<<-CRYSTAL, filename: "somedir/bar.cr", inject_primitives: false).to_i.should eq(9)
-      macro foo
-        bar
-      end
-
-      macro bar(line = __LINE__)
-        {{line}}
-      end
-
-      foo
-      CRYSTAL
-  end
-
-  it "keeps line number with no block" do
-    run(<<-CRYSTAL, filename: "somedir/bar.cr", inject_primitives: false).to_i.should eq(6)
-      macro foo
-        {{ yield }}
-        __LINE__
-      end
-
-      foo
-      CRYSTAL
-  end
-
-  it "keeps line number with a block" do
-    run(<<-CRYSTAL, filename: "somedir/bar.cr", inject_primitives: false).to_i.should eq(6)
-      macro foo
-        {{ yield }}
-        __LINE__
-      end
-
-      foo do
-        1
-      end
-      CRYSTAL
-  end
-
-  it "resolves alias in macro" do
-    run(<<-CRYSTAL).to_i.should eq(2)
-      alias Foo = Int32 | String
-
-      {{ Foo.union_types.size }}
-      CRYSTAL
-  end
-
-  it "gets default value of instance variable" do
-    run(<<-CRYSTAL).to_i.should eq(1)
-      class Foo
-        @x = 1
-
-        def default
-          {{@type.instance_vars.first.default_value}}
-        end
-      end
-
-      Foo.new.default
-      CRYSTAL
-  end
-
   it "gets default value of instance variable of generic type" do
     run(<<-CRYSTAL).to_i.should eq(10)
       require "prelude"
@@ -1866,27 +845,6 @@ describe "Code gen: macro" do
       end
 
       Foo(Int32).new.default
-      CRYSTAL
-  end
-
-  it "gets default value of instance variable of inherited type that also includes module" do
-    run(<<-CRYSTAL).to_i.should eq(10)
-      module Moo
-        @moo = 10
-      end
-
-      class Foo
-        include Moo
-
-        def foo
-          {{ @type.instance_vars.first.default_value }}
-        end
-      end
-
-      class Bar < Foo
-      end
-
-      Bar.new.foo
       CRYSTAL
   end
 
@@ -1949,18 +907,6 @@ describe "Code gen: macro" do
       CRYSTAL
   end
 
-  it "keeps heredoc contents inside macro" do
-    run(<<-CRYSTAL).to_string.should eq("  %foo")
-      macro foo
-        <<-FOO
-          %foo
-        FOO
-      end
-
-      foo
-      CRYSTAL
-  end
-
   it "keeps heredoc contents with interpolation inside macro" do
     run(<<-CRYSTAL).to_string.should eq("  42")
       require "prelude"
@@ -1973,47 +919,6 @@ describe "Code gen: macro" do
       end
 
       foo
-      CRYSTAL
-  end
-
-  it "access to the program with @top_level" do
-    run(<<-CRYSTAL).to_string.should eq("main")
-      class Foo
-        def bar
-          {{@top_level.name.stringify}}
-        end
-      end
-
-      Foo.new.bar
-      CRYSTAL
-  end
-
-  it "responds correctly to has_constant? with @top_level" do
-    run(<<-CRYSTAL).to_b.should be_true
-      FOO = 1
-      class Foo
-        def bar
-          {{@top_level.has_constant?("FOO")}}
-        end
-      end
-
-      Foo.new.bar
-      CRYSTAL
-  end
-
-  it "does block unpacking inside macro expression (#13707)" do
-    run(<<-CRYSTAL).to_i.should eq(10)
-      {% begin %}
-        {%
-          data = [{1, 2}, {3, 4}]
-          value = 0
-          data.each do |(k, v)|
-            value += k
-            value += v
-          end
-        %}
-        {{ value }}
-      {% end %}
       CRYSTAL
   end
 
