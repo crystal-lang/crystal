@@ -183,7 +183,7 @@ module Crystal
           type = parser.parse_bare_proc_type
           parser.check :EOF
           @last = type
-        rescue ex : Crystal::SyntaxException
+        rescue Crystal::SyntaxException
           arg.raise "Invalid type name: #{type_name.inspect}"
         end
       end
@@ -668,7 +668,7 @@ module Crystal
           case arg
           when RegexLiteral
             regex = regex_value(arg)
-            BoolLiteral.new(!!(@value =~ regex))
+            BoolLiteral.new(@value.matches?(regex))
           else
             BoolLiteral.new(false)
           end
@@ -1096,7 +1096,7 @@ module Crystal
           if args.empty?
             wrong_number_of_arguments "macro 'HashLiteral#select'", args.size, "1+"
           end
-          filtered = entries.select { |entry| args.any? &.==(entry.key) }
+          filtered = entries.select { |entry| args.includes?(entry.key) }
           HashLiteral.new(filtered)
         end
       when "reject"
@@ -1120,7 +1120,7 @@ module Crystal
           if args.empty?
             wrong_number_of_arguments "macro 'HashLiteral#reject'", args.size, "1+"
           end
-          filtered = entries.reject { |entry| args.any? &.==(entry.key) }
+          filtered = entries.reject { |entry| args.includes?(entry.key) }
           HashLiteral.new(filtered)
         end
       else

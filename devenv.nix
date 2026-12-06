@@ -3,6 +3,10 @@
 {
   dotenv.enable = true;
 
+  packages = [
+    pkgs.ameba
+  ];
+
   scripts = {
     "asciidoc-linter".exec = "${pkgs.uv}/bin/uv tool run --from git+https://github.com/docToolchain/asciidoc-linter/@52e7fa5982d980eefd5b548f68ff6f58767fe772 asciidoc-linter $@";
   };

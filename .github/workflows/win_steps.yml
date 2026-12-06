@@ -39,19 +39,10 @@ jobs:
       llvm_version: ${{ inputs.llvm_version }}
       llvm_targets: ${{ inputs.llvm_targets }}
 
-  build-stage1:
-    name: Build stage-1 compiler
-    needs: [build-deps]
-    uses: $/.github/workflows/win_arm64.yml
-    if: ${{ inputs.arch == 'aarch64' }}
-    with:
-      arch: ${{ inputs.arch }}
-
   build-release:
     name: Build compiler
-    needs: [build-stage1]
     uses: $/.github/workflows/win_build_portable.yml
-    if: ${{ !cancelled() }}
+    needs: [build-deps]
     with:
       release: true
       arch: ${{ inputs.arch }}
@@ -64,24 +55,23 @@ jobs:
     name: Run tests
     runs-on: ${{ inputs.runs-on }}
     needs: [build-release]
-    if: ${{ !cancelled() }}
     steps:
       - name: Disable CRLF line ending substitution
         run: |
           git config --global core.autocrlf false
 
       - name: Enable Developer Command Prompt
-        uses: TheMrMilchmann/setup-msvc-dev@368ef7d1ee4d1171b31d4a7f67f4d954f903f5a9 # v4.1.0
+        uses: TheMrMilchmann/setup-msvc-dev@v4.1.1
         with:
           arch: ${{ env.WIN_ARCH }}
 
       - name: Download Crystal source
-        uses: actions/checkout@v7
+        uses: actions/checkout@v7.0.1
         with:
           persist-credentials: false
 
       - name: Download Crystal executable
-        uses: actions/download-artifact@v8
+        uses: actions/download-artifact@v8.0.2
         with:
           name: crystal-${{ inputs.arch }}-windows-msvc
           path: build
@@ -120,7 +110,6 @@ jobs:
     name: Run tests (MT)
     runs-on: ${{ inputs.runs-on }}
     needs: [build-release]
-    if: ${{ !cancelled() }}
     strategy:
       fail-fast: false
       matrix:
@@ -133,17 +122,17 @@ jobs:
         run: git config --global core.autocrlf false
 
       - name: Enable Developer Command Prompt
-        uses: TheMrMilchmann/setup-msvc-dev@368ef7d1ee4d1171b31d4a7f67f4d954f903f5a9 # v4.1.0
+        uses: TheMrMilchmann/setup-msvc-dev@v4.1.1
         with:
           arch: ${{ env.WIN_ARCH }}
 
       - name: Download Crystal source
-        uses: actions/checkout@v7
+        uses: actions/checkout@v7.0.1
         with:
           persist-credentials: false
 
       - name: Download Crystal executable
-        uses: actions/download-artifact@v8
+        uses: actions/download-artifact@v8.0.2
         with:
           name: crystal-${{ inputs.arch }}-windows-msvc
           path: build
@@ -169,19 +158,18 @@ jobs:
     name: Run tests with interpreter
     runs-on: ${{ inputs.runs-on }}
     needs: [build-release]
-    if: ${{ !cancelled() }}
     steps:
       - name: Disable CRLF line ending substitution
         run: |
           git config --global core.autocrlf false
 
       - name: Download Crystal source
-        uses: actions/checkout@v7
+        uses: actions/checkout@v7.0.1
         with:
           persist-credentials: false
 
       - name: Download Crystal executable
-        uses: actions/download-artifact@v8
+        uses: actions/download-artifact@v8.0.2
         with:
           name: crystal-${{ inputs.arch }}-windows-msvc
           path: build
@@ -209,7 +197,7 @@ jobs:
 
   build-installer:
     name: Build installer
-    if: ${{ !cancelled() && github.repository_owner == 'crystal-lang' && (startsWith(github.ref, 'refs/tags/') || startsWith(github.ref, 'refs/heads/ci/')) }}
+    if: ${{ github.repository_owner == 'crystal-lang' && (startsWith(github.ref, 'refs/tags/') || startsWith(github.ref, 'refs/heads/ci/')) }}
     runs-on: ${{ inputs.runs-on }}
     needs: [build-release]
     steps:
@@ -218,12 +206,12 @@ jobs:
           git config --global core.autocrlf false
 
       - name: Download Crystal source
-        uses: actions/checkout@v7
+        uses: actions/checkout@v7.0.1
         with:
           persist-credentials: false
 
       - name: Download Crystal executable
-        uses: actions/download-artifact@v8
+        uses: actions/download-artifact@v8.0.2
         with:
           name: crystal-${{ inputs.arch }}-windows-msvc
           path: etc/win-ci/portable
@@ -253,13 +241,13 @@ jobs:
           & "C:\Program Files\Inno Setup 7\ISCC.exe" crystal.iss
 
       - name: Upload Crystal installer
-        uses: actions/upload-artifact@v7
+        uses: actions/upload-artifact@v7.0.2
         with:
           name: crystal-${{ inputs.arch }}-windows-msvc-installer
           path: etc/win-ci/Output/crystal-setup.exe
 
       - name: Upload Crystal installer (compatibility)
-        uses: actions/upload-artifact@v7
+        uses: actions/upload-artifact@v7.0.2
         if: ${{ inputs.arch == 'x86_64' }}
         with:
           name: crystal-installer

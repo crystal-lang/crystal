@@ -17,13 +17,25 @@ class Crystal::EventLoop::LibEvent < Crystal::EventLoop
   def initialize(parallelism : Int32)
   end
 
+  def close : Nil
+    # We do not free the event base and let its finalizer do the cleanup when
+    # all references are lost, because Fiber#resume_event for example can
+    # outlive the event-loop. We still nillify the reference so a retained
+    # instance won't prevent the event base to release its resources.
+    @event_base = nil
+
+    # We should also free pending events, which means we should collect all the
+    # events... we take advantage that an execution-context won't shutdown until
+    # it has nothing to do, hence the event-loop is empty to avoid it.
+  end
+
   def run(blocking : Bool) : Bool
     flags = LibEvent2::EventLoopFlags::Once
     flags |= blocking ? LibEvent2::EventLoopFlags::NoExitOnEmpty : LibEvent2::EventLoopFlags::NonBlock
     event_base.loop(flags)
   end
 
-  {% if !flag?(:without_mt) && !flag?(:preview_mt) || flag?(:execution_context) %}
+  {% unless flag?(:without_mt) %}
     # the evloop has a single poll instance for the context and only one
     # scheduler must wait on the evloop at any time
     include Lock
@@ -58,7 +70,7 @@ class Crystal::EventLoop::LibEvent < Crystal::EventLoop
   def create_resume_event(fiber : Fiber) : Crystal::EventLoop::LibEvent::Event
     event_base.new_event(-1, LibEvent2::EventFlags::None, fiber) do |s, flags, data|
       f = data.as(Fiber)
-      {% if !flag?(:without_mt) && !flag?(:preview_mt) || flag?(:execution_context) %}
+      {% if !flag?(:without_mt) %}
         event_loop = Crystal::EventLoop.current.as(Crystal::EventLoop::LibEvent)
         event_loop.callback_enqueue(f)
       {% else %}
@@ -69,16 +81,16 @@ class Crystal::EventLoop::LibEvent < Crystal::EventLoop
 
   # Creates a timeout event (timeout action of select expression).
   def create_timeout_event(fiber) : Crystal::EventLoop::LibEvent::Event
-    event_base.new_event(-1, LibEvent2::EventFlags::None, fiber) do |s, flags, data|
-      f = data.as(Fiber)
-      if select_action = f.timeout_select_action
-        f.timeout_select_action = nil
+    data = Crystal::EventLoop::LibEvent::TimeoutData.new(fiber)
+    event_base.new_event(-1, LibEvent2::EventFlags::None, data) do |s, flags, data|
+      timeout_data = data.as(Crystal::EventLoop::LibEvent::TimeoutData)
+      if select_action = timeout_data.timeout_select_action
         if select_action.time_expired?
-          {% if !flag?(:without_mt) && !flag?(:preview_mt) || flag?(:execution_context) %}
+          {% if !flag?(:without_mt) %}
             event_loop = Crystal::EventLoop.current.as(Crystal::EventLoop::LibEvent)
-            event_loop.callback_enqueue(f)
+            event_loop.callback_enqueue(timeout_data.fiber)
           {% else %}
-            f.enqueue
+            timeout_data.fiber.enqueue
           {% end %}
         end
       end

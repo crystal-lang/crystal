@@ -589,8 +589,6 @@ describe "Code gen: class" do
 
   it "allows using self in class scope" do
     run(<<-CRYSTAL).to_i.should eq(1)
-      require "prelude"
-
       class Foo
         def self.foo
           1
@@ -1484,5 +1482,39 @@ describe "Code gen: class" do
       x = Bar(Int32)
       x.name
       CRYSTAL
+  end
+
+  it "does not request self on class method even with self as receiver, non-generic" do
+    mod = codegen(<<-CRYSTAL)
+      class Foo
+        def self.foo
+          self.bar
+        end
+
+        def self.bar
+        end
+      end
+
+      Foo.foo
+      CRYSTAL
+
+    mod.to_s.should_not contain("Foo.class:type_id")
+  end
+
+  it "does not request self on class method even with self as receiver, uninstantiated generic" do
+    mod = codegen(<<-CRYSTAL)
+      class Foo(T)
+        def self.foo
+          self.bar
+        end
+
+        def self.bar
+        end
+      end
+
+      Foo.foo
+      CRYSTAL
+
+    mod.to_s.should_not contain("Foo(T).class:type_id")
   end
 end

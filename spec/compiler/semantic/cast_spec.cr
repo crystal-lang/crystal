@@ -263,9 +263,7 @@ describe "Semantic: cast" do
 
   it "errors if casting nil to Object inside typeof (#2403)" do
     assert_error <<-CRYSTAL, "can't cast to Object yet"
-      require "prelude"
-
-      puts(typeof(nil.as(Object)))
+      typeof(nil.as(Object))
       CRYSTAL
   end
 
@@ -394,6 +392,18 @@ describe "Semantic: cast" do
       else
         bar
       end
+      CRYSTAL
+  end
+
+  it "doesn't cast Class to virtual metaclass (#11668)" do
+    assert_error <<-CRYSTAL, "can't cast Class to Foo+.class"
+      class Foo
+      end
+
+      class Bar < Foo
+      end
+
+      Class.as(Foo.class)
       CRYSTAL
   end
 end

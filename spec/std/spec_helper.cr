@@ -9,6 +9,16 @@ def datapath(*components)
   File.join("spec", "std", "data", *components)
 end
 
+def symlink_target(target, link)
+  {% if flag?(:wasm32) %}
+    # WASI rejects absolute symlinks that cross preopened directory boundaries.
+    base = Dir.current
+    Path[target].expand(base).relative_to(Path[link].expand(base).parent).to_s
+  {% else %}
+    target
+  {% end %}
+end
+
 private class Witness
   @checked = false
 
@@ -44,11 +54,11 @@ def spawn_and_check(before : Proc(_), file = __FILE__, line = __LINE__, &block :
     # This is a workaround to ensure the "before" fiber
     # is unscheduled. Otherwise it might stay alive running the event loop
     {% begin %}
-    spawn({% if flag?(:preview_mt) && !flag?(:execution_context) %}same_thread: true{% end %}) do
-      while x.get != 2
-        Fiber.yield
+      spawn do
+        while x.get != 2
+          Fiber.yield
+        end
       end
-    end
     {% end %}
 
     before.call

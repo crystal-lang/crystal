@@ -173,10 +173,16 @@ module Crystal
         # If it's (...) with a single expression, we treat it
         # like a single expression, indenting it if needed
         write "("
-        next_token_skip_space
-        if @token.type.newline?
-          next_token_skip_space_or_newline
-          write_line
+        next_token
+        # A comment right after `(` is written together with the newline
+        # that follows it
+        if skip_space(@indent + 2) || @token.type.newline?
+          if @token.type.newline?
+            write_line
+            next_token
+          end
+          # Comments after `(` go on their own lines
+          skip_space_or_newline(@indent + 2)
           write_indent(@indent + 2, node.expressions.first)
           skip_space_write_line
           skip_space_or_newline
@@ -354,7 +360,7 @@ module Crystal
       when Arg
         exp.name.size
       when VisibilityModifier
-        assign_length exp.exp
+        visibility_modifier_length(exp) + assign_length(exp.exp)
       when Path
         exp.names.first.size
       else
@@ -515,7 +521,7 @@ module Crystal
           next_string_token
         when .interpolation_start?
           # This is the case of #{__DIR__}
-          write "\#{"
+          write @token.raw
           next_token_skip_space_or_newline
           indent(@column, node)
           skip_space_or_newline
@@ -617,7 +623,7 @@ module Crystal
         if exp.is_a?(StringLiteral)
           # It might be #{__DIR__}, for example
           if @token.type.interpolation_start?
-            write "\#{"
+            write @token.raw
             delimiter_state = @token.delimiter_state
             next_token_skip_space_or_newline
             indent(@column, exp)
@@ -645,7 +651,8 @@ module Crystal
 
     private def visit_interpolation(exp)
       check :INTERPOLATION_START
-      write "\#{"
+      # The raw token includes a preceding line continuation, if any
+      write @token.raw
       delimiter_state = @token.delimiter_state
 
       wrote_comment = next_token_skip_space
@@ -1180,18 +1187,14 @@ module Crystal
       if named_args = node.named_args
         write_token :OP_LPAREN
         skip_space
-        has_newlines, _, _ = format_named_args([] of ASTNode, named_args, @indent + 2)
+        has_newlines, found_comment, _ = format_named_args([] of ASTNode, named_args, @indent + 2)
         # `format_named_args` doesn't skip trailing comma
         if @token.type.op_comma?
-          next_token_skip_space_or_newline
-          if has_newlines
-            write ","
-            write_line
-            write_indent
-          end
+          finish_args(true, has_newlines, false, found_comment, @indent)
+        else
+          skip_space_or_newline
+          write_token :OP_RPAREN
         end
-        skip_space_or_newline
-        write_token :OP_RPAREN
       else
         format_literal_elements(node.type_vars, :OP_LPAREN, :OP_RPAREN)
       end
@@ -1262,8 +1265,7 @@ module Crystal
     end
 
     def visit_if_or_unless(node, keyword : Keyword)
-      if !@token.keyword?(keyword) && node.else.is_a?(Nop)
-        # Suffix if/unless
+      if suffix_if_or_unless?(node)
         accept node.then
         write_keyword " ", keyword, " "
         inside_cond do
@@ -1276,6 +1278,16 @@ module Crystal
       format_if_at_cond node, keyword
 
       false
+    end
+
+    # Returns `true` for a suffix `if`/`unless`, whose `then` branch starts at
+    # the node's own location. The current token alone can't tell the forms
+    # apart, as in `if a; b; end if c`.
+    private def suffix_if_or_unless?(node)
+      return false unless node.else.is_a?(Nop)
+      return false unless location = node.location
+
+      node.then.location == location
     end
 
     def format_if_at_cond(node, keyword : Keyword, check_end = true)
@@ -1724,7 +1736,7 @@ module Crystal
       write_indent
       write "end"
       next_token
-    rescue ex : Crystal::SyntaxException
+    rescue Crystal::SyntaxException
       format_macro_body node
     end
 
@@ -1999,7 +2011,7 @@ module Crystal
         check :MACRO_CONTROL_START
         next_token_skip_space_or_newline
 
-        check_end
+        self.check_end
         next_token_skip_space_or_newline
         check :OP_PERCENT_RCURLY
 
@@ -2401,11 +2413,14 @@ module Crystal
     end
 
     def visit(node : ReadInstanceVar)
-      accept node.obj
+      # Consider the case of `&.@foo.bar`
+      unless node.obj.is_a?(Nop)
+        accept node.obj
 
-      skip_space_or_newline
-      write_token :OP_PERIOD
-      skip_space_or_newline
+        skip_space_or_newline
+        write_token :OP_PERIOD
+        skip_space_or_newline
+      end
       write node.name
       next_token
 
@@ -2459,7 +2474,8 @@ module Crystal
         # current token is not that object but a unary operator.
         if @token.type.unary_operator? && node.name == @token.type.to_s && !node.has_any_args?
           write @token.type
-          next_token_skip_space_or_newline
+          next_token
+          skip_space_after_unary_operator
           accept obj
           return false
         end
@@ -2484,13 +2500,16 @@ module Crystal
           # It's an operator
           if @token.type.op_lsquare?
             write "["
-            next_token_skip_space
+            next_token
 
             args = node.args
 
             if node.name == "[]="
               last_arg = args.pop
             end
+
+            # A comment before the first argument is handled by `format_args`
+            skip_space if args.empty? || @token.passed_backslash_newline
 
             has_newlines, _, _ = format_args args, true, node.named_args
             if @token.type.op_comma? || @token.type.newline?
@@ -2549,6 +2568,10 @@ module Crystal
               end
             end
 
+            return false
+          elsif @token.type.op_lsquare_rsquare_question?
+            write "[]?"
+            next_token
             return false
           end
 
@@ -2735,12 +2758,13 @@ module Crystal
         if has_parentheses
           if @token.type.op_comma?
             next_token
-            wrote_newline = skip_space(block_indent, write_comma: true)
+            wrote_newline = skip_space(block_indent + 2, write_comma: true)
             if wrote_newline || @token.type.newline?
               unless wrote_newline
-                next_token_skip_space_or_newline
                 write ","
                 write_line
+                next_token
+                skip_space_or_newline(block_indent + 2)
               end
               needs_space = false
               block_indent += 2 if !@token.type.op_rparen? # foo(1, ↵  &.foo) case
@@ -2791,13 +2815,16 @@ module Crystal
         has_newlines, found_comment, needed_indent = format_args_simple(args, needed_indent, do_consume_newlines)
       end
 
+      # Newlines in any part make the whole argument list multiline
       if named_args
-        has_newlines, named_args_found_comment, needed_indent = format_named_args(args, named_args, needed_indent)
+        named_args_has_newlines, named_args_found_comment, needed_indent = format_named_args(args, named_args, needed_indent)
+        has_newlines ||= named_args_has_newlines
         found_comment = true if args.empty? && named_args_found_comment
       end
 
       if block_arg
-        has_newlines = format_block_arg(block_arg, needed_indent)
+        block_arg_has_newlines = format_block_arg(block_arg, needed_indent)
+        has_newlines ||= block_arg_has_newlines
       end
 
       @inside_call_or_assign -= 1
@@ -2809,7 +2836,12 @@ module Crystal
       has_newlines = false
       found_comment = false
 
-      if @token.type.newline?
+      # A comment before the first argument also writes the newline after it.
+      # A backslash-newline is left to `skip_space_or_newline` below.
+      if !@token.passed_backslash_newline && skip_space(needed_indent)
+        next_needs_indent = true
+        has_newlines = true
+      elsif @token.type.newline?
         if do_consume_newlines
           indent(needed_indent) { consume_newlines }
           skip_space_or_newline
@@ -2865,12 +2897,14 @@ module Crystal
     end
 
     def format_named_args(args, named_args, needed_indent)
-      skip_space(needed_indent)
-
       named_args_column = needed_indent
 
+      # Without positional arguments, a comment before the first named
+      # argument is handled by `format_args`
       if args.empty?
+        skip_space(needed_indent) if @token.passed_backslash_newline
       else
+        skip_space(needed_indent)
         write_token :OP_COMMA
         found_comment = skip_space(needed_indent)
         if found_comment || @token.type.newline?
@@ -2985,7 +3019,9 @@ module Crystal
 
       if @token.type.op_comma?
         next_token
-        next_token if @token.type.space?
+        while @token.type.space? || @token.type.newline?
+          next_token
+        end
         if @token.type.comment?
           write ","
           needs_comma = false
@@ -3019,7 +3055,9 @@ module Crystal
         next_token_skip_space
         body = format_block_args node.args, node
         next_token_skip_space_or_newline if @token.type.op_semicolon?
-        if @token.type.newline?
+        # A comment after `{` (or the block parameters) was already
+        # written, together with the newline that follows it
+        if @token.type.newline? || @wrote_newline
           format_nested body
           skip_space_or_newline
           write_indent
@@ -3035,7 +3073,11 @@ module Crystal
       else
         # It's foo &.bar
         write "," if needs_comma
-        write " " if needs_space
+        if comma_before_comment
+          write_indent(@indent + 2)
+        elsif needs_space
+          write " "
+        end
         write_token :OP_AMP
         skip_space_or_newline
         write "."
@@ -3146,6 +3188,12 @@ module Crystal
           node.exp = Nop.new
         else
           clear_object(node.exp)
+        end
+      when ReadInstanceVar
+        if node.obj.is_a?(Var)
+          node.obj = Nop.new
+        else
+          clear_object(node.obj)
         end
       end
     end
@@ -3283,7 +3331,7 @@ module Crystal
     def visit(node : Not)
       if @token.type.op_bang?
         write_token :OP_BANG
-        skip_space_or_newline
+        skip_space_after_unary_operator
         accept node.exp
       else
         # Can be `exp.!`
@@ -3316,6 +3364,10 @@ module Crystal
 
     def visit(node : OpAssign)
       accept node.target
+      # The target is followed by an operator like `/=` or `//=`, never by a
+      # regex. A previous `slash_is_regex!` might still be in effect if the
+      # target was already lexed by then (e.g. after a comment).
+      slash_is_not_regex!
       skip_space_or_newline
 
       slash_is_regex!
@@ -3330,8 +3382,10 @@ module Crystal
 
     def accept_assign_value_after_equals(value, check_align = false)
       if @token.type.newline?
-        next_token_skip_space_or_newline
         write_line
+        next_token
+        # Comments between `=` and the value go on their own lines
+        skip_space_or_newline(@indent + 2)
         write_indent(@indent + 2, value)
       else
         write " "
@@ -3341,7 +3395,7 @@ module Crystal
 
     def accept_assign_value(value, check_align = false)
       before_column = @column
-      if @token.keyword?(:if) || @token.keyword?(:case) || value.is_a?(MacroIf)
+      if @token.keyword?(:if) || @token.keyword?(:unless) || @token.keyword?(:case) || value.is_a?(MacroIf)
         indent(@column, value)
       else
         inside_call_or_assign do
@@ -3385,9 +3439,25 @@ module Crystal
       when .public?
         # no keyword needed
       end
+
+      # The keyword was already written, so only the rest is left to align
+      if assign_length = @assign_length
+        @assign_length = assign_length - visibility_modifier_length(node)
+      end
+
       accept node.exp
 
       false
+    end
+
+    # Returns the size of the keyword written for *node* including the
+    # trailing space, if any.
+    private def visibility_modifier_length(node : VisibilityModifier)
+      case node.modifier
+      in .private?   then "private ".size
+      in .protected? then "protected ".size
+      in .public?    then 0
+      end
     end
 
     def visit(node : MagicConstant)
@@ -3652,8 +3722,9 @@ module Crystal
 
       if @token.type.op_lparen?
         format_parenthesized_args(node.exps)
-      else
-        write " " unless node.exps.empty?
+      elsif !node.exps.empty?
+        # Without arguments, a trailing comment is left to the caller
+        write " "
         skip_space
         format_args node.exps, false
       end
@@ -3922,8 +3993,10 @@ module Crystal
       write_token " ", :OP_EQ
       skip_space
       if @token.type.newline?
-        next_token_skip_space_or_newline
         write_line
+        next_token
+        # Comments between `=` and the values go on their own lines
+        skip_space_or_newline(@indent + 2)
         if node.values.size == 1
           write_indent(@indent + 2, node.values.first)
           return false
@@ -4188,11 +4261,11 @@ module Crystal
         is_do = true
       else
         write_token :OP_LCURLY
-        write " " if a_def.body.is_a?(Nop)
       end
-      skip_space
+      found_comment = skip_space
+      write " " if !is_do && !found_comment && a_def.body.is_a?(Nop)
 
-      if @token.type.newline?
+      if found_comment || @token.type.newline?
         format_nested a_def.body
       else
         skip_space_or_newline
@@ -4230,8 +4303,13 @@ module Crystal
       if @token.type.op_eq?
         write " = "
         next_token_skip_space_or_newline
-        write @token.value
-        next_token_skip_space_or_newline
+        if @token.type.delimiter_start?
+          indent(@column, StringLiteral.new(node.real_name.not_nil!))
+          skip_space_or_newline
+        else
+          write @token.value
+          next_token_skip_space_or_newline
+        end
       end
 
       write_token " ", :OP_COLON, " "
@@ -4583,6 +4661,27 @@ module Crystal
 
     def skip_space_or_newline(indent : Int32, last : Bool = false, at_least_one : Bool = false, next_comes_end : Bool = false)
       indent(indent) { skip_space_or_newline(last, at_least_one, next_comes_end) }
+    end
+
+    # Skips whitespace after a prefix unary operator, but keeps a single space
+    # if the operand starts with another unary operator and they were separated
+    # in the source (e.g. `- -1`, `! ~x`). Some of these would otherwise not
+    # parse (`--1`) or change meaning (`!~x`).
+    def skip_space_after_unary_operator
+      has_space = @token.type.space? || @token.type.newline?
+      skip_space_or_newline
+      write " " if has_space && starts_with_unary_operator?
+    end
+
+    def starts_with_unary_operator?
+      case @token.type
+      when .number?
+        @token.raw.starts_with?('+') || @token.raw.starts_with?('-')
+      when .op_minus_gt?, .unary_operator?
+        true
+      else
+        false
+      end
     end
 
     def slash_is_regex!
