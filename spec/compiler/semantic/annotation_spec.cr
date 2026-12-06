@@ -130,7 +130,7 @@ describe "Semantic: annotation" do
           module Moo
           end
 
-          {% if Moo.annotations.map(&.name.id) == [Foo.id, Bar.id] %}
+          {% if Moo.annotations.map(&.name.id) == [Foo.name.id, Bar.name.id] %}
             1
           {% else %}
             'a'
@@ -148,7 +148,7 @@ describe "Semantic: annotation" do
           class Moo
           end
 
-          {% if Moo.annotations.map(&.name.id) == [Foo.id, Bar.id] %}
+          {% if Moo.annotations.map(&.name.id) == [Foo.name.id, Bar.name.id] %}
             1
           {% else %}
             'a'
@@ -166,7 +166,7 @@ describe "Semantic: annotation" do
           struct Moo
           end
 
-          {% if Moo.annotations.map(&.name.id) == [Foo.id, Bar.id] %}
+          {% if Moo.annotations.map(&.name.id) == [Foo.name.id, Bar.name.id] %}
             1
           {% else %}
             'a'
@@ -185,7 +185,7 @@ describe "Semantic: annotation" do
             A = 1
           end
 
-          {% if Moo.annotations.map(&.name.id) == [Foo.id, Bar.id] %}
+          {% if Moo.annotations.map(&.name.id) == [Foo.name.id, Bar.name.id] %}
             1
           {% else %}
             'a'
@@ -204,7 +204,7 @@ describe "Semantic: annotation" do
             A = 1
           end
 
-          {% if Moo.annotations.map(&.name.id) == [Foo.id, Bar.id] %}
+          {% if Moo.annotations.map(&.name.id) == [Foo.name.id, Bar.name.id] %}
             1
           {% else %}
             'a'
