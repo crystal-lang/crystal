@@ -1820,15 +1820,22 @@ module Crystal
                 whitespace = current_char.ascii_whitespace?
                 next_char
               end
+            else
+              # Inside an identifier like `endo`, so the rest isn't a keyword
+              whitespace = false
             end
           when 'u'
-            if !delimiter_state && whitespace && next_char == 'm' && !ident_part_or_end?(next_char)
+            if !delimiter_state && whitespace && next_char == 'm' && peek_not_ident_part_or_end_next_char
               char = current_char
               nest += 1
               whitespace = true
+            else
+              # Inside an identifier like `enumx`, so the rest isn't a keyword
+              whitespace = false
             end
           else
-            # not a keyword
+            # Inside an identifier like `encase`, so the rest isn't a keyword
+            whitespace = false
           end
         else
           whitespace = false
@@ -1837,6 +1844,7 @@ module Crystal
       end
 
       char = current_char
+      line_continuation = false
 
       until char.in?('{', '\0') ||
             (char == '\\' && peek_next_char.in?('{', '%')) ||
@@ -1845,7 +1853,9 @@ module Crystal
         when '\n'
           incr_line_number 0
           whitespace = true
-          beginning_of_line = true
+          # A newline escaped with a backslash doesn't start a new line
+          beginning_of_line = true unless line_continuation
+          line_continuation = false
           char = next_char
 
           if !delimiter_state && heredocs && !heredocs.empty?
@@ -1872,12 +1882,14 @@ module Crystal
             case char
             when delimiter_state.end
               char = next_char
-            when '\\'
+            when '\\', '#'
+              # An escaped `#` must not start an interpolation
               char = next_char
             end
             whitespace = false
           else
             whitespace = false
+            line_continuation = char == '\n' || (char == '\r' && peek_next_char == '\n')
           end
           next
         when '\'', '"'

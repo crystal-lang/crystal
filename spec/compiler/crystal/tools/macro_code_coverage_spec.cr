@@ -282,6 +282,34 @@ describe "macro_code_coverage" do
     end
     CRYSTAL
 
+  assert_coverage <<-'CRYSTAL', {4 => 1, 5 => 1, 7 => 1, 12 => 1, 16 => 1}
+    module Hook
+      macro included
+        {% verbatim do %}
+          {% begin %}
+            {% kind = "long" %}
+
+            {% description = "first line
+              second line
+              third line" %}
+
+            def kind
+              {{ kind }}
+            end
+
+            def description
+              {{ description }}
+            end
+          {% end %}
+        {% end %}
+      end
+    end
+
+    class Foo
+      include Hook
+    end
+    CRYSTAL
+
   assert_coverage <<-'CRYSTAL', {4 => 1, 5 => 1, 7 => 0}, expected_error: "oh noes im an error"
     macro finished
       {% verbatim do %}

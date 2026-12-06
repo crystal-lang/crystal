@@ -2094,6 +2094,11 @@ module Crystal
       context.fun = func.func
       context.fun_type = type
       context.fun.linkage = LLVM::Linkage::Internal if @single_module
+
+      # Keeps MergeFunctions from merging generated functions, like `~match`
+      # or a constant's initializer, with any other function
+      context.fun.add_attribute "crystal-def", value: name
+
       if needs_alloca
         new_entry_block
         yield func.func
@@ -2575,10 +2580,7 @@ module Crystal
 
     def memset(pointer, value, size)
       pointer = cast_to_void_pointer pointer
-      res = call c_memset_fun, [pointer, value, size, int1(0)]
-      res.set_instruction_param_alignment(1, 4)
-
-      res
+      call c_memset_fun, [pointer, value, size, int1(0)]
     end
 
     def memcpy(dest, src, len, align, volatile, *, src_align = align)
