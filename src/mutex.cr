@@ -12,9 +12,13 @@ require "./sync/mutex"
 # releasing the lock when the lock count returns to 0. Attempting to unlock an
 # unlocked mutex, or a mutex locked by another fiber will raise an exception.
 #
-# You also disable all protections with `unchecked`. Attempting to re-lock the
-# mutex from the same fiber will deadlock. Any fiber can unlock the mutex, even
-# if it wasn't previously locked.
+# You can also disable ownership checks with `unchecked`. Attempting to re-lock
+# the mutex from the same fiber will deadlock. Unlocking from a fiber that does
+# not hold the lock is invalid and raises an error.
+#
+# Prior to Crystal 1.20, `unchecked` allowed any fiber to unlock the mutex,
+# even if it was not locked. This changed in Crystal 1.20: such invalid unlocks
+# now raise an error.
 #
 # WARNING: `Mutex` is deprecated as of Crystal 1.20. Use `Sync::Mutex` instead.
 alias Mutex = Sync::Mutex

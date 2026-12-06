@@ -14,6 +14,10 @@ module Sync
   # with the guarantee that only one section of code can ever read, write or
   # mutate said resources.
   #
+  # With `:unchecked`, ownership checks are disabled. Relocking from the same
+  # fiber can deadlock. Unlocking from a fiber that does not hold the lock is
+  # invalid and raises an error.
+  #
   # NOTE: Consider `Exclusive(T)` to protect a value `T` with a `Mutex`.
   class Mutex
     include Lockable
