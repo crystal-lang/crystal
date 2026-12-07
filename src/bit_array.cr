@@ -45,9 +45,7 @@ struct BitArray
   # ```
   def self.new(size : Int, & : Int32 -> _)
     arr = new(size)
-    size.to_i.times do |i|
-      arr.unsafe_put(i, true) if yield i
-    end
+    size.to_i.times do |i| arr.unsafe_put(i, true) if yield i end
     arr
   end
 
@@ -60,12 +58,12 @@ struct BitArray
   end
 
   def unsafe_fetch(index : Int) : Bool
-    bit_index, sub_index = index.divmod(32)
+    bit_index, sub_index = divmod32(index)
     (@bits[bit_index] & (1 << sub_index)) > 0
   end
 
   def unsafe_put(index : Int, value : Bool)
-    bit_index, sub_index = index.divmod(32)
+    bit_index, sub_index = divmod32(index)
     if value
       @bits[bit_index] |= 1 << sub_index
     else
@@ -133,9 +131,7 @@ struct BitArray
   def [](start : Int, count : Int) : BitArray
     start, count = normalize_start_and_count(start, count)
 
-    if count == 0
-      return BitArray.new(0)
-    end
+    return BitArray.new(0) if count == 0
 
     if size <= 32
       # Result *and* original fit in a single int32, we can use only bitshifts
@@ -159,8 +155,8 @@ struct BitArray
       end
     else
       ba = BitArray.new(count)
-      start_bit_index, start_sub_index = start.divmod(32)
-      end_bit_index = (start + count - 1) // 32
+      start_bit_index, start_sub_index = divmod32(start)
+      end_bit_index = (start + count - 1) >> 5   # num // 32
 
       if start_sub_index == 0
         # The bits are aligned: copy them all and trim the unused bits later
@@ -246,8 +242,8 @@ struct BitArray
   # ```
   def index(obj : Bool, offset : Int = 0) : Int32?
     offset = check_index_out_of_bounds(offset) { return nil }
-    start_bit_index, start_sub_index = offset.divmod(32)
-    end_bit_index, end_sub_index = (@size - 1).divmod(32)
+    start_bit_index, start_sub_index = divmod32(offset)
+    end_bit_index,   end_sub_index   = divmod32(@size - 1)
 
     if start_bit_index == end_bit_index
       check_index_in_bits(start_bit_index, start_sub_index, end_sub_index)
@@ -282,7 +278,7 @@ struct BitArray
   # ```
   def rindex(obj : Bool, offset : Int = size - 1) : Int32?
     offset = check_index_out_of_bounds(offset) { return nil }
-    start_bit_index, start_sub_index = offset.divmod(32)
+    start_bit_index, start_sub_index = divmod32(offset)
 
     check_rindex_in_bits(start_bit_index, 0, start_sub_index)
     (start_bit_index - 1).downto(0) do |i|
@@ -294,7 +290,7 @@ struct BitArray
     bits = @bits[{{ bits_index }}]
     bits = ~bits if !obj
     bits &= uint32_mask({{ from }}, {{ to }})
-    return {{ bits_index }} * 32 + 31 - bits.leading_zeros_count if bits != 0
+    return {{ bits_index }} << 5 + 31 - bits.leading_zeros_count if bits != 0
   end
 
   # Returns the number of times that *item* is present in the bit array.
@@ -350,8 +346,8 @@ struct BitArray
     return self if count <= 0
     bytes = to_slice
 
-    start_bit_index, start_sub_index = start.divmod(8)
-    end_bit_index, end_sub_index = (start + count - 1).divmod(8)
+    start_bit_index, start_sub_index = divmod8(start)
+    end_bit_index,   end_sub_index   = divmod8(start + count - 1)
 
     if start_bit_index == end_bit_index
       # same UInt8, don't perform the loop at all
@@ -447,8 +443,8 @@ struct BitArray
     start, count = normalize_start_and_count(start, count)
     return if count == 0
 
-    start_bit_index, start_sub_index = start.divmod(32)
-    end_bit_index, end_sub_index = (start + count - 1).divmod(32)
+    start_bit_index, start_sub_index = divmod32(start)
+    end_bit_index,   end_sub_index   = divmod32(start + count - 1)
 
     if start_bit_index == end_bit_index
       # same UInt32, don't perform the loop at all
@@ -480,9 +476,7 @@ struct BitArray
   # ba # => BitArray[11001]
   # ```
   def invert : Nil
-    malloc_size.times do |i|
-      @bits[i] = ~@bits[i]
-    end
+    malloc_size.times do |i| @bits[i] = ~@bits[i] end
     clear_unused_bits
   end
 
@@ -537,8 +531,8 @@ struct BitArray
     n %= size
     return self if n == 0
 
-    if size % 8 == 0 && n % 8 == 0
-      to_slice.rotate!(n // 8)
+    if (size & 0x7) == 0 && (n & 0x7) == 0    # num % 8
+      to_slice.rotate!(n >> 3)                # to_slice.rotate!(n // 8)
     elsif size <= 32
       @bits[0] = (@bits[0] >> n) | (@bits[0] << (size - n))
       clear_unused_bits
@@ -550,7 +544,7 @@ struct BitArray
         @bits[i] = Intrinsics.fshr32(@bits[i + 1], @bits[i], n)
       end
 
-      end_sub_index = (size - 1) % 32 + 1
+      end_sub_index = ((size - 1) & 0x1F) + 1  # (size - 1) % 32 + 1
       if n <= end_sub_index
         # n = 3: (bit patterns here are little-endian)
         #
@@ -573,7 +567,7 @@ struct BitArray
       n = size - n
       malloc_size = self.malloc_size
 
-      end_sub_index = (size - 1) % 32 + 1
+      end_sub_index = ((size - 1) & 0x1F) + 1  # (size - 1) % 32 + 1
       if n <= end_sub_index
         # n = 3:
         #
@@ -611,9 +605,7 @@ struct BitArray
   # ```
   def to_s(io : IO) : Nil
     io << "BitArray["
-    each do |value|
-      io << (value ? '1' : '0')
-    end
+    each do |value| io << (value ? '1' : '0') end
     io << ']'
   end
 
@@ -651,23 +643,21 @@ struct BitArray
   end
 
   private def bit_index_and_sub_index(index, &)
-    index = check_index_out_of_bounds(index) do
-      return yield
-    end
-    index.divmod(32)
+    index = check_index_out_of_bounds(index) do return yield end
+    divmod32(index)
   end
 
   protected def clear_unused_bits
     # There are no unused bits if `size` is a multiple of 32.
-    bit_index, sub_index = @size.divmod(32)
+    bit_index, sub_index = divmod32(@size)
     @bits[bit_index] &= ~(UInt32::MAX << sub_index) unless sub_index == 0
   end
 
-  private def bytesize
-    (@size - 1) // 8 + 1
-  end
+  private def bytesize;    ((@size - 1) >> 3) + 1 end     # (@size - 1) // 8 + 1
 
-  private def malloc_size
-    (@size - 1) // 32 + 1
-  end
+  private def malloc_size; ((@size - 1) >> 5) + 1 end     # (@size - 1) // 32 + 1
+
+  private def divmod32(num); {num >> 5 , num & 0x1F} end  # num.divmod(32)
+
+  private def divmod8(num);  {num >> 3 , num & 0x07} end  # num.divmod(8)
 end
