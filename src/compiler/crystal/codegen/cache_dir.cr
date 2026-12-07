@@ -1,3 +1,5 @@
+require "../error"
+
 module Crystal
   # Manages cache files in the ".crystal" directory.
   #
@@ -5,12 +7,18 @@ module Crystal
   # that stores .bc and .o files that could possibly be reused
   # from a previous compilation.
   #
-  # To keep the cache dir small, only the 10 most recently used
+  # To keep the cache dir small, only the N most recently used
   # directories are kept. We use the directory's modification
   # time for this.
   class CacheDir
     private COMPILER_LOCK_FILENAME = "compiler.lock"
     private CACHE_LOCK_FILENAME    = "cache.lock"
+
+    # How many cache-dirs to keep before deleting the oldest ones.
+    def self.default_rotate
+      string = ENV.fetch("CRYSTAL_CACHE_ROTATE", "10")
+      string.to_i?(whitespace: false) || raise Error.new("Invalid value #{string} for CRYSTAL_CACHE_ROTATE")
+    end
 
     def self.instance
       @@instance ||= new
@@ -22,7 +30,7 @@ module Crystal
     # Protected by the global cache-lock.
     @owners = {} of String => Fiber
 
-    def initialize(@dir = nil)
+    def initialize(@dir = nil, *, @rotate : Int32 = CacheDir.default_rotate)
     end
 
     # Yields the directory where cache files related to the main *filename* will
@@ -141,7 +149,7 @@ module Crystal
 
         cachedirs
           .sort_by! { |(_, mtime)| -mtime }
-          .skip(10)
+          .skip(@rotate)
           .each { |(cachedir, _)| cleanup(cachedir) }
       end
     end

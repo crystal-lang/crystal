@@ -1,4 +1,5 @@
 require "spec"
+require "../../support/env"
 require "../../support/tempfile"
 require "compiler/crystal/codegen/cache_dir"
 
@@ -71,9 +72,9 @@ describe Crystal::CacheDir do
   end
 
   describe "cleanup" do
-    it "deletes compilation directories but the 10 most recently accessed" do
+    it "deletes compilation directories but the N most recently accessed" do
       with_tempdir("cachedir-cleanup", chdir: false) do |dir|
-        cache = Crystal::CacheDir.new(dir)
+        cache = Crystal::CacheDir.new(dir, rotate: 10)
         oldest = Time.unix(1)
 
         unused = cache.join("unused")
@@ -95,14 +96,14 @@ describe Crystal::CacheDir do
 
     it "skips locked compilation directories" do
       with_tempdir("lock-aware-cachedir-cleanup", chdir: false) do |dir|
-        cache = Crystal::CacheDir.new(dir)
+        cache = Crystal::CacheDir.new(dir, rotate: 5)
         oldest = Time.unix(1)
 
         unused = cache.join("unused")
         Dir.mkdir(unused)
         File.utime(oldest, oldest, unused)
 
-        10.times do |i|
+        5.times do |i|
           entry = cache.join("recent-#{i}")
           Dir.mkdir(entry)
           File.utime(oldest + 1.second, oldest + 1.second, entry)
@@ -117,10 +118,24 @@ describe Crystal::CacheDir do
           end
         end
 
-        10.times { |i| Dir.exists?(cache.join("recent-#{i}")).should be_true }
+        5.times { |i| Dir.exists?(cache.join("recent-#{i}")).should be_true }
         Dir.exists?(cache.join("compiler")).should be_true
         Dir.exists?(cache.join("macro")).should be_true
         Dir.exists?(cache.join("unused")).should be_false
+      end
+    end
+  end
+
+  describe "settings" do
+    it "rotate" do
+      with_env({"CRYSTAL_CACHE_ROTATE" => nil}) do
+        Crystal::CacheDir.default_rotate.should eq(10)
+      end
+      with_env({"CRYSTAL_CACHE_ROTATE" => "100"}) do
+        Crystal::CacheDir.default_rotate.should eq(100)
+      end
+      with_env({"CRYSTAL_CACHE_ROTATE" => "abc"}) do
+        expect_raises(Crystal::Error) { Crystal::CacheDir.default_rotate }
       end
     end
   end
