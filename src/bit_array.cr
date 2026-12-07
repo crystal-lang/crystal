@@ -45,7 +45,9 @@ struct BitArray
   # ```
   def self.new(size : Int, & : Int32 -> _)
     arr = new(size)
-    size.to_i.times do |i| arr.unsafe_put(i, true) if yield i end
+    size.to_i.times do |i| 
+      arr.unsafe_put(i, true) if yield i 
+    end
     arr
   end
 
@@ -131,7 +133,9 @@ struct BitArray
   def [](start : Int, count : Int) : BitArray
     start, count = normalize_start_and_count(start, count)
 
-    return BitArray.new(0) if count == 0
+    if count == 0
+      return BitArray.new(0) 
+    end
 
     if size <= 32
       # Result *and* original fit in a single int32, we can use only bitshifts
@@ -605,7 +609,9 @@ struct BitArray
   # ```
   def to_s(io : IO) : Nil
     io << "BitArray["
-    each do |value| io << (value ? '1' : '0') end
+    each do |value|
+      io << (value ? '1' : '0') 
+    end
     io << ']'
   end
 
@@ -653,11 +659,19 @@ struct BitArray
     @bits[bit_index] &= ~(UInt32::MAX << sub_index) unless sub_index == 0
   end
 
-  private def bytesize;    ((@size - 1) >> 3) + 1 end     # (@size - 1) // 8 + 1
+  private def bytesize 
+    ((@size - 1) >> 3) + 1    # (@size - 1) // 8 + 1
+  end     
 
-  private def malloc_size; ((@size - 1) >> 5) + 1 end     # (@size - 1) // 32 + 1
+  private def malloc_size
+    ((@size - 1) >> 5) + 1    # (@size - 1) // 32 + 1
+  end     
 
-  private def divmod32(num); {num >> 5 , num & 0x1F} end  # num.divmod(32)
+  private def divmod32(num)
+    {num >> 5 , num & 0x1F}   # num.divmod(32)
+  end  
 
-  private def divmod8(num);  {num >> 3 , num & 0x07} end  # num.divmod(8)
+  private def divmod8(num)
+    {num >> 3 , num & 0x07}   # num.divmod(8)
+  end  
 end
