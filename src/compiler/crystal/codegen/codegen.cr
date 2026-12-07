@@ -2586,8 +2586,8 @@ module Crystal
     def memcpy(dest, src, len, align, volatile, *, src_align = align)
       res = call c_memcpy_fun, [dest, src, len, volatile]
 
-      res.set_instruction_param_alignment(1, align)
-      res.set_instruction_param_alignment(2, src_align)
+      res.add_call_site_attribute_at(1, enum_attribute(:alignment, align.to_u64))
+      res.add_call_site_attribute_at(2, enum_attribute(:alignment, src_align.to_u64))
 
       res
     end
