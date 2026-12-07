@@ -44,4 +44,16 @@ describe "`crystal build`" do
       .should(be_failure(1))
       .error.should(contain("Error: undefined method 'frobulate' for Int32"))
   end
+
+  it "cross-compiles with explicit output filename" do
+    with_tempfile "hello-world.o" do |output_path|
+      fixture = fixture_path("empty-hello-world.cr")
+
+      Process.capture_result(crystal, "build", "--prelude=empty", "--cross-compile", "-o", output_path, fixture)
+        .should(be_success)
+
+      File.exists?(output_path).should be_true
+      File::Info.executable?(output_path).should be_false
+    end
+  end
 end
