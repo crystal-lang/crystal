@@ -2,10 +2,6 @@ require "../../../spec_helper"
 
 class Crystal::CacheDir
   class_setter instance
-
-  def initialize(@dir)
-    Dir.mkdir_p(dir)
-  end
 end
 
 describe Crystal::Command do
@@ -14,6 +10,7 @@ describe Crystal::Command do
       old_cache_dir = CacheDir.instance
       temp_dir_name = File.tempname
       begin
+        Dir.mkdir_p(temp_dir_name)
         CacheDir.instance = CacheDir.new(temp_dir_name)
         example.run
       ensure
