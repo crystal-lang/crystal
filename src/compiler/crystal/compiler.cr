@@ -447,10 +447,7 @@ module Crystal
         optimize llvm_mod, target_machine unless @optimization_mode.o0?
 
         emit_filename = emit_base_filename || output_filename
-        unit.emit(@emit_targets & ~EmitTarget::OBJ, emit_filename, from_cache: false)
-        # The object file must be written to the exact `output_filename`
-        # (`-o` option); it's also used in the linker command below.
-        unit.emit_object(output_filename)
+        unit.emit(@emit_targets | EmitTarget::OBJ, emit_filename, object_filename: output_filename, from_cache: false)
       end
 
       object_names = [output_filename]
@@ -972,7 +969,7 @@ module Crystal
         llvm_mod.print_to_file ll_name if compiler.dump_ll?
       end
 
-      def emit(emit_targets : EmitTarget, output_filename, *, from_cache = true)
+      def emit(emit_targets : EmitTarget, output_filename, *, object_filename = "#{output_filename}#{@object_extension}", from_cache = true)
         filename = output_filename
 
         if emit_targets.asm?
@@ -995,7 +992,7 @@ module Crystal
         end
 
         if emit_targets.obj?
-          filename = "#{output_filename}#{@object_extension}"
+          filename = object_filename
           if from_cache
             FileUtils.cp(object_name, filename)
           else
@@ -1007,14 +1004,6 @@ module Crystal
         # as a plain error string; rewrap it so it surfaces as a proper
         # error message instead of a compiler bug report.
         raise CompilerError.new("Could not write output file '#{filename}': #{ex.message}", :FAILURE)
-      end
-
-      # Emits the object file to the exact *file_name* path, ignoring the
-      # file cache.
-      def emit_object(file_name)
-        compile_to_object(file_name, optimize: false)
-      rescue ex
-        raise CompilerError.new("Could not write output file '#{file_name}': #{ex.message}", :FAILURE)
       end
 
       def object_name
