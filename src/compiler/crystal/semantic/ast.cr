@@ -80,9 +80,13 @@ module Crystal
 
     def to_macro_id
       String.build do |io|
-        io << "::"
+        type = @type.not_nil!.devirtualize
 
-        @type.not_nil!.devirtualize.to_s(io)
+        unless type.namespace.is_a?(FileModule)
+          io << "::"
+        end
+
+        type.to_s(io)
       end
     end
 

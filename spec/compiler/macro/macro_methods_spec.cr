@@ -1872,6 +1872,20 @@ module Crystal
       end
 
       describe "#id" do
+        it "includes global prefix" do
+          assert_macro("{{x.id}}", "::Int32") do |program|
+            {x: TypeNode.new(program.int32)}
+          end
+        end
+
+        it "skips global prefix for file-private types" do
+          assert_macro("{{x.id}}", "Foo") do |program|
+            file = FileModule.new(program, program, "foo.cr")
+            foo = NonGenericModuleType.new(program, file, "Foo")
+            {x: TypeNode.new(foo)}
+          end
+        end
+
         it "does not include trailing + for virtual type" do
           assert_macro("{{klass.id}}", "::Foo") do |program|
             foo = NonGenericClassType.new(program, program, "Foo", program.reference)
