@@ -1315,6 +1315,36 @@ describe "Block inference" do
       CRYSTAL
   end
 
+  it "forwards splat in captured block parameter (#15373)" do
+    assert_type(<<-CRYSTAL, inject_primitives: true) { proc_of([int32, int32]) }
+      struct Proc
+        def self.new(&block : self)
+          block
+        end
+      end
+
+      def wrap(proc : P) : P forall P
+        P.new do |*args|
+          proc.call(*args)
+        end
+      end
+
+      wrap(->(x : Int32) { x })
+      CRYSTAL
+  end
+
+  it "uses splat in captured block parameter with underscore parameters" do
+    assert_type(<<-CRYSTAL) { proc_of([int32, char, bool, string, float64, tuple_of([char, float64])]) }
+      def capture(&block : Int32, Char, Bool, String, Float64 -> {Char, Float64})
+        block
+      end
+
+      capture do |_, a, *_, b|
+        {a, b}
+      end
+      CRYSTAL
+  end
+
   it "doesn't closure outer variable shadowed by captured block splat parameter" do
     assert_type(<<-CRYSTAL) { string }
       def capture(&block : Int32, Int32 ->)
