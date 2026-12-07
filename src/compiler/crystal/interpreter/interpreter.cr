@@ -987,7 +987,7 @@ class Crystal::Repl::Interpreter
   end
 
   private macro next_instruction(t)
-    value = ip.as({{t}}*).value
+    value = CompiledInstructions.read(ip, {{t}})
     ip += sizeof({{t}})
     value
   end

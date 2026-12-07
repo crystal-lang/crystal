@@ -130,7 +130,7 @@ module Crystal
           @str << " end" if is_yield
           (macro_expansion_pragmas[@str.pos.to_i32] ||= [] of Lexer::LocPragma) << Lexer::LocPopPragma.new
         else
-          @last.to_s(@str, emit_location_pragmas: !!@program.interpreted_node_hook)
+          @last.to_s(@str)
         end
       end
 
@@ -143,14 +143,8 @@ module Crystal
     end
 
     def visit(node : MacroVerbatim)
-      exp = node.exp
-      if exp.is_a?(Expressions)
-        exp.expressions.each do |subexp|
-          subexp.to_s(@str, emit_location_pragmas: !!@program.interpreted_node_hook)
-        end
-      else
-        exp.to_s(@str, emit_location_pragmas: !!@program.interpreted_node_hook)
-      end
+      # Outputting the source as written keeps its lines in the expansion, so that locations map back to the source.
+      @str << node.source
       false
     end
 

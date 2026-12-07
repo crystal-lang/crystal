@@ -3,7 +3,7 @@ require "prelude"
 class Foo
   def foo
     @@x
-    # CHECK:      call %String** @"~Bar::x:read"
+    # CHECK:      call ptr @"~Bar::x:read"
     # CHECK-SAME: !dbg [[LOC:![0-9]+]]
     # CHECK:      [[LOC]] = !DILocation
     # CHECK-SAME: line: [[# @LINE - 4]]

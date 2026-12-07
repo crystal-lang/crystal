@@ -1289,6 +1289,21 @@ require "./repl"
           pointer
         end,
       },
+      put_class: {
+        operands:   [size : Int32, union_type : Bool],
+        push:       true,
+        code:       begin
+          type_id =
+            if union_type
+              (stack - size).as(Int32*).value
+            else
+              (stack - size).as(Void**).value.as(Int32*).value
+            end
+          stack_shrink_by(size)
+          type = context.type_from_id(type_id)
+          context.type_id(type)
+        end,
+      },
       put_metaclass: {
         operands:   [size : Int32, union_type : Bool],
         push:       true,
@@ -1302,6 +1317,14 @@ require "./repl"
           stack_shrink_by(size)
           type = context.type_from_id(type_id)
           context.type_id(type.metaclass)
+        end,
+      },
+      put_instance_type: {
+        pop_values: [type_id : Int32],
+        push:       true,
+        code:       begin
+          type = context.type_from_id(type_id)
+          context.type_id(type.instance_type)
         end,
       },
       # >>> Allocate (2)

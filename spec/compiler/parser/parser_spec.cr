@@ -161,6 +161,13 @@ module Crystal
     it_parses %({% begin %}\n%(%t{)\n{% end %}), MacroIf.new(true.bool, Expressions.from(["\n%(%t".macro_literal, "{)\n".macro_literal] of ASTNode))
     it_parses %({% begin %}\n%(\#{%foo})\n{% end %}), MacroIf.new(true.bool, Expressions.from(["\n%(\#{".macro_literal, MacroVar.new("foo"), "})\n".macro_literal] of ASTNode))
 
+    # #17933
+    it_parses %(macro foo\n%q(\\)\nend), Macro.new("foo", body: MacroLiteral.new(%(%q(\\)\n)))
+    it_parses "macro foo\n%w(\\))\nend", Macro.new("foo", body: MacroLiteral.new("%w(\\))\n"))
+    it_parses "macro foo\n%i(\\))\nend", Macro.new("foo", body: MacroLiteral.new("%i(\\))\n"))
+    it_parses "macro foo\n%Q(\\))\nend", Macro.new("foo", body: MacroLiteral.new("%Q(\\))\n"))
+    it_parses %({% begin %}\n%q(\\)\n{% end %}), MacroIf.new(true.bool, MacroLiteral.new(%(\n%q(\\)\n)))
+
     it_parses ":foo", "foo".symbol
     it_parses ":foo!", "foo!".symbol
     it_parses ":foo?", "foo?".symbol
@@ -468,10 +475,10 @@ module Crystal
       assert_syntax_error "def foo(#{kw}); end", "cannot use '#{kw}' as a parameter name", 1, 9
       assert_syntax_error "def foo(foo #{kw}); end", "cannot use '#{kw}' as a parameter name", 1, 13
       it_parses "def foo(#{kw} foo); end", Def.new("foo", [Arg.new("foo", external_name: kw.to_s)])
-      it_parses "def foo(@#{kw}); end", Def.new("foo", [Arg.new("__arg0", external_name: kw.to_s)], [Assign.new("@#{kw}".instance_var, "__arg0".var)] of ASTNode)
-      it_parses "def foo(@@#{kw}); end", Def.new("foo", [Arg.new("__arg0", external_name: kw.to_s)], [Assign.new("@@#{kw}".class_var, "__arg0".var)] of ASTNode)
-      it_parses "def foo(x @#{kw}); end", Def.new("foo", [Arg.new("__arg0", external_name: "x")], [Assign.new("@#{kw}".instance_var, "__arg0".var)] of ASTNode)
-      it_parses "def foo(x @@#{kw}); end", Def.new("foo", [Arg.new("__arg0", external_name: "x")], [Assign.new("@@#{kw}".class_var, "__arg0".var)] of ASTNode)
+      it_parses "def foo(@#{kw}); end", Def.new("foo", [Arg.new("__arg0", external_name: kw.to_s)], Expressions.new([Assign.new("@#{kw}".instance_var, "__arg0".var)] of ASTNode))
+      it_parses "def foo(@@#{kw}); end", Def.new("foo", [Arg.new("__arg0", external_name: kw.to_s)], Expressions.new([Assign.new("@@#{kw}".class_var, "__arg0".var)] of ASTNode))
+      it_parses "def foo(x @#{kw}); end", Def.new("foo", [Arg.new("__arg0", external_name: "x")], Expressions.new([Assign.new("@#{kw}".instance_var, "__arg0".var)] of ASTNode))
+      it_parses "def foo(x @@#{kw}); end", Def.new("foo", [Arg.new("__arg0", external_name: "x")], Expressions.new([Assign.new("@@#{kw}".class_var, "__arg0".var)] of ASTNode))
 
       assert_syntax_error "foo { |#{kw}| }", "cannot use '#{kw}' as a block parameter name", 1, 8
       assert_syntax_error "foo { |(#{kw})| }", "cannot use '#{kw}' as a block parameter name", 1, 9
@@ -569,13 +576,13 @@ module Crystal
     it_parses "def foo; with a yield; end", Def.new("foo", body: Yield.new(scope: "a".call), block_arity: 1)
     it_parses "def foo; with a yield 1; end", Def.new("foo", body: Yield.new([1.int32] of ASTNode, "a".call), block_arity: 1)
     it_parses "def foo; a = 1; with a yield a; end", Def.new("foo", body: [Assign.new("a".var, 1.int32), Yield.new(["a".var] of ASTNode, "a".var)] of ASTNode, block_arity: 1)
-    it_parses "def foo(@var); end", Def.new("foo", [Arg.new("var")], [Assign.new("@var".instance_var, "var".var)] of ASTNode)
+    it_parses "def foo(@var); end", Def.new("foo", [Arg.new("var")], Expressions.new([Assign.new("@var".instance_var, "var".var)] of ASTNode))
     it_parses "def foo(@var); 1; end", Def.new("foo", [Arg.new("var")], [Assign.new("@var".instance_var, "var".var), 1.int32] of ASTNode)
     it_parses "def foo(@var = 1); 1; end", Def.new("foo", [Arg.new("var", 1.int32)], [Assign.new("@var".instance_var, "var".var), 1.int32] of ASTNode)
-    it_parses "def foo(@@var); end", Def.new("foo", [Arg.new("var")], [Assign.new("@@var".class_var, "var".var)] of ASTNode)
+    it_parses "def foo(@@var); end", Def.new("foo", [Arg.new("var")], Expressions.new([Assign.new("@@var".class_var, "var".var)] of ASTNode))
     it_parses "def foo(@@var); 1; end", Def.new("foo", [Arg.new("var")], [Assign.new("@@var".class_var, "var".var), 1.int32] of ASTNode)
     it_parses "def foo(@@var = 1); 1; end", Def.new("foo", [Arg.new("var", 1.int32)], [Assign.new("@@var".class_var, "var".var), 1.int32] of ASTNode)
-    it_parses "def foo(&@block); end", Def.new("foo", body: Assign.new("@block".instance_var, "block".var), block_arg: Arg.new("block"), block_arity: 0)
+    it_parses "def foo(&@block); end", Def.new("foo", body: Expressions.new([Assign.new("@block".instance_var, "block".var)] of ASTNode), block_arg: Arg.new("block"), block_arity: 0)
 
     # Defs with annotated parameters
     it_parses "def foo(@[Foo] var); end", Def.new("foo", ["var".arg(annotations: ["Foo".ann])])
@@ -583,10 +590,10 @@ module Crystal
     it_parses "def foo(@[Foo]  var); end", Def.new("foo", ["var".arg(annotations: ["Foo".ann])])
     it_parses "def foo(a, @[Foo] var); end", Def.new("foo", ["a".arg, "var".arg(annotations: ["Foo".ann])])
     it_parses "def foo(a, @[Foo] &block); end", Def.new("foo", ["a".arg], block_arg: "block".arg(annotations: ["Foo".ann]), block_arity: 0)
-    it_parses "def foo(@[Foo] @var); end", Def.new("foo", ["var".arg(annotations: ["Foo".ann])], [Assign.new("@var".instance_var, "var".var)] of ASTNode)
+    it_parses "def foo(@[Foo] @var); end", Def.new("foo", ["var".arg(annotations: ["Foo".ann])], Expressions.new([Assign.new("@var".instance_var, "var".var)] of ASTNode))
     it_parses "def foo(@[Foo] var : Int32); end", Def.new("foo", ["var".arg(restriction: "Int32".path, annotations: ["Foo".ann])])
     it_parses "def foo(@[Foo] @[Bar] var : Int32); end", Def.new("foo", ["var".arg(restriction: "Int32".path, annotations: ["Foo".ann, "Bar".ann])])
-    it_parses "def foo(@[Foo] &@block); end", Def.new("foo", body: Assign.new("@block".instance_var, "block".var), block_arg: "block".arg(annotations: ["Foo".ann]), block_arity: 0)
+    it_parses "def foo(@[Foo] &@block); end", Def.new("foo", body: Expressions.new([Assign.new("@block".instance_var, "block".var)] of ASTNode), block_arg: "block".arg(annotations: ["Foo".ann]), block_arity: 0)
     it_parses "def foo(@[Foo] *args); end", Def.new("foo", args: ["args".arg(annotations: ["Foo".ann])], splat_index: 0)
     it_parses "def foo(@[Foo] **args); end", Def.new("foo", double_splat: "args".arg(annotations: ["Foo".ann]))
     it_parses <<-CRYSTAL, Def.new("foo", ["id".arg(restriction: "Int32".path, annotations: ["Foo".ann]), "name".arg(restriction: "String".path, annotations: ["Bar".ann])])
@@ -625,8 +632,8 @@ module Crystal
     assert_syntax_error "def foo(**args, *x); end", "only block parameter is allowed after double splat"
 
     it_parses "def foo(x y); y; end", Def.new("foo", args: [Arg.new("y", external_name: "x")], body: "y".var)
-    it_parses "def foo(x @var); end", Def.new("foo", [Arg.new("var", external_name: "x")], [Assign.new("@var".instance_var, "var".var)] of ASTNode)
-    it_parses "def foo(x @@var); end", Def.new("foo", [Arg.new("var", external_name: "x")], [Assign.new("@@var".class_var, "var".var)] of ASTNode)
+    it_parses "def foo(x @var); end", Def.new("foo", [Arg.new("var", external_name: "x")], Expressions.new([Assign.new("@var".instance_var, "var".var)] of ASTNode))
+    it_parses "def foo(x @@var); end", Def.new("foo", [Arg.new("var", external_name: "x")], Expressions.new([Assign.new("@@var".class_var, "var".var)] of ASTNode))
     assert_syntax_error "def foo(_ y); y; end"
     assert_syntax_error "def foo(\"\" y); y; end", "external parameter name cannot be empty"
 
@@ -1512,7 +1519,7 @@ module Crystal
 
     it_parses "macro foo(\na = 0\n)\nend", Macro.new("foo", [Arg.new("a", default_value: 0.int32)], Expressions.new)
 
-    it_parses "macro foo;{% verbatim do %}1{% foo %}2{% end %};end", Macro.new("foo", [] of Arg, Expressions.from([MacroVerbatim.new(Expressions.from(["1".macro_literal, MacroExpression.new("foo".var, false), "2".macro_literal] of ASTNode)), ";".macro_literal] of ASTNode))
+    it_parses "macro foo;{% verbatim do %}1{% foo %}2{% end %};end", Macro.new("foo", [] of Arg, Expressions.from([MacroVerbatim.new(Expressions.from(["1".macro_literal, MacroExpression.new("foo".var, false), "2".macro_literal] of ASTNode), "1{% foo %}2"), ";".macro_literal] of ASTNode))
 
     it_parses "macro foo\n{%\nif 1\n2\nelse\n3\nend\n%}end", Macro.new("foo", body: MacroExpression.new(If.new(1.int32, 2.int32, 3.int32), output: false))
 
@@ -1773,6 +1780,18 @@ module Crystal
     it_parses "foo(out @x); @x", [Call.new("foo", Out.new("@x".instance_var)), "@x".instance_var]
     it_parses "foo out _", Call.new("foo", Out.new(Underscore.new))
     it_parses "foo z: out x; x", [Call.new("foo", named_args: [NamedArgument.new("z", Out.new("x".var))]), "x".var]
+    it_parses "property out : Int32", Call.new("property", TypeDeclaration.new("out".var, "Int32".path))
+    it_parses "property out : Int32 = 1", Call.new("property", TypeDeclaration.new("out".var, "Int32".path, 1.int32))
+    it_parses "foo(out)", Call.new("foo", "out".call)
+    it_parses "foo out", Call.new("foo", "out".call)
+    it_parses "foo(out, 1)", Call.new("foo", "out".call, 1.int32)
+    it_parses "foo(out.bar)", Call.new("foo", Call.new("out".call, "bar"))
+    it_parses "foo(z: out)", Call.new("foo", named_args: [NamedArgument.new("z", "out".call)])
+    it_parses "foo(out\n)", Call.new("foo", "out".call)
+    it_parses "foo(out # comment\n)", Call.new("foo", "out".call)
+    it_parses "foo(out\nx); x", [Call.new("foo", Out.new("x".var)), "x".var]
+    it_parses "foo(out # comment\nx); x", [Call.new("foo", Out.new("x".var)), "x".var]
+    it_parses "foo(z: out\n)", Call.new("foo", named_args: [NamedArgument.new("z", "out".call)])
 
     it_parses "{1 => 2, 3 => 4}", HashLiteral.new([HashLiteral::Entry.new(1.int32, 2.int32), HashLiteral::Entry.new(3.int32, 4.int32)])
     it_parses "{1 =>\n2, 3 =>\n4}", HashLiteral.new([HashLiteral::Entry.new(1.int32, 2.int32), HashLiteral::Entry.new(3.int32, 4.int32)])
@@ -3496,6 +3515,16 @@ module Crystal
       loc.line_number.should eq(2)
     end
 
+    it "gets correct location of instance variable parameter assignment inside empty def" do
+      parser = Parser.new("def foo(@bar)\nend")
+      body = parser.parse.as(Def).body.should be_a(Expressions)
+      body.location.should_not(be_nil).line_number.should eq(2)
+
+      loc = body.expressions.first.location.should_not be_nil
+      loc.line_number.should eq(1)
+      loc.column_number.should eq(9)
+    end
+
     it "sets location of +=" do
       parser = Parser.new("a = 1; a += 2")
       node = parser.parse.as(Expressions).expressions[1]
@@ -3887,6 +3916,34 @@ module Crystal
       location.line_number.should eq 5
     end
 
+    it "keeps the source of a macro verbatim block" do
+      parser = Parser.new(<<-CRYSTAL)
+        macro finished
+          {% verbatim do %}
+            # comment
+            {% x = "a
+              b" %}
+            {{ x }}
+          {% end %}
+        end
+        CRYSTAL
+
+      node = parser.parse.should be_a Macro
+      node = node.body.should be_a Expressions
+      node = node.expressions[1].should be_a MacroVerbatim
+      node.source.should eq(%(\n    # comment\n    {% x = "a\n      b" %}\n    {{ x }}\n  ))
+    end
+
+    it "skips the whitespace after `%}\\` in the source of a macro verbatim block" do
+      parser = Parser.new("macro finished\n  {% verbatim do %}\\\n    1\n  {%end%}\nend")
+
+      node = parser.parse.should be_a Macro
+      node = node.body.should be_a Expressions
+      node = node.expressions[1].should be_a MacroVerbatim
+      node.exp.should eq(MacroLiteral.new("1\n  "))
+      node.source.should eq("1\n  ")
+    end
+
     it "sets correct location for single node within another node" do
       parser = Parser.new(<<-CRYSTAL)
         macro finished
@@ -4060,6 +4117,52 @@ module Crystal
       source = "@foo.bar += 1"
       node = Parser.parse(source).as(OpAssign).target.as(Call)
       source_between(source, node.name_location, node.name_end_location).should eq("bar")
+    end
+
+    {
+      "a < b"       => "<",
+      "a <= b"      => "<=",
+      "a >= b"      => ">=",
+      "a == b"      => "==",
+      "a != b"      => "!=",
+      "a === b"     => "===",
+      "a =~ b"      => "=~",
+      "a <=> b"     => "<=>",
+      "a.<=(b)"     => "<=",
+      "a.==(b)"     => "==",
+      "a.[](1)"     => "[]",
+      "a.[]=(1, 2)" => "[]=",
+      "a.foo = 1"   => "foo",
+      "a.foo=(1)"   => "foo",
+      "-a"          => "-",
+    }.each do |source, name|
+      it "sets correct location of call name in #{source.inspect}" do
+        node = Parser.parse(source).as(Call)
+        source_between(source, node.name_location, node.name_end_location).should eq(name)
+      end
+    end
+
+    it "sets correct location of call name in setter with implicit object" do
+      ["foo &.bar = 1", "foo &.bar=(1)"].each do |source|
+        node = Parser.parse(source).as(Call).block.should_not(be_nil).body.as(Call)
+        node.name.should eq("bar=")
+        source_between(source, node.name_location, node.name_end_location).should eq("bar")
+      end
+    end
+
+    ["a[1]", "a[1]?", "a[1] = 2", "foo &.[1] = 2", "foo &.bar[1] = 2"].each do |source|
+      it "doesn't set name size of index call in #{source.inspect}" do
+        node = Parser.parse(source).as(Call)
+        node = node.block.should_not(be_nil).body.as(Call) if node.block
+        node.name_size.should eq(0)
+        node.name_end_location.should be_nil
+      end
+    end
+
+    it "retains name size when cloning a call" do
+      Parser.parse("a == b").clone.name_size.should eq(2)
+      Parser.parse("a.foo = 1").clone.name_size.should eq(3)
+      Parser.parse("a[1]").clone.name_size.should eq(0)
     end
 
     it "sets correct location of element in array literal" do
@@ -4362,10 +4465,13 @@ module Crystal
 
     it "sets correct location of instance and class variable parameter assignments in def" do
       source = "def foo(@a); end"
-      body = Parser.parse(source).as(Def).body.as(Assign)
-      # TODO: A single assignment is the body itself, so it's located at the
-      # `end` like the body of a def without one. This might need refinement.
+      body = Parser.parse(source).as(Def).body.as(Expressions)
       node_source(source, body).should eq("end")
+
+      assign = body.expressions[0].as(Assign)
+      node_source(source, assign).should eq("@a")
+      node_source(source, assign.target).should eq("@a")
+      node_source(source, assign.value).should eq("@a")
 
       source = "def foo(@a, @@b); end"
       body = Parser.parse(source).as(Def).body.as(Expressions)

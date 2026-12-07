@@ -51,7 +51,9 @@ require "crystal/tracing"
 lib LibGC
   {% unless flag?(:win32) %}
     {% pkg_config_name = ((ann = LibGC.annotations(Link).find(&.["pkg_config"])) && ann["pkg_config"]) || ((ann = LibGC.annotations(Link).find(&.[0])) && ann[0]) %}
-    VERSION = {{ `pkg-config #{pkg_config_name} --silence-errors --modversion || printf "0.0.0"`.chomp.stringify }}
+    # this has to be wrapped in `sh -c` since on a Windows host the compiler
+    # passes the command string to `LibC.CreateProcessW`
+    VERSION = {{ `sh -c 'pkg-config #{pkg_config_name} --silence-errors --modversion || printf "0.0.0"'`.chomp.stringify }}
   {% end %}
 
   alias Int = LibC::Int
@@ -542,13 +544,15 @@ module GC
   {% end %}
 
   # :nodoc:
-  def self.syscall(&proc : ->) : Nil
+  def self.syscall(*args : *T, &proc : *T ->) : Nil forall T
     # `GC_do_blocking` immediately calls the callback and the thread's stack
     # will be scanned up to the entry of `GC_do_blocking` so we don't need to
     # box the proc
+    locals = {proc, args}
     LibGC.do_blocking(->(data : Void*) {
-      data.as(Proc(Nil)*).value.call
+      locals_proc, locals_args = data.as(typeof(locals)*).value
+      locals_proc.call(*locals_args)
       Pointer(Void).null
-    }, pointerof(proc))
+    }, pointerof(locals))
   end
 end
