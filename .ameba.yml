@@ -75,6 +75,11 @@ Lint/RandZero:
 Lint/ShadowingOuterLocalVar:
   Enabled: false
 
+Lint/SignalTrap:
+  Excluded:
+    # Implements Unix process signal handling.
+    - src/crystal/system/unix/process.cr
+
 Lint/SpecFilename:
   Excluded:
     - spec/compiler/data/**/*
@@ -99,6 +104,7 @@ Lint/UnusedArgument:
 Lint/UnusedBlockArgument:
   Enabled: false
 
+# BUG: https://github.com/crystal-ameba/ameba/pull/952
 Lint/UnusedRescueVariable:
   Excluded:
     # BUG: The exception is read in ensure and re-raised after it.
