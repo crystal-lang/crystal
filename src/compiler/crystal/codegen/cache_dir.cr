@@ -35,6 +35,10 @@ module Crystal
       raise Error.new("Invalid value #{string} for CRYSTAL_CACHE_KEEPALIVE")
     end
 
+    def self.default_keepalive_string
+      ENV.fetch("CRYSTAL_CACHE_KEEPALIVE", "1h")
+    end
+
     def self.instance
       @@instance ||= new
     end
