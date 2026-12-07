@@ -625,13 +625,13 @@ class Crystal::CodeGenVisitor
       next if node.args[i]?.try &.is_a?(Out)
 
       abi_arg_type = abi_info.arg_types[i]?
-      if abi_arg_type && (attr = abi_arg_type.attr)
-        @last.add_instruction_attribute(i + arg_offset, attr, llvm_context, abi_arg_type.type)
+      if abi_arg_type && (attr = abi_arg_attribute(abi_arg_type))
+        @last.add_call_site_attribute_at(i + arg_offset, attr)
       end
     end
 
     if sret
-      @last.add_instruction_attribute(1, LLVM::Attribute::StructRet, llvm_context, abi_info.return_type.type)
+      @last.add_call_site_attribute_at(1, type_attribute(:struct_ret, abi_info.return_type.type))
     end
   end
 
@@ -647,13 +647,13 @@ class Crystal::CodeGenVisitor
 
     arg_types = fun_type.try(&.arg_types) || target_def.try &.args.map &.type
     arg_types.try &.each_with_index do |arg_type, i|
-      if abi_info && (abi_arg_type = abi_info.arg_types[i]?) && (attr = abi_arg_type.attr)
-        @last.add_instruction_attribute(i + arg_offset, attr, llvm_context, abi_arg_type.type)
+      if abi_info && (abi_arg_type = abi_info.arg_types[i]?) && (attr = abi_arg_attribute(abi_arg_type))
+        @last.add_call_site_attribute_at(i + arg_offset, attr)
       end
     end
 
     if abi_info && sret
-      @last.add_instruction_attribute(1, LLVM::Attribute::StructRet, llvm_context, abi_info.return_type.type)
+      @last.add_call_site_attribute_at(1, type_attribute(:struct_ret, abi_info.return_type.type))
     end
   end
 

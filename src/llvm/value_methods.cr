@@ -15,12 +15,18 @@ module LLVM::ValueMethods
     LibLLVM.get_value_kind(self)
   end
 
+  @[Deprecated("Use `#add_call_site_attribute_at` instead")]
   def add_instruction_attribute(index : Int, attribute : LLVM::Attribute, context : LLVM::Context, type : LLVM::Type? = nil)
     return if attribute.value == 0
 
     attribute.each_kind do |kind|
       LibLLVM.add_call_site_attribute(self, index, attribute_ref(context, kind, type))
     end
+  end
+
+  @[Experimental("LLVM attributes do not have a wrapper type yet (#15772)")]
+  def add_call_site_attribute_at(index, attribute) : Nil
+    LibLLVM.add_call_site_attribute(self, index, attribute)
   end
 
   def set_instruction_param_alignment(index : Int, alignment : Int)

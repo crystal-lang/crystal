@@ -1418,7 +1418,7 @@ module Crystal
             builder.ret
           end
         end
-        thread_local_fun.func.add_attribute LLVM::Attribute::NoInline
+        thread_local_fun.func.add_attribute_at(LLVM::AttributeIndex::FunctionIndex, enum_attribute(:no_inline))
       end
       thread_local_fun = check_main_fun(fun_name, thread_local_fun)
       pointer_type = llvm_type(type).pointer
@@ -2097,7 +2097,7 @@ module Crystal
 
       # Keeps MergeFunctions from merging generated functions, like `~match`
       # or a constant's initializer, with any other function
-      context.fun.add_attribute "crystal-def", value: name
+      context.fun.add_attribute_at(LLVM::AttributeIndex::FunctionIndex, string_attribute("crystal-def", name))
 
       if needs_alloca
         new_entry_block
