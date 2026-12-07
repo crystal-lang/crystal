@@ -20,6 +20,21 @@ module Crystal
       string.to_i?(whitespace: false) || raise Error.new("Invalid value #{string} for CRYSTAL_CACHE_ROTATE")
     end
 
+    # How long to keep cache-dirs before deleting the oldest ones, with time suffix.
+    def self.default_keepalive
+      string = ENV.fetch("CRYSTAL_CACHE_KEEPALIVE", "1h")
+      if value = string[0...-1].to_i?(whitespace: false)
+        case string[-1]
+        when 'w' then return value.weeks
+        when 'd' then return value.days
+        when 'm' then return value.minutes
+        when 'h' then return value.hours
+        when 's' then return value.seconds
+        end
+      end
+      raise Error.new("Invalid value #{string} for CRYSTAL_CACHE_KEEPALIVE")
+    end
+
     def self.instance
       @@instance ||= new
     end
@@ -30,7 +45,7 @@ module Crystal
     # Protected by the global cache-lock.
     @owners = {} of String => Fiber
 
-    def initialize(@dir = nil, *, @rotate : Int32 = CacheDir.default_rotate)
+    def initialize(@dir = nil, *, @rotate : Int32 = CacheDir.default_rotate, @keepalive : Time::Span = CacheDir.default_keepalive)
     end
 
     # Yields the directory where cache files related to the main *filename* will
@@ -133,18 +148,21 @@ module Crystal
       join(name)
     end
 
-    # Keeps the ten most recent entries, skips older entries still in use, and
-    # removes all others.
+    # Keeps the recent and N most recent entries (keepalive, rotate), skips
+    # older entries still in use, and removes all others.
     def cleanup : Nil
       synchronize do
         cachedirs = [] of {String, Float64}
+        keepalive = Time.utc - @keepalive
 
         Dir.each_child(dir) do |name|
           cachedir = join(name)
 
-          if (info = File.info?(cachedir)) && info.directory?
-            cachedirs << {cachedir, info.modification_time.to_unix_f}
-          end
+          next unless info = File.info?(cachedir)
+          next unless info.directory?
+          next unless info.modification_time < keepalive
+
+          cachedirs << {cachedir, info.modification_time.to_unix_f}
         end
 
         cachedirs
