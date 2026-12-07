@@ -129,14 +129,20 @@ module Crystal
     # removes all others.
     def cleanup : Nil
       synchronize do
-        Dir
-          .children(dir)
-          .map! { |name| join(name) }
-          .select! { |cachedir| Dir.exists?(cachedir) }
-          .sort_by! { |cachedir| File.info?(cachedir).try(&.modification_time) || Time.unix(0) }
-          .reverse!
+        cachedirs = [] of {String, Float64}
+
+        Dir.each_child(dir) do |name|
+          cachedir = join(name)
+
+          if (info = File.info?(cachedir)) && info.directory?
+            cachedirs << {cachedir, info.modification_time.to_unix_f}
+          end
+        end
+
+        cachedirs
+          .sort_by! { |(_, mtime)| -mtime }
           .skip(10)
-          .each { |cachedir| cleanup(cachedir) }
+          .each { |(cachedir, _)| cleanup(cachedir) }
       end
     end
 
