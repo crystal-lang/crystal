@@ -64,9 +64,9 @@ class Context
     # allocate a bunch of objects in the stack
     # some should be released fast
     10.times do
-      foo = Foo.new # ameba:disable Lint/UselessAssign
+      foo = Foo.new
     end
-    foo = Foo.new # ameba:disable Lint/UselessAssign
+    foo = Foo.new
 
     # increase/decrease stack depending on the expected_depth
     # when reached, notify and yield control
