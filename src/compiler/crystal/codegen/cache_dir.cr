@@ -22,7 +22,7 @@ module Crystal
 
     # How long to keep cache-dirs before deleting the oldest ones, with time suffix.
     def self.default_keepalive
-      string = ENV.fetch("CRYSTAL_CACHE_KEEPALIVE", "1h")
+      string = default_keepalive_string
       if value = string[0...-1].to_i?(whitespace: false)
         case string[-1]
         when 'w' then return value.weeks
