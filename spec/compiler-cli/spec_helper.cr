@@ -4,8 +4,8 @@ require "../support/tempfile"
 
 CRYSTAL_BIN = ENV.fetch("CRYSTAL_SPEC_COMPILER_BIN") { Path[Dir.current, ".build", "crystal"].to_s }
 
-def crystal
-  CRYSTAL_BIN
+def crystal(*args : String, env = nil)
+  Process.capture_result(CRYSTAL_BIN, *args, env: env)
 end
 
 def fixture_path(name : String)
