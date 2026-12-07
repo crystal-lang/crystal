@@ -1380,9 +1380,41 @@ module Crystal
 
     def interpret_to_range(interpreter)
       interpret_to_range(
-        interpreter.accept(self.from),
-        interpreter.accept(self.to)
+        interpret_range_bound(self.from, interpreter),
+        interpret_range_bound(self.to, interpreter)
       )
+    end
+
+    private def interpret_range_bound(node, interpreter)
+      if range_bound_expression?(node = node.single_expression)
+        interpreter.accept(node)
+      else
+        node
+      end
+    end
+
+    # Range bounds may only be literals, variables or constants, or
+    # argument-free calls on them (such as `T.size`); any other expression
+    # must not be executed as macro code.
+    private def range_bound_expression?(node : ASTNode) : Bool
+      case node
+      when Var, Path, Generic, InstanceVar, MacroVar,
+           SizeOf, AlignOf,
+           Nop, NilLiteral, BoolLiteral, NumberLiteral, CharLiteral,
+           StringLiteral, SymbolLiteral, RangeLiteral, RegexLiteral,
+           MacroId, TypeNode, Def
+        true
+      when Call
+        if (obj = node.obj) && node.args.empty? &&
+           node.named_args.try(&.empty?) != false &&
+           node.block.nil? && node.block_arg.nil?
+          range_bound_expression?(obj)
+        else
+          false
+        end
+      else
+        false
+      end
     end
 
     def interpret_to_range(from : NumberLiteral, to : NumberLiteral)

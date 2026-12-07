@@ -177,6 +177,30 @@ describe "MacroExpander" do
     it "expands macro with for over char range literal" do
       assert_macro "{%for e in 'a'..'c' %}{{e}}{%end%}", "'a''b''c'"
     end
+
+    it "expands macro with for over range literal with parenthesized bounds" do
+      assert_macro "{%for e in (1)..(3) %}{{e}}{%end%}", "123"
+    end
+
+    it "expands macro with for over range literal, evaluating call bounds" do
+      assert_macro "{%for e in 0...x.size %}{{e}}{%end%}", "012", {x: ArrayLiteral.new([1.int32, 2.int32, 3.int32] of ASTNode)}
+    end
+
+    it "expands macro with for over range literal, evaluating sizeof bound" do
+      assert_macro "{%for e in 0...sizeof(Int32) %}{{e}}{%end%}", "0123"
+    end
+
+    it "does not evaluate macro code in range literal bounds" do
+      assert_macro_error %({%for e in (1.raise "error")..(3) %}{{e}}{%end%}), "range begin and end must be both NumberLiteral or both CharLiteral, not Call..NumberLiteral"
+    end
+
+    it "does not evaluate top-level calls in range literal bounds" do
+      assert_macro_error %({%for e in 0...run("true") %}{{e}}{%end%}), "range begin and end must be both NumberLiteral or both CharLiteral, not NumberLiteral..Call"
+    end
+
+    it "does not evaluate assignments in range literal bounds" do
+      assert_macro_error %({%for e in (1)..(a = 3) %}{{e}}{%end%}), "range begin and end must be both NumberLiteral or both CharLiteral, not NumberLiteral..Assign"
+    end
   end
 
   it "does regular if" do

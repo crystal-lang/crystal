@@ -3557,6 +3557,10 @@ module Crystal
           %([1, 2, 3])
         )
       end
+
+      it "#each does not evaluate macro code in range bounds" do
+        assert_macro_error %({% ((1.raise "error")..(3)).each { |v| v } %}), "range begin and end must be both NumberLiteral or both CharLiteral, not Call..NumberLiteral"
+      end
     end
 
     describe "path methods" do
