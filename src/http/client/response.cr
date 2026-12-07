@@ -69,7 +69,8 @@ class HTTP::Client
     end
 
     def to_io(io : IO) : Nil
-      io << @version << ' ' << @status.code << ' ' << @status_message << "\r\n"
+      status_message = HTTP.validate_reason_phrase(@status_message || "")
+      io << @version << ' ' << @status.code << ' ' << status_message << "\r\n"
       cookies = @cookies
       headers = cookies ? cookies.add_response_headers(@headers) : @headers
       HTTP.serialize_headers_and_body(io, headers, @body, @body_io, @version)

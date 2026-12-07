@@ -221,6 +221,16 @@ class HTTP::Client::Response
       io.to_s.should eq("HTTP/1.1 200 OK\r\nContent-Type: text/plain\r\nContent-Length: 5\r\n\r\nhello")
     end
 
+    # RFC 9112 §4 / §2.2: reason-phrase = 1*( HTAB / SP / VCHAR / obs-text )
+    it "rejects a status message with CRLF" do
+      response = Response.new(:ok, "hello", status_message: "OK\r\nX-Injected: 1")
+      io = IO::Memory.new
+      expect_raises(ArgumentError, "Invalid HTTP reason phrase") do
+        response.to_io(io)
+      end
+      io.to_s.should be_empty
+    end
+
     it "serialize with body and cookies" do
       headers = HTTP::Headers.new
       headers["Content-Type"] = "text/plain"

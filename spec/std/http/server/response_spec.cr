@@ -350,6 +350,47 @@ describe HTTP::Server::Response do
     response.closed?.should be_true
   end
 
+  # RFC 9112 §4 / §2.2: reason-phrase = 1*( HTAB / SP / VCHAR / obs-text )
+  describe "status message validation" do
+    {
+      "CR"      => "OK\rX-Injected: 1",
+      "LF"      => "OK\nX-Injected: 1",
+      "CRLF"    => "OK\r\nX-Injected: 1",
+      "CRLF+SP" => "OK\r\n Folded",
+      "NUL"     => "O\0K",
+      "DEL"     => "O\u007fK",
+    }.each do |name, input|
+      it "#status_message= rejects #{name}" do
+        io = IO::Memory.new
+        response = Response.new(io)
+        expect_raises(ArgumentError, "Invalid HTTP reason phrase") do
+          response.status_message = input
+        end
+        response.status_message.should eq "OK"
+        response.close
+        io.to_s.should eq("HTTP/1.1 200 OK\r\nContent-Length: 0\r\n\r\n")
+      end
+
+      it "#respond_with_status rejects #{name}" do
+        io = IO::Memory.new
+        response = Response.new(io)
+        expect_raises(ArgumentError, "Invalid HTTP reason phrase") do
+          response.respond_with_status(400, input)
+        end
+        response.status_message.should eq "OK"
+        io.to_s.should be_empty
+      end
+    end
+
+    it "accepts HTAB, SP, VCHAR and obs-text" do
+      io = IO::Memory.new
+      response = Response.new(io)
+      response.status_message = "Gültig\t☃ ok"
+      response.close
+      io.to_s.should eq("HTTP/1.1 200 Gültig\t☃ ok\r\nContent-Length: 0\r\n\r\n")
+    end
+  end
+
   describe "#respond_with_status" do
     it "uses default values" do
       io = IO::Memory.new
