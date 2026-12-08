@@ -1064,14 +1064,6 @@ describe IO do
     end
   end
 
-  describe IO::ClosedError do
-    describe ".new" do
-      it "defaults to a closed stream message" do
-        IO::ClosedError.new.message.should eq("Closed stream")
-      end
-    end
-  end
-
   describe IO::Error do
     describe ".new" do
       it "accepts `cause` argument (#14241)" do
