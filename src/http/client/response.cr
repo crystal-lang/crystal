@@ -11,7 +11,7 @@ class HTTP::Client
     @cookies : Cookies?
 
     def initialize(@status : HTTP::Status, @body : String? = nil, @headers : Headers = Headers.new, status_message : String? = nil, @version = "HTTP/1.1", @body_io : IO? = nil)
-      @status_message = status_message || @status.description
+      @status_message = status_message ? HTTP.validate_reason_phrase(status_message) : @status.description
 
       if Response.mandatory_body?(@status)
         @body = "" unless @body || @body_io
@@ -69,8 +69,7 @@ class HTTP::Client
     end
 
     def to_io(io : IO) : Nil
-      status_message = HTTP.validate_reason_phrase(@status_message || "")
-      io << @version << ' ' << @status.code << ' ' << status_message << "\r\n"
+      io << @version << ' ' << @status.code << ' ' << @status_message << "\r\n"
       cookies = @cookies
       headers = cookies ? cookies.add_response_headers(@headers) : @headers
       HTTP.serialize_headers_and_body(io, headers, @body, @body_io, @version)
@@ -141,6 +140,10 @@ class HTTP::Client
 
       status = HTTP::Status.new(status_code)
       status_message = pieces[2]? ? pieces[2].chomp : ""
+
+      unless HTTP.valid_reason_phrase?(status_message)
+        raise "Invalid HTTP reason phrase: #{status_message.inspect}"
+      end
 
       body_type = HTTP::BodyType::OnDemand
       body_type = HTTP::BodyType::Mandatory if mandatory_body?(status)

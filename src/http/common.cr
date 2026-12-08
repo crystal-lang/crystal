@@ -564,11 +564,18 @@ module HTTP
 
   # :nodoc:
   #
-  # Raises `ArgumentError` unless *string* is a valid `reason-phrase`
-  # (RFC 9112 §4, §2.2): HTAB, SP, VCHAR and obs-text only.
+  # Returns `true` if *string* is a valid `reason-phrase` (RFC 9112 §4, §2.2):
+  # HTAB, SP, VCHAR and obs-text only.
   # Every byte from 0x80 up is obs-text, so non-ASCII characters are allowed.
+  def self.valid_reason_phrase?(string : String) : Bool
+    string.to_slice.none? { |byte| (byte < 0x20_u8 && byte != 0x09_u8) || byte == 0x7F_u8 }
+  end
+
+  # :nodoc:
+  #
+  # Raises `ArgumentError` unless *string* is a valid `reason-phrase`.
   def self.validate_reason_phrase(string : String) : String
-    if string.to_slice.any? { |byte| (byte < 0x20_u8 && byte != 0x09_u8) || byte == 0x7F_u8 }
+    unless valid_reason_phrase?(string)
       raise ArgumentError.new("Invalid HTTP reason phrase: #{string.inspect}")
     end
     string
