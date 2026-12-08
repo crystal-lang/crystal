@@ -85,13 +85,13 @@ class Crystal::CodeGenVisitor
 
   # TODO: add LLVM attribute wrapper (#15772)
   private def copy_attribute(attr)
-    if LibLLVM.is_enum_attribute(attr)
+    if LibLLVM.is_enum_attribute(attr) != 0
       kind = LLVM::AttributeKind.new(LibLLVM.get_enum_attribute_kind(attr))
       value = LibLLVM.get_enum_attribute_value(attr)
       return enum_attribute(kind, value)
     end
 
-    if LibLLVM.is_string_attribute(attr)
+    if LibLLVM.is_string_attribute(attr) != 0
       kind_ptr = LibLLVM.get_string_attribute_kind(attr, out kind_len)
       kind = String.new(kind_ptr, kind_len)
       value_ptr = LibLLVM.get_string_attribute_value(attr, out value_len)
@@ -100,7 +100,7 @@ class Crystal::CodeGenVisitor
     end
 
     {% if LibLLVM.has_method?(:is_type_attribute) %}
-      if LibLLVM.is_type_attribute(attr)
+      if LibLLVM.is_type_attribute(attr) != 0
         kind = LLVM::AttributeKind.new(LibLLVM.get_enum_attribute_kind(attr))
         value = @llvm_typer.copy_type(LLVM::Type.new(LibLLVM.get_type_attribute_value(attr)))
         return type_attribute(kind, value)
