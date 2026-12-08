@@ -18,9 +18,9 @@ describe "`crystal env`" do
   end
 
   it "prints var from ENV" do
-    Process.capture_result(crystal, "env", "CRYSTAL_CACHE_DIR", env: {"CRYSTAL_CACHE_DIR" => "foobarbaz"})
+    Process.capture_result(crystal, "env", "CRYSTAL_PATH", env: {"CRYSTAL_PATH" => "crystal-path"})
       .should(be_success)
-      .output.should(eq("#{File.expand_path("foobarbaz")}\n"))
+      .output.should(eq "crystal-path\n")
   end
 
   it "prints multiple vars" do
