@@ -69,7 +69,7 @@ class HTTP::Client::Response
       response = Response.from_io(IO::Memory.new("HTTP/1.1 200 Gültig\t☃ ok\r\nContent-Length: 0\r\n\r\n"))
       # Compare bytes: `String#split(limit)` miscounts the size of the last piece
       # when the string has multi-byte characters, which breaks `String#==`.
-      response.status_message.not_nil!.to_slice.should eq("Gültig\t☃ ok".to_slice)
+      response.status_message.should_not(be_nil).to_slice.should eq("Gültig\t☃ ok".to_slice)
     end
 
     it "parses response without status message" do
