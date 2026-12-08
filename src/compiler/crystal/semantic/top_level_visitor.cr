@@ -1255,15 +1255,12 @@ class Crystal::TopLevelVisitor < Crystal::SemanticVisitor
   end
 
   def process_def_annotations(node, annotations, &)
-    always_inline = nil
-
     process_annotations(annotations) do |annotation_type, ann|
       case annotation_type
       when @program.no_inline_annotation
         node.no_inline = true
       when @program.always_inline_annotation
         node.always_inline = true
-        always_inline = ann
       when @program.naked_annotation
         node.naked = true
       when @program.returns_twice_annotation
@@ -1293,12 +1290,12 @@ class Crystal::TopLevelVisitor < Crystal::SemanticVisitor
       end
     end
 
-    if always_inline
-      validate_always_inline_conflicts(node, always_inline)
+    if node.always_inline?
+      validate_always_inline_conflicts(node)
     end
   end
 
-  private def validate_always_inline_conflicts(node, ann)
+  private def validate_always_inline_conflicts(node)
     if node.no_inline?
       node.raise "can't combine AlwaysInline with NoInline"
     elsif node.naked?
