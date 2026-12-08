@@ -35,8 +35,8 @@ class IO
   # Raised when trying to interact with an `IO` instance after it was
   # closed with a call to `IO#close`.
   class ClosedError < Error
-    def initialize(message = "Closed stream", cause : Exception? = nil, *, target = nil)
-      super(message, cause: cause, target: target)
+    def initialize(message = "Closed stream", *, target = nil)
+      super(message, target: target)
     end
   end
 
