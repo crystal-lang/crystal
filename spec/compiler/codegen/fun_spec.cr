@@ -91,7 +91,15 @@ describe "Codegen: fun" do
         end
         Foo.add(1)
         CRYSTAL
-      function = main_mod.functions["*Foo::add<Int32>:Int32"]
+
+      name =
+        {% if flag?(:msvc) %}
+          ".2A.Foo.3A..3A.add.3C.Int32.3E..3A.Int32"
+        {% else %}
+          "*Foo::add<Int32>:Int32"
+        {% end %}
+
+      function = main_mod.functions[name]
       function.linkage.should eq(LLVM::Linkage::External)
       function.basic_blocks.empty?.should be_true
     end
@@ -106,7 +114,15 @@ describe "Codegen: fun" do
         end
         Foo.add(1)
         CRYSTAL
-      function = main_mod.functions["*Foo::add<Int32>:Int32"]
+
+      name =
+        {% if flag?(:msvc) %}
+          ".2A.Foo.3A..3A.add.3C.Int32.3E..3A.Int32"
+        {% else %}
+          "*Foo::add<Int32>:Int32"
+        {% end %}
+
+      function = main_mod.functions[name]
       function.attributes.should contain(LLVM::Attribute::AlwaysInline)
       function.linkage.should eq(LLVM::Linkage::AvailableExternally)
       function.basic_blocks.empty?.should be_false
@@ -126,7 +142,15 @@ describe "Codegen: fun" do
         Foo.add(2)
         proc
         CRYSTAL
-      function = main_mod.functions["*Foo::add<Int32>:Int32"]
+
+      name =
+        {% if flag?(:msvc) %}
+          ".2A.Foo.3A..3A.add.3C.Int32.3E..3A.Int32"
+        {% else %}
+          "*Foo::add<Int32>:Int32"
+        {% end %}
+
+      function = main_mod.functions[name]
       function.attributes.should contain(LLVM::Attribute::AlwaysInline)
       function.linkage.should eq(LLVM::Linkage::AvailableExternally)
       function.basic_blocks.empty?.should be_false
@@ -164,15 +188,28 @@ describe "Codegen: fun" do
           Consumer.run
           CRYSTAL
 
-        proc1_name = "~procProc(Int32)@#{filename}:11"
-        proc2_name = "~proc2Proc(Int32)@#{filename}:11"
+        proc1_name, proc2_name, factory_name =
+          {% if flag?(:msvc) %}
+            basename = File.basename(filename, ".cr")
+            {
+              ".7E.procProc.28.Int32.29..40.#{basename}.2E.cr.3A.11",
+              ".7E.p2rocProc.28.Int32.29..40.#{basename}.2E.cr.3A.11",
+              ".2A.Factory.3A..3A.make.3C.Int32.3E..3A.Tuple.28.Proc.28.Int32.29..2C..20.Proc.28.Int32.29..29.",
+            }
+          {% else %}
+            {
+              "~procProc(Int32)@#{filename}:11",
+              "~proc2Proc(Int32)@#{filename}:11",
+              "*Factory::make<Int32>:Tuple(Proc(Int32), Proc(Int32))",
+            }
+          {% end %}
 
         main_mod = result[""].mod
         factory_mod = result["Factory"].mod
         consumer_mod = result["Consumer"].mod
 
         # the Factory.make method is declared with an inlineable body in the Consumer module
-        function = consumer_mod.functions["*Factory::make<Int32>:Tuple(Proc(Int32), Proc(Int32))"]
+        function = consumer_mod.functions[factory_name]
         function.attributes.should contain(LLVM::Attribute::AlwaysInline)
         function.linkage.should eq(LLVM::Linkage::AvailableExternally)
         function.basic_blocks.empty?.should be_false
