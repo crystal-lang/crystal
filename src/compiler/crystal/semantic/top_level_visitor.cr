@@ -1300,17 +1300,17 @@ class Crystal::TopLevelVisitor < Crystal::SemanticVisitor
 
   private def validate_always_inline_conflicts(node, ann)
     if node.no_inline?
-      ann.raise "can't combine AlwaysInline with NoInline"
+      node.raise "can't combine AlwaysInline with NoInline"
     elsif node.naked?
-      ann.raise "can't combine AlwaysInline with Naked"
+      node.raise "can't combine AlwaysInline with Naked"
     elsif node.returns_twice?
-      ann.raise "can't combine AlwaysInline with ReturnsTwice"
+      node.raise "can't combine AlwaysInline with ReturnsTwice"
     elsif node.target_features || node.target_cpu
-      ann.raise "can't combine AlwaysInline with TargetFeature"
+      node.raise "can't combine AlwaysInline with TargetFeature"
     elsif node.abstract?
-      ann.raise "can't use AlwaysInline on an abstract def"
+      node.raise "can't use AlwaysInline on an abstract def"
     elsif node.is_a?(External) && !node.fun_def.body
-      ann.raise "can't use AlwaysInline on a fun without a body"
+      node.raise "can't use AlwaysInline on a fun without a body"
     end
   end
 
