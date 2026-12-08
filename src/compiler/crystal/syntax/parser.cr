@@ -3255,22 +3255,16 @@ module Crystal
 
     # Checks the parameters of setter methods:
     #
-    # * A regular setter (`foo=`) must have exactly one parameter, without
-    #   a default value, and no block.
+    # * A regular setter (`foo=`) must have exactly one positional parameter,
+    #   without a default value, and no block.
     # * `[]=` must have at least one positional parameter (a splat counts,
     #   as it's used for forwarding), none of them with a default value.
     #   The last positional argument is always the assigned value, so in
     #   `def []=(a, b = 0)` the call `x[] = 1` would assign `1` to `a`.
     def check_setter_params(name, location, params, splat_index, double_splat, found_block)
       if Lexer.setter?(name)
-        if params.size > 1 || splat_index || double_splat
-          raise "setter method '#{name}' cannot have more than one parameter", location
-        elsif found_block
-          raise "setter method '#{name}' cannot have a block", location
-        elsif params.empty?
-          raise "setter method '#{name}' must have a parameter", location
-        elsif params.first.default_value
-          raise "setter method '#{name}' cannot have a default value for its parameter", params.first.location || location
+        if params.size != 1 || splat_index || double_splat || params.first.default_value || found_block
+          raise "setter method '#{name}' must have exactly one required positional parameter and no block", location
         end
       elsif name == "[]="
         positional_params =
