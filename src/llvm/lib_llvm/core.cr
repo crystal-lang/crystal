@@ -40,7 +40,7 @@ lib LibLLVM
 
   fun create_string_attribute = LLVMCreateStringAttribute(c : ContextRef, k : Char*, k_length : UInt, v : Char*, v_length : UInt) : AttributeRef
   fun get_string_attribute_kind = LLVMGetStringAttributeKind(a : AttributeRef, length : UInt*) : Char*
-  fun get_string_attribute_value = LLVMGetStringAttributeKind(a : AttributeRef, length : UInt*) : Char*
+  fun get_string_attribute_value = LLVMGetStringAttributeValue(a : AttributeRef, length : UInt*) : Char*
 
   fun is_enum_attribute = LLVMIsEnumAttribute(a : AttributeRef) : Bool
   fun is_string_attribute = LLVMIsStringAttribute(a : AttributeRef) : Bool
