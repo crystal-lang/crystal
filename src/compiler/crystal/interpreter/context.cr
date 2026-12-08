@@ -444,6 +444,8 @@ class Crystal::Repl::Context
     # The loader can't handle the static libgc.a usually shipped with crystal and loading as a shared library conflicts
     # with the compiler's own GC.
     # (Windows doesn't seem to have this issue)
+    # TODO(drop-1.22): We can remove this workaround because libgc doesn't
+    # define any link flags when interpreted.
     unless program.codegen_target.mingw?
       args.delete("-lgc")
     end
