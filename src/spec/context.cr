@@ -343,7 +343,7 @@ module Spec
     # example directly inside a `describe` block) would abort the whole run
     # when they fail, so they are rejected even when they match.
     def check_expectation(method, file, line)
-      raise OutsideExampleError.new("Can't call `#{method}` outside of an example or hook", file, line) if @defining
+      raise SpecError.new("Can't call `#{method}` outside of an example or hook", file, line) if @defining
     end
 
     protected def around_all(&block : ExampleGroup::Procsy ->)

@@ -9,7 +9,7 @@ describe Spec do
 
         def check(&)
           yield
-        rescue exc : Spec::OutsideExampleError
+        rescue exc : Spec::SpecError
           puts exc.message
         end
 

@@ -40,10 +40,6 @@ module Spec
   end
 
   # :nodoc:
-  class OutsideExampleError < SpecError
-  end
-
-  # :nodoc:
   def self.to_human(span : Time::Span)
     total_milliseconds = span.total_milliseconds
     if total_milliseconds < 1
