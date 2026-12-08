@@ -1646,7 +1646,9 @@ class Crystal::Repl::Compiler < Crystal::Visitor
         ] of ASTNode,
         global: true,
       )
-      @context.program.semantic(call)
+      # Resolve the synthetic call in the already analyzed program. Running
+      # full semantic analysis here would recheck every type for each cast.
+      @context.program.visit_main(call, process_finished_hooks: true)
 
       target_def = call.target_def
 
