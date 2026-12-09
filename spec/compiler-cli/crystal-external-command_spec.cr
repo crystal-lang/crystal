@@ -10,7 +10,7 @@ describe "`crystal-*` external commands" do
     # Build the fixture program that will be invoked as an external command
     Dir.mkdir_p(exec_path)
 
-    Process.capture_result(crystal, "build", "-o", echo_env_path, fixture_path("crystal-echo_env.cr"))
+    crystal("build", "-o", echo_env_path, fixture_path("crystal-echo_env.cr"))
       .should(be_success)
     File::Info.executable?(echo_env_path).should be_true
   end
@@ -21,7 +21,7 @@ describe "`crystal-*` external commands" do
 
   it "execs external crystal-* command" do
     # Modify PATH to include the shared directory with our fixture
-    Process.capture_result(crystal, "echo_env", "foo", "bar", env: {"PATH" => "#{exec_path}#{Process::PATH_DELIMITER}#{ENV["PATH"]?}"})
+    crystal("echo_env", "foo", "bar", env: {"PATH" => "#{exec_path}#{Process::PATH_DELIMITER}#{ENV["PATH"]?}"})
       .should(be_success)
       .output.should(contain("crystal="))
       # .should contain("CRYSTAL_EXEC_PATH=#{exec_path}")
