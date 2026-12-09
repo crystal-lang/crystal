@@ -20,12 +20,15 @@ require "crystal/tracing"
   @[Link("pthread")]
 {% end %}
 
-{% if flag?(:interpreted) %}
-  # The interpreter is not able to load libgc on systems with modern libc
+{% if flag?(:interpreted) && !flag?(:windows) %}
+  # The interpreter is not able to load libgc on Unix systems with modern libc
   # where libpthread is only available as an (empty) static library.
   # We can skip linking libgc entirely as the symbols are already loaded in the
   # interpreter process.
   # See FIXME part 2 in `Crystal::Interpreter::Context#loader` for details.
+  #
+  # On Windows there's no link to libpthread, and the symbol space is not shared
+  # with the interpreter process, so we must link libgc.
 {% elsif flag?(:freebsd) || flag?(:dragonfly) %}
   @[Link("gc-threaded", pkg_config: "bdw-gc-threaded")]
 {% else %}
