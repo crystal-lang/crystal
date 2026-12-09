@@ -1,4 +1,5 @@
-require "crystal/system/unix/elf"
+require "crystal/elf"
+
 {% unless flag?(:wasm32) %}
   require "c/link"
 {% end %}
@@ -18,7 +19,10 @@ struct Exception::CallStack
   DEBUG_ADDR        = ".debug_addr"
   DEBUG_STR_OFFSETS = ".debug_str_offsets"
 
+  @@program : Crystal::System::ELF?
   @@base_address = LibC::Elf_Addr.zero
+  @@executable_object_base = Pointer(Void).null
+  @@symbols : Crystal::ELF::Symbols?
 
   private struct DlPhdrData
     getter program : String
@@ -28,12 +32,19 @@ struct Exception::CallStack
     end
   end
 
-  protected def self.load_debug_info_impl : Nil
+  def self.setup : Nil
     return unless path = Process.executable_path
     return unless program = Crystal::System::ELF.open(path)
 
+    @@program = program
     load_base_address(path, program)
-    preload_dwarf_sections(program)
+    preload_symbols(program)
+  end
+
+  protected def self.load_debug_info_impl : Nil
+    if program = @@program
+      preload_dwarf_sections(program)
+    end
   end
 
   # Determine the address offset at which the program was loaded at.
@@ -68,9 +79,44 @@ struct Exception::CallStack
     {% end %}
 
     @@base_address = data.base_address
+
+    # Ask libc for the memory address containing a function in this executable.
+    # Its mapping base can differ from the relocation offset for non-PIE programs.
+    if LibC.dladdr(phdr_callback.pointer, out info) != 0
+      @@executable_object_base = info.dli_fbase
+    end
+  end
+
+  private def self.preload_symbols(program)
+    program.symbol_tables? do |symtab, strtab|
+      @@symbols = Crystal::ELF::Symbols.new(symtab, strtab)
+    end
   end
 
   protected def self.decode_address(ip)
     ip.address &- @@base_address &- 1
+  end
+
+  # Unlike dladdr(2) that only searches the dynamic symbol table (.dynsym), this
+  # version also searches the symbol table (.symtab).
+  protected def self.dladdr(ip, &)
+    found_object = LibC.dladdr(ip, out info) != 0
+
+    if !found_object || (info.dli_sname.null? && info.dli_fbase == @@executable_object_base)
+      # no dynamic symbol found, or no symbol name and the symbol refers
+      # to the main executable: search the symbol table
+      if (symbols = @@symbols) && ip.address >= @@base_address
+        sname, addr = symbols.resolve(Crystal::LibELF::ULong.new!(ip.address - @@base_address))
+        unless sname.null?
+          fname = found_object ? info.dli_fname : PROGRAM_NAME.to_unsafe
+          saddr = Pointer(Void).new(addr.to_u64! + @@base_address)
+          return yield fname, sname, saddr
+        end
+      end
+    end
+
+    if found_object
+      yield info.dli_fname, info.dli_sname, info.dli_saddr
+    end
   end
 end
