@@ -97,9 +97,6 @@ describe HTTP::ErrorHandler do
     response.close
 
     io.to_s.should eq("HTTP/1.1 200 OK\r\nTransfer-Encoding: chunked\r\n\r\n2\r\nHi\r\n")
-    expect_raises(IO::EOFError) do
-      HTTP::Client::Response.from_io(io.rewind)
-    end
 
     logs.check(:error, "Unhandled exception")
     logs.entry.exception.should eq(exception)

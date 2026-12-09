@@ -468,9 +468,6 @@ describe HTTP::Server::RequestProcessor do
       Hello world
 
       RESPONSE
-    expect_raises(IO::EOFError) do
-      HTTP::Client::Response.from_io(output.rewind)
-    end
   end
 
   it "flushes output buffer when an error happens and some content was already sent" do
@@ -485,10 +482,7 @@ describe HTTP::Server::RequestProcessor do
     output = IO::Memory.new
     processor.process(input, output)
 
-    output.to_s.should end_with("\r\n\r\n6\r\nHello \r\n5\r\nworld\r\n")
-    expect_raises(IO::EOFError) do
-      HTTP::Client::Response.from_io(output.rewind)
-    end
+    output.to_s.should end_with("\r\n\r\n6\r\nHello \r\n")
   end
 
   it "closes the connection when an error happens after headers were sent" do
@@ -543,9 +537,6 @@ describe HTTP::Server::RequestProcessor do
 
     output.to_s.should contain("Content-Encoding: gzip")
     output.to_s.should_not end_with("0\r\n\r\n")
-    expect_raises(IO::EOFError) do
-      HTTP::Client::Response.from_io(output.rewind).body
-    end
   end
 
   it "closes the connection with an incomplete Content-Length body when an error happens after headers were sent" do

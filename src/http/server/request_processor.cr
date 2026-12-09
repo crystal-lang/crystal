@@ -90,7 +90,7 @@ class HTTP::Server::RequestProcessor
 
         # A handler (such as `ErrorHandler`) aborted the response after an
         # error. The body is incomplete, so the connection can't be reused.
-        return if response.aborted?
+        return if io.closed?
 
         io.flush
 
