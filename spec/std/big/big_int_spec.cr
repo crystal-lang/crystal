@@ -351,20 +351,20 @@ describe "BigInt" do
     (10 % 3.to_big_i).should eq(1.to_big_i)
   end
 
-  it "does modulo with negative numbers" do
-    (7.to_big_i % 2).should eq(1.to_big_i)
-    (7.to_big_i % 2.to_big_i).should eq(1.to_big_i)
-    (7.to_big_i % -2).should eq(-1.to_big_i)
-    (7.to_big_i % -2.to_big_i).should eq(-1.to_big_i)
-    (-7.to_big_i % 2).should eq(1.to_big_i)
-    (-7.to_big_i % 2.to_big_i).should eq(1.to_big_i)
-    (-7.to_big_i % -2).should eq(-1.to_big_i)
-    (-7.to_big_i % -2.to_big_i).should eq(-1.to_big_i)
+  describe "does modulo with negative numbers" do
+    it { (123.to_big_i % 10).should eq(3.to_big_i) }
+    it { (123.to_big_i % 10.to_big_i).should eq(3.to_big_i) }
+    it { (123.to_big_i % -10).should eq(-7.to_big_i) }
+    it { (123.to_big_i % -10.to_big_i).should eq(-7.to_big_i) }
+    it { (-123.to_big_i % 10).should eq(7.to_big_i) }
+    it { (-123.to_big_i % 10.to_big_i).should eq(7.to_big_i) }
+    it { (-123.to_big_i % -10).should eq(-3.to_big_i) }
+    it { (-123.to_big_i % -10.to_big_i).should eq(-3.to_big_i) }
 
-    (6.to_big_i % 2).should eq(0.to_big_i)
-    (6.to_big_i % -2).should eq(0.to_big_i)
-    (-6.to_big_i % 2).should eq(0.to_big_i)
-    (-6.to_big_i % -2).should eq(0.to_big_i)
+    it { (6.to_big_i % 2).should eq(0.to_big_i) }
+    it { (6.to_big_i % -2).should eq(0.to_big_i) }
+    it { (-6.to_big_i % 2).should eq(0.to_big_i) }
+    it { (-6.to_big_i % -2).should eq(0.to_big_i) }
   end
 
   it "does remainder with negative numbers" do

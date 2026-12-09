@@ -360,7 +360,7 @@ struct BigInt < Int
     Int.primitive_ui_check(other) do |ui, neg_ui, big_i|
       {
         ui:     BigInt.new { |mpz| LibGMP.fdiv_r_ui(mpz, self, {{ ui }}) },
-        neg_ui: BigInt.new { |mpz| LibGMP.fdiv_r_ui(mpz, self, {{ neg_ui }}); LibGMP.neg(mpz, mpz) },
+        neg_ui: BigInt.new { |mpz| LibGMP.fdiv_r_ui(mpz, -self, {{ neg_ui }}); LibGMP.neg(mpz, mpz) },
         big_i:  unsafe_floored_mod({{ big_i }}),
       }
     end
