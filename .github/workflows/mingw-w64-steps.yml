@@ -164,5 +164,6 @@ jobs:
       - name: Run CLI specs
         shell: msys2 {0}
         run: |
-          export CRYSTAL_SPEC_COMPILER_BIN="$(pwd)/.build/crystal.exe)"
+          export CRYSTAL_PATH="$(pwd)/lib;$(pwd)/src"
+          export CRYSTAL_SPEC_COMPILER_BIN="$(pwd)/.build/crystal.exe"
           make -o .build/crystal.exe cli_spec # we know the compiler is fresh; do not rebuild it here
