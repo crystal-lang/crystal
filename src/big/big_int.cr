@@ -352,6 +352,12 @@ struct BigInt < Int
     unsafe_floored_divmod(number)
   end
 
+  def tdivmod(number : Int) : {BigInt, BigInt}
+    check_division_by_zero number
+
+    unsafe_truncated_divmod(number)
+  end
+
   def unsafe_floored_mod(other : BigInt) : BigInt
     BigInt.new { |mpz| LibGMP.fdiv_r(mpz, self, other) }
   end
@@ -933,8 +939,30 @@ struct Int
     self * other
   end
 
+  def //(other : BigInt) : Int
+    self.class.new(to_big_i // other)
+  end
+
   def %(other : BigInt) : BigInt
     to_big_i % other
+  end
+
+  def divmod(other : BigInt)
+    q, r = to_big_i.divmod(other)
+    {self.class.new(q), r}
+  end
+
+  def tdiv(other : BigInt) : Int
+    self.class.new(to_big_i.tdiv(other))
+  end
+
+  def remainder(other : BigInt) : BigInt
+    to_big_i.remainder(other)
+  end
+
+  def tdivmod(other : BigInt)
+    q, r = to_big_i.tdivmod(other)
+    {self.class.new(q), r}
   end
 
   # Returns the greatest common divisor of `self` and *other*.
