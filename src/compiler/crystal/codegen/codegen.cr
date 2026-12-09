@@ -387,6 +387,7 @@ module Crystal
 
       @unused_fun_defs = [] of FunDef
       @proc_counts = Hash(String, Int32).new(0)
+      @proc_function_names = {} of {String, UInt64, Int32} => String
 
       # We need to define __crystal_malloc and __crystal_realloc as soon as possible,
       # to avoid some memory being allocated with plain malloc.
@@ -808,7 +809,6 @@ module Crystal
     end
 
     def visit(node : ProcLiteral)
-      fun_literal_name = fun_literal_name(node)
       is_closure = node.def.closure?
 
       # If we don't care about a proc literal's return type then we mark the associated
@@ -822,8 +822,10 @@ module Crystal
         node.def.set_type node.return_type
       end
 
-      the_fun = codegen_fun fun_literal_name, node.def, context.type, fun_module_info: @main_module_info, is_fun_literal: true, is_closure: is_closure
-      the_fun = check_main_fun fun_literal_name, the_fun
+      name = proc_literal_name(node, context.proc_literal_counts)
+      the_fun = typed_fun?(@main_mod, name)
+      the_fun ||= codegen_fun(name, node.def, context.type, fun_module_info: @main_module_info, is_fun_literal: true, is_closure: is_closure)
+      the_fun = check_main_fun name, the_fun
 
       set_current_debug_location(node) if @debug.line_numbers?
       fun_ptr = cast_to_void_pointer(the_fun.func)
@@ -835,6 +837,20 @@ module Crystal
       @last = make_fun node.type, fun_ptr, ctx_ptr
 
       false
+    end
+
+    private def proc_literal_name(node, counts)
+      if counts
+        # Re-emitting a method in another module must reference the same proc
+        # function. Track each occurrence separately because expanding a block
+        # can emit the same literal more than once with different capture slots.
+        literal_id = node.object_id
+        occurrence = counts.update(literal_id) { |count| count + 1 }
+        key = {context.fun.name, literal_id, occurrence}
+        @proc_function_names.put_if_absent(key) { fun_literal_name(node) }
+      else
+        fun_literal_name(node)
+      end
     end
 
     def fun_literal_name(node : ProcLiteral)

@@ -997,6 +997,7 @@ class Crystal::TopLevelVisitor < Crystal::SemanticVisitor
 
     external = External.new(node.name, external_args, node.body, node.real_name).at(node)
     external.name_location = node.name_location
+    external.fun_def = node
 
     call_convention = nil
     process_def_annotations(external, annotations) do |annotation_type, ann|
@@ -1026,7 +1027,6 @@ class Crystal::TopLevelVisitor < Crystal::SemanticVisitor
     external.doc = node.doc
     external.call_convention = call_convention
     external.varargs = node.varargs?
-    external.fun_def = node
     external.return_type = node.return_type
     node.external = external
 
@@ -1255,12 +1255,15 @@ class Crystal::TopLevelVisitor < Crystal::SemanticVisitor
   end
 
   def process_def_annotations(node, annotations, &)
+    always_inline = nil
+
     process_annotations(annotations) do |annotation_type, ann|
       case annotation_type
       when @program.no_inline_annotation
         node.no_inline = true
       when @program.always_inline_annotation
         node.always_inline = true
+        always_inline = ann
       when @program.naked_annotation
         node.naked = true
       when @program.returns_twice_annotation
@@ -1288,6 +1291,26 @@ class Crystal::TopLevelVisitor < Crystal::SemanticVisitor
       else
         yield annotation_type, ann
       end
+    end
+
+    if always_inline
+      validate_always_inline_conflicts(node, always_inline)
+    end
+  end
+
+  private def validate_always_inline_conflicts(node, ann)
+    if node.no_inline?
+      ann.raise "can't combine AlwaysInline with NoInline"
+    elsif node.naked?
+      ann.raise "can't combine AlwaysInline with Naked"
+    elsif node.returns_twice?
+      ann.raise "can't combine AlwaysInline with ReturnsTwice"
+    elsif node.target_features || node.target_cpu
+      ann.raise "can't combine AlwaysInline with TargetFeature"
+    elsif node.abstract?
+      ann.raise "can't use AlwaysInline on an abstract def"
+    elsif node.is_a?(External) && !node.fun_def.body
+      ann.raise "can't use AlwaysInline on a fun without a body"
     end
   end
 

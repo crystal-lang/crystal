@@ -1114,6 +1114,80 @@ describe "Semantic: annotation" do
         CRYSTAL
     end
 
+    describe "AlwaysInline" do
+      it "conflicts with NoInline" do
+        assert_error <<-CRYSTAL, "can't combine AlwaysInline with NoInline"
+          @[AlwaysInline]
+          @[NoInline]
+          def foo
+          end
+          CRYSTAL
+      end
+
+      it "conflicts with Naked" do
+        assert_error <<-CRYSTAL, "can't combine AlwaysInline with Naked"
+          @[AlwaysInline]
+          @[Naked]
+          def foo
+          end
+          CRYSTAL
+      end
+
+      it "conflicts with ReturnsTwice" do
+        assert_error <<-CRYSTAL, "can't combine AlwaysInline with ReturnsTwice"
+          @[AlwaysInline]
+          @[ReturnsTwice]
+          def foo
+          end
+          CRYSTAL
+      end
+
+      it "conflicts with TargetFeature" do
+        assert_error <<-CRYSTAL, "can't combine AlwaysInline with TargetFeature"
+          @[AlwaysInline]
+          @[TargetFeature("+avx2")]
+          def foo
+          end
+          CRYSTAL
+        assert_error <<-CRYSTAL, "can't combine AlwaysInline with TargetFeature"
+          @[AlwaysInline]
+          @[TargetFeature(cpu: "haswell")]
+          def foo
+          end
+          CRYSTAL
+      end
+
+      it "rejects an abstract def" do
+        assert_error <<-CRYSTAL, "can't use AlwaysInline on an abstract def"
+          abstract class Foo
+            @[AlwaysInline]
+            abstract def foo
+          end
+          CRYSTAL
+      end
+
+      it "rejects a fun declaration without a body" do
+        assert_error <<-CRYSTAL, "can't use AlwaysInline on a fun without a body"
+          lib LibFoo
+            @[AlwaysInline]
+            fun foo : Void
+          end
+          CRYSTAL
+      end
+
+      it "accepts a concrete def and a fun with an empty body" do
+        assert_no_errors <<-CRYSTAL
+          @[AlwaysInline]
+          def foo
+          end
+
+          @[AlwaysInline]
+          fun bar : Void
+          end
+          CRYSTAL
+      end
+    end
+
     it "errors if using invalid annotation on fun" do
       assert_error <<-CRYSTAL, "funs can only be annotated with: NoInline, AlwaysInline, Naked, ReturnsTwice, Raises, CallConvention"
         annotation Foo
