@@ -80,7 +80,7 @@ describe HTTP::ErrorHandler do
     logs.entry.exception.should be_a(IO::Error)
   end
 
-  it "doesn't write errors when there is some output already sent" do
+  it "doesn't write errors and omits the last chunk when there is some output already sent" do
     io = IO::Memory.new
     request = HTTP::Request.new("GET", "/")
     response = HTTP::Server::Response.new(io)
@@ -96,10 +96,10 @@ describe HTTP::ErrorHandler do
     logs = Log.capture("http.server") { handler.call(context) }
     response.close
 
-    client_response = HTTP::Client::Response.from_io(io.rewind)
-    client_response.status_code.should eq(200)
-    client_response.status_message.should eq("OK")
-    client_response.body.should eq("Hi")
+    io.to_s.should eq("HTTP/1.1 200 OK\r\nTransfer-Encoding: chunked\r\n\r\n2\r\nHi\r\n")
+    expect_raises(IO::EOFError) do
+      HTTP::Client::Response.from_io(io.rewind)
+    end
 
     logs.check(:error, "Unhandled exception")
     logs.entry.exception.should eq(exception)

@@ -75,7 +75,11 @@ class HTTP::Server::RequestProcessor
         rescue ex
           Log.error(exception: ex) { "Unhandled exception on HTTP::Handler" }
           unless response.closed?
-            unless response.wrote_headers?
+            if response.wrote_headers?
+              # Headers are out, so the status can't change. Don't write the
+              # last-chunk, so the client can detect the truncation.
+              response.abort
+            else
               response.respond_with_status(:internal_server_error)
             end
           end
@@ -83,6 +87,10 @@ class HTTP::Server::RequestProcessor
         ensure
           response.output.close
         end
+
+        # A handler (such as `ErrorHandler`) aborted the response after an
+        # error. The body is incomplete, so the connection can't be reused.
+        return if response.aborted?
 
         io.flush
 

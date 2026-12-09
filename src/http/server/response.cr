@@ -142,6 +142,20 @@ class HTTP::Server
       @output.close
     end
 
+    # Marks the response as failed after its headers were sent. Closing it
+    # then omits the last-chunk of a chunked body, so the client sees an
+    # incomplete message (RFC 9112, Section 8), and the server closes the
+    # connection instead of reusing it. A body with `Content-Length` is
+    # unaffected; it is incomplete anyway once the connection closes.
+    protected def abort : Nil
+      @original_output.abort
+    end
+
+    # Returns `true` if `#abort` was called.
+    protected def aborted? : Bool
+      @original_output.aborted?
+    end
+
     # Returns `true` if this response has been closed.
     def closed? : Bool
       @output.closed?
@@ -247,11 +261,13 @@ class HTTP::Server
       property! response : Response
 
       @chunked : Bool
+      @aborted : Bool
       @io : IO
 
       def initialize(@io)
         @chunked = false
         @closed = false
+        @aborted = false
       end
 
       def reset : Nil
@@ -261,6 +277,18 @@ class HTTP::Server
         @flush_on_newline = false
         @chunked = false
         @closed = false
+        @aborted = false
+      end
+
+      # Marks the output as aborted: `#close` will not write the last-chunk
+      # of a chunked response, so the client can detect the truncated message
+      # (RFC 9112, Section 8).
+      protected def abort : Nil
+        @aborted = true
+      end
+
+      protected def aborted? : Bool
+        @aborted
       end
 
       private def unbuffered_read(slice : Bytes) : Int32
@@ -314,7 +342,7 @@ class HTTP::Server
 
         super
 
-        if @chunked
+        if @chunked && !@aborted
           @io << "0\r\n\r\n"
           @io.flush
         end
