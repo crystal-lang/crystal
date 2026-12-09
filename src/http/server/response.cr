@@ -142,11 +142,10 @@ class HTTP::Server
       @output.close
     end
 
-    # Marks the response as failed after its headers were sent. Closing it
-    # then omits the last-chunk of a chunked body, so the client sees an
-    # incomplete message (RFC 9112, Section 8), and the server closes the
-    # connection instead of reusing it. A body with `Content-Length` is
-    # unaffected; it is incomplete anyway once the connection closes.
+    # Aborts the response after a failure, once its headers were sent, by
+    # closing the underlying connection. Output that is still buffered is
+    # discarded, and a chunked body ends without its last-chunk, so the
+    # client sees an incomplete message (RFC 9112, Section 8).
     protected def abort : Nil
       @io.close
     end

@@ -458,7 +458,7 @@ describe HTTP::Server::RequestProcessor do
     output = IO::Memory.new
     processor.process(input, output)
 
-    output.to_s.should eq(requestize(<<-RESPONSE))
+    output.to_s.should eq(requestize(<<-HTTP))
       HTTP/1.1 200 OK
       Connection: keep-alive
       Content-Type: text/plain
@@ -467,7 +467,7 @@ describe HTTP::Server::RequestProcessor do
       b
       Hello world
 
-      RESPONSE
+      HTTP
   end
 
   it "flushes output buffer when an error happens and some content was already sent" do
@@ -512,7 +512,7 @@ describe HTTP::Server::RequestProcessor do
       processor.process(input, output)
     end
 
-    output.to_s.should eq(requestize(<<-RESPONSE))
+    output.to_s.should eq(requestize(<<-HTTP))
       HTTP/1.1 200 OK
       Connection: keep-alive
       Transfer-Encoding: chunked
@@ -520,7 +520,7 @@ describe HTTP::Server::RequestProcessor do
       5
       Hello
 
-      RESPONSE
+      HTTP
   end
 
   it "omits the last chunk of a compressed response when an error happens after headers were sent" do
@@ -550,13 +550,13 @@ describe HTTP::Server::RequestProcessor do
     output = IO::Memory.new
     processor.process(input, output)
 
-    output.to_s.should eq(requestize(<<-RESPONSE))
+    output.to_s.should eq(requestize(<<-HTTP))
       HTTP/1.1 200 OK
       Connection: keep-alive
       Content-Length: 11
 
       Hello
-      RESPONSE
+      HTTP
   end
 
   it "does not bleed Log::Context between requests" do
