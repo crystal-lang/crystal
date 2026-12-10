@@ -126,10 +126,12 @@ module FileUtils
   end
 
   private def cp_recursive(src_path : Path | String, dest_path : Path | String)
-    info = File.info?(src_path, follow_symlinks: false)
-    if info.type.symlink?(src_path)
+    info = File.info(src_path, follow_symlinks: false)
+
+    case info.type
+    when .symlink?
       File.symlink(File.readlink(src_path), dest_path)
-    elsif info.type.directoy?(src_path)
+    when .directory?
       Dir.mkdir(dest_path) unless Dir.exists?(dest_path)
       Dir.each_child(src_path) do |entry|
         src = File.join(src_path, entry)
