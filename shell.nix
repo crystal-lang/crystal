@@ -23,9 +23,9 @@
 
 let
   nixpkgs = import (builtins.fetchTarball {
-    name = "nixpkgs-26.05";
-    url = "https://github.com/NixOS/nixpkgs/archive/26.05.tar.gz";
-    sha256 = "sha256:0am8xx09fx5yf2p0wb001v0jx1g5hrfb76h4r37xph378jgk7pcr";
+    name = "nixpkgs-26.11";
+    url = "https://github.com/NixOS/nixpkgs/archive/26.11.tar.gz";
+    sha256 = "sha256:10nsp2fbam3imvd36mb2h47ma0ysj963z0ipgvyv0k18pl3r9hjg";
   }) {
     inherit system;
   };
@@ -83,8 +83,8 @@ let
   };
 
   stdLibDeps = with pkgs; [
-      boehmgc gmp libevent libiconv libxml2 libyaml openssl pcre2 zlib
-    ] ++ lib.optionals stdenv.isDarwin [ libiconv ];
+      boehmgc gmp libiconv libxml2 libyaml openssl pcre2 zlib
+    ] ++ lib.optionals stdenv.hostPlatform.isDarwin [ libiconv ];
 
   tools = [ pkgs.hostname pkgs.git llvmPackages.bintools ] ++ pkgs.lib.optional (!llvmPackages.lldb.meta.broken) llvmPackages.lldb;
 in
