@@ -90,9 +90,7 @@ module Crystal
 
     def evaluate(node, return_type : T.class, debug = Debug::Default, obj_paths = nil) : T forall T
       llvm_context =
-        {% if LibLLVM::IS_LT_110 %}
-          LLVM::Context.new
-        {% elsif LibLLVM::IS_LT_210 %}
+        {% if LibLLVM::IS_LT_210 %}
           begin
             ts_ctx = LLVM::Orc::ThreadSafeContext.new
             ts_ctx.context
@@ -123,9 +121,6 @@ module Crystal
         ret = builder.call(main.type, main.func, [argc, argv])
         unless node.type.void? || node.type.nil_type?
           out_ptr = func.params[0]
-          {% if LibLLVM::IS_LT_150 %}
-            out_ptr = builder.bit_cast out_ptr, main.type.return_type.pointer
-          {% end %}
           builder.store(ret, out_ptr)
         end
         builder.ret
@@ -135,13 +130,7 @@ module Crystal
 
       result = uninitialized T
 
-      {% if LibLLVM::IS_LT_110 %}
-        LLVM::JITCompiler.new(llvm_mod) do |jit|
-          func_ptr = jit.function_address("__evaluate_wrapper")
-          func = Proc(T*, Nil).new(func_ptr, Pointer(Void).null)
-          func.call(pointerof(result))
-        end
-      {% else %}
+      {% begin %}
         lljit_builder = LLVM::Orc::LLJITBuilder.new
         lljit = LLVM::Orc::LLJIT.new(lljit_builder)
 
@@ -941,11 +930,11 @@ module Crystal
         abi_ret_type = abi_info.return_type
         if cast = abi_ret_type.cast
           if return_type.passed_by_value?
-            casted_last = pointer_cast @last, cast.pointer
+            casted_last = @last
           else
             # For types like i128 on MinGW-w64 `@last` isn't a pointer
             casted_last = alloca cast
-            store @last, pointer_cast(casted_last, abi_ret_type.type.pointer)
+            store @last, casted_last
           end
           last = load cast, casted_last
           ret last
@@ -1962,8 +1951,7 @@ module Crystal
       check_fun_name = "~check_proc_is_not_closure"
       func = typed_fun?(@main_mod, check_fun_name) || create_check_proc_is_not_closure_fun(check_fun_name)
       func = check_main_fun check_fun_name, func
-      value = call func, [value] of LLVM::Value
-      pointer_cast value, llvm_proc_type(type).pointer
+      call func, [value] of LLVM::Value
     end
 
     def create_check_proc_is_not_closure_fun(fun_name)
@@ -2465,12 +2453,10 @@ module Crystal
       size = @llvm_typer.size_of(type)
 
       if malloc_fun = yield
-        pointer = call malloc_fun, int64(size)
+        call malloc_fun, int64(size)
       else
-        pointer = call c_malloc_fun, size_t(size)
+        call c_malloc_fun, size_t(size)
       end
-
-      pointer_cast pointer, type.pointer
     end
 
     def array_malloc(type, count)
@@ -2491,7 +2477,7 @@ module Crystal
       end
 
       memset pointer, int8(0), size_t(size)
-      pointer_cast pointer, type.pointer
+      pointer
     end
 
     def crystal_malloc_fun
@@ -2607,11 +2593,7 @@ module Crystal
     end
 
     private def c_memset_fun
-      name = {% if LibLLVM::IS_LT_150 %}
-               "llvm.memset.p0i8.i#{@program.size_bit_width}"
-             {% else %}
-               "llvm.memset.p0.i#{@program.size_bit_width}"
-             {% end %}
+      name = "llvm.memset.p0.i#{@program.size_bit_width}"
 
       fetch_typed_fun(@llvm_mod, name) do
         arg_types = [@llvm_context.void_pointer, @llvm_context.int8, size_t, @llvm_context.int1]
@@ -2620,11 +2602,7 @@ module Crystal
     end
 
     private def c_memcpy_fun
-      name = {% if LibLLVM::IS_LT_150 %}
-               "llvm.memcpy.p0i8.p0i8.i#{@program.size_bit_width}"
-             {% else %}
-               "llvm.memcpy.p0.p0.i#{@program.size_bit_width}"
-             {% end %}
+      name = "llvm.memcpy.p0.p0.i#{@program.size_bit_width}"
 
       fetch_typed_fun(@llvm_mod, name) do
         arg_types = [@llvm_context.void_pointer, @llvm_context.void_pointer, size_t, @llvm_context.int1]
@@ -2708,7 +2686,7 @@ module Crystal
           llvm_context.int32.const_int(str.size),
           llvm_context.const_string(str),
         ]
-        pointer_cast global, llvm_typer.llvm_type(@program.string)
+        global
       end
     end
 

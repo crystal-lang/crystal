@@ -1,5 +1,3 @@
-{% skip_file if LibLLVM::IS_LT_130 %}
-
 class LLVM::PassBuilderOptions
   def initialize
     @options = LibLLVM.create_pass_builder_options
@@ -26,11 +24,9 @@ class LLVM::PassBuilderOptions
     LibLLVM.dispose_pass_builder_options(self)
   end
 
-  {% unless LibLLVM::IS_LT_170 %}
-    def set_inliner_threshold(threshold : Int)
-      LibLLVM.pass_builder_options_set_inliner_threshold(self, threshold)
-    end
-  {% end %}
+  def set_inliner_threshold(threshold : Int)
+    LibLLVM.pass_builder_options_set_inliner_threshold(self, threshold)
+  end
 
   def set_loop_unrolling(enabled : Bool)
     LibLLVM.pass_builder_options_set_loop_unrolling(self, enabled)

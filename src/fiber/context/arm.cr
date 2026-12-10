@@ -41,7 +41,7 @@ class Fiber
     # TODO: we should do the same, but we don't know the list of CPU features
     # for the current target machine (and LLVM won't tell us).
 
-    {% if compare_versions(Crystal::LLVM_VERSION, "9.0.0") >= 0 %}
+    {% begin %}
       asm("
         {% if flag?(:armhf) %}
         // declare the presence of a conservative FPU to the ASM compiler
@@ -73,40 +73,6 @@ class Fiber
         mov    lr, #0
         mov    pc, r1
         ")
-    {% else %}
-      # On LLVM < 9.0 using the previous code emits some additional
-      # instructions that breaks the context switching.
-      asm("
-        {% if flag?(:armhf) %}
-        // declare the presence of a conservative FPU to the ASM compiler
-        .fpu vfp
-        {% end %}
-
-        stmdb  sp!, {r0, r4-r11, lr}  // push 1st argument + callee-saved registers
-        {% if flag?(:armhf) %}
-        vstmdb sp!, {d8-d15}          // push FPU registers
-        {% end %}
-        str    sp, [$0, #0]           // current_context.stack_top = sp
-        {% unless flag?(:without_mt) %}
-        mov    r4, #0                 // barrier: ensure registers are stored
-        mcr    p15, #0, r4, c7, c10, #5
-        {% end %}
-        mov    r4, #1                 // current_context.resumable = 1
-        str    r4, [$0, #4]
-
-        mov    r4, #0                 // new_context.resumable = 0
-        str    r4, [$1, #4]
-        ldr    sp, [$1, #0]           // sp = new_context.stack_top
-        {% if flag?(:armhf) %}
-        vldmia sp!, {d8-d15}          // pop FPU registers
-        {% end %}
-        ldmia  sp!, {r0, r4-r11, lr}  // pop 1st argument + callee-saved registers
-
-        // avoid a stack corruption that will confuse the unwinder
-        mov    r1, lr
-        mov    lr, #0
-        mov    pc, r1
-        " :: "r"(current_context), "r"(new_context))
     {% end %}
   end
 end

@@ -221,26 +221,15 @@ module Crystal
     end
 
     def cast_to(value : LLVM::ValueMethods, type : Type)
-      pointer_cast value, llvm_type(type)
+      value
     end
 
     def cast_to_pointer(value : LLVM::ValueMethods, type : Type)
-      pointer_cast value, llvm_type(@program.pointer_of(type))
+      value
     end
 
     def cast_to_void_pointer(pointer : LLVM::ValueMethods)
-      pointer_cast pointer, llvm_context.void_pointer
-    end
-
-    # *type* must be a pointer type; on LLVM 15.0 or above *type* is not
-    # evaluated at all and *value* is returned unchanged, because all opaque
-    # pointer types (in the same context) are identical
-    macro pointer_cast(value, type)
-      {% if LibLLVM::IS_LT_150 %}
-        bit_cast({{ value }}, {{ type }})
-      {% else %}
-        {{ value }}
-      {% end %}
+      pointer
     end
 
     delegate llvm_type, llvm_struct_type, llvm_arg_type, llvm_embedded_type,

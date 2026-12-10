@@ -117,11 +117,7 @@ class Crystal::CodeGenVisitor
         emit_def_debug_metadata target_def unless @debug.none?
         set_current_debug_location target_def if @debug.line_numbers?
 
-        {% if LibLLVM::IS_LT_150 %}
-          context.fun.add_attribute LLVM::Attribute::UWTable
-        {% else %}
-          context.fun.add_attribute LLVM::Attribute::UWTable, value: @program.codegen_target.aarch64? ? LLVM::UWTableKind::Sync : LLVM::UWTableKind::Async
-        {% end %}
+        context.fun.add_attribute LLVM::Attribute::UWTable, value: @program.codegen_target.aarch64? ? LLVM::UWTableKind::Sync : LLVM::UWTableKind::Async
 
         if @frame_pointers.always?
           context.fun.add_attribute "frame-pointer", value: "all"
@@ -148,7 +144,7 @@ class Crystal::CodeGenVisitor
           clear_current_debug_location if @debug.line_numbers?
           void_ptr = context.fun.params.first
           closure_type = llvm_typer.copy_type(context.closure_type.not_nil!)
-          closure_ptr = pointer_cast void_ptr, closure_type.pointer
+          closure_ptr = void_ptr
           setup_closure_vars target_def, context.closure_vars.not_nil!, self.context, closure_type, closure_ptr
         else
           context.reset_closure
@@ -317,11 +313,7 @@ class Crystal::CodeGenVisitor
       llvm_arg_type
     end
 
-    llvm_return_type = {% if LibLLVM::IS_LT_150 %}
-                         llvm_return_type(target_def.type)
-                       {% else %}
-                         target_def.llvm_intrinsic? ? llvm_intrinsic_return_type(target_def.type) : llvm_return_type(target_def.type)
-                       {% end %}
+    llvm_return_type = target_def.llvm_intrinsic? ? llvm_intrinsic_return_type(target_def.type) : llvm_return_type(target_def.type)
 
     if is_closure
       llvm_args_types.insert(0, llvm_context.void_pointer)
@@ -468,12 +460,10 @@ class Crystal::CodeGenVisitor
       context.fun.add_attribute LLVM::Attribute::NoInline if target_def.no_inline?
     end
 
-    {% unless LibLLVM::IS_LT_130 %}
-      case @program.optimization_mode
-      when .os? then context.fun.add_attribute LLVM::Attribute::OptimizeForSize
-      when .oz? then context.fun.add_attribute LLVM::Attribute::MinSize
-      end
-    {% end %}
+    case @program.optimization_mode
+    when .os? then context.fun.add_attribute LLVM::Attribute::OptimizeForSize
+    when .oz? then context.fun.add_attribute LLVM::Attribute::MinSize
+    end
 
     context.fun.add_attribute LLVM::Attribute::ReturnsTwice if target_def.returns_twice?
     context.fun.add_attribute LLVM::Attribute::Naked if target_def.naked?
@@ -600,7 +590,7 @@ class Crystal::CodeGenVisitor
           context.vars[arg.name] = LLVMVar.new(value, var_type)
         else
           pointer = alloca(llvm_type(var_type), arg.name)
-          casted_pointer = pointer_cast pointer, value.type.pointer
+          casted_pointer = pointer
           store value, casted_pointer
           pointer = declare_debug_for_function_argument(arg.name, var_type, index + 1, pointer, location) unless target_def.naked?
           context.vars[arg.name] = LLVMVar.new(pointer, var_type)

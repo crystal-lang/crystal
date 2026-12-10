@@ -1,7 +1,4 @@
-{% skip_file if LibLLVM::IS_LT_110 %}
-
 lib LibLLVM
-  # OrcJITTargetAddress before LLVM 13.0 (also an alias of UInt64)
   alias OrcExecutorAddress = UInt64
   alias OrcSymbolStringPoolEntryRef = Void*
   alias OrcJITDylibRef = Void*

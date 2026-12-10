@@ -21,8 +21,7 @@ class Crystal::CodeGenVisitor
   def run_once(flag, func : LLVMTypedFunction)
     once_fun = main_fun(ONCE)
     once_fun_params = once_fun.func.params
-    once_initializer_type = once_fun_params.last.type # must be Void*
-    initializer = pointer_cast(func.func.to_value, once_initializer_type)
+    initializer = func.func.to_value
 
     if once_fun_params.size == 2
       args = [flag, initializer]

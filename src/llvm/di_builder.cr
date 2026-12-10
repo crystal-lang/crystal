@@ -25,19 +25,11 @@ class LLVM::DIBuilder
 
   def create_compile_unit(lang : DwarfSourceLanguage, file, dir, producer, optimized, flags, runtime_version) : Metadata
     file = create_file(file, dir)
-    {% if LibLLVM::IS_LT_110 %}
-      Metadata.new LibLLVM.di_builder_create_compile_unit(self,
-        lang, file, producer, producer.bytesize, optimized ? 1 : 0, flags, flags.bytesize, runtime_version,
-        split_name: nil, split_name_len: 0, kind: LibLLVM::DWARFEmissionKind::Full, dwo_id: 0,
-        split_debug_inlining: 1, debug_info_for_profiling: 0,
-      )
-    {% else %}
-      Metadata.new LibLLVM.di_builder_create_compile_unit(self,
-        lang, file, producer, producer.bytesize, optimized ? 1 : 0, flags, flags.bytesize, runtime_version,
-        split_name: nil, split_name_len: 0, kind: LibLLVM::DWARFEmissionKind::Full, dwo_id: 0,
-        split_debug_inlining: 1, debug_info_for_profiling: 0, sys_root: nil, sys_root_len: 0, sdk: nil, sdk_len: 0,
-      )
-    {% end %}
+    Metadata.new LibLLVM.di_builder_create_compile_unit(self,
+      lang, file, producer, producer.bytesize, optimized ? 1 : 0, flags, flags.bytesize, runtime_version,
+      split_name: nil, split_name_len: 0, kind: LibLLVM::DWARFEmissionKind::Full, dwo_id: 0,
+      split_debug_inlining: 1, debug_info_for_profiling: 0, sys_root: nil, sys_root_len: 0, sdk: nil, sdk_len: 0,
+    )
   end
 
   @[Deprecated("Pass an `LLVM::DwarfSourceLanguage` for `lang` instead")]
@@ -131,7 +123,7 @@ class LLVM::DIBuilder
       end
     {% end %}
 
-    Metadata.new {{ LibLLVM::IS_LT_90 ? LibLLVMExt : LibLLVM }}.di_builder_create_enumerator(
+    Metadata.new LibLLVM.di_builder_create_enumerator(
       self, name, name.bytesize, value.to_i64!, is_unsigned)
   end
 

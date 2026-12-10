@@ -352,13 +352,6 @@ module Crystal
     end
 
     private def codegen(program, node : ASTNode, sources, output_filename)
-      {% if LibLLVM::IS_LT_130 %}
-        if @codegen_target.aarch64?
-          stderr.puts "Error: Target #{@codegen_target} requires a Crystal compiler built with LLVM 13 or a later version."
-          exit 1
-        end
-      {% end %}
-
       llvm_modules = @progress_tracker.stage("Codegen (crystal)") do
         program.codegen node, debug: debug, frame_pointers: frame_pointers,
           single_module: @single_module || @cross_compile || !@emit_targets.none?
@@ -373,12 +366,6 @@ module Crystal
           llvm_mod.target = target_triple
           CompilationUnit.new(self, program, type_name, llvm_mod, output_dir, bc_flags_changed)
         end
-
-        {% if LibLLVM::IS_LT_170 %}
-          # initialize the legacy pass manager once in the main thread/process
-          # before we start codegen in threads (MT)
-          init_llvm_legacy_pass_manager unless optimization_mode.o0?
-        {% end %}
 
         if @cross_compile
           cross_compile program, units, output_filename
@@ -729,65 +716,15 @@ module Crystal
       exit 1
     end
 
-    {% if LibLLVM::IS_LT_170 %}
-      property! pass_manager_builder : LLVM::PassManagerBuilder
-
-      private def init_llvm_legacy_pass_manager
-        registry = LLVM::PassRegistry.instance
-        registry.initialize_all
-
-        builder = LLVM::PassManagerBuilder.new
-        builder.size_level = 0
-
-        case optimization_mode
-        in .o3?
-          builder.opt_level = 3
-          builder.use_inliner_with_threshold = 275
-        in .o2?
-          builder.opt_level = 2
-          builder.use_inliner_with_threshold = 275
-        in .o1?
-          builder.opt_level = 1
-          builder.use_inliner_with_threshold = 150
-        in .o0?
-          # default behaviour, no optimizations
-        in .os?
-          builder.opt_level = 2
-          builder.size_level = 1
-          builder.use_inliner_with_threshold = 50
-        in .oz?
-          builder.opt_level = 2
-          builder.size_level = 2
-          builder.use_inliner_with_threshold = 5
-        end
-
-        @pass_manager_builder = builder
-      end
-
-      private def optimize_with_pass_manager(llvm_mod)
-        fun_pass_manager = llvm_mod.new_function_pass_manager
-        pass_manager_builder.populate fun_pass_manager
-        fun_pass_manager.run llvm_mod
-
-        module_pass_manager = LLVM::ModulePassManager.new
-        pass_manager_builder.populate module_pass_manager
-        module_pass_manager.run llvm_mod
-      end
-    {% end %}
-
     protected def optimize(llvm_mod, target_machine)
-      {% if LibLLVM::IS_LT_130 %}
-        optimize_with_pass_manager(llvm_mod)
-      {% else %}
-        optimization_mode = @optimization_mode
-        optimization_mode = OptimizationMode::O2 if optimization_mode.os? || optimization_mode.oz?
+      optimization_mode = @optimization_mode
+      optimization_mode = OptimizationMode::O2 if optimization_mode.os? || optimization_mode.oz?
 
-        # Merging identical functions avoids optimizing the same function multiple times
-        LLVM::PassBuilderOptions.new do |options|
-          options.set_merge_functions(true)
-          LLVM.run_passes(llvm_mod, "mergefunc,default<#{optimization_mode}>", target_machine, options)
-        end
-      {% end %}
+      # Merging identical functions avoids optimizing the same function multiple times
+      LLVM::PassBuilderOptions.new do |options|
+        options.set_merge_functions(true)
+        LLVM.run_passes(llvm_mod, "mergefunc,default<#{optimization_mode}>", target_machine, options)
+      end
     end
 
     private def run_linker(linker_name, command, args)
