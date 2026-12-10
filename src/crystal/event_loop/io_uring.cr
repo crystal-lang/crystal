@@ -443,32 +443,38 @@ class Crystal::EventLoop::IoUring < Crystal::EventLoop
     # can race, but the other thread that enqueued a timer shall notice
     return if @timers.empty?
 
-    # dequeue ready timers (upto arbitrary limit)
-    timers = uninitialized Pointer(Event)[32]
-    count = 0
+    # Resolve timers under the lock so delete_timer cannot return while a
+    # dequeued event is still being accessed.
+    fibers = uninitialized Fiber[32]
+    size = 0
+    dequeued = 0
 
     @mutex.synchronize do
       @timers.dequeue_ready do |event|
-        timers[count] = event
-        count += 1
-        break if count == timers.size
+        fiber = event.value.fiber
+
+        ready =
+          case event.value.type
+          in .timeout?
+            fiber.try_cancel?(event.value.cancelation_token)
+          in .sleep?
+            true
+          in .async?
+            raise RuntimeError.new("BUG: unexpected event in timers: #{event.value}")
+          end
+
+        if ready
+          event.value.timed_out = true
+          fibers[size] = fiber
+          size += 1
+        end
+
+        dequeued += 1
+        break if dequeued == fibers.size
       end
     end
 
-    # we can process the timers after releasing the timers' lock
-    timers.to_slice[0, count].each do |event|
-      fiber = event.value.fiber
-
-      case event.value.type
-      when .timeout?
-        next unless fiber.try_cancel?(event.value.cancelation_token)
-        event.value.timed_out = true
-      when .sleep?
-        event.value.timed_out = true
-      else
-        raise RuntimeError.new("BUG: unexpected event in timers: #{event.value}")
-      end
-
+    fibers.to_slice[0, size].each do |fiber|
       yield fiber
     end
   end
@@ -578,17 +584,15 @@ class Crystal::EventLoop::IoUring < Crystal::EventLoop
   end
 
   def timeout(deadline : Time::Instant, token : Fiber::CancelationToken) : Bool
-    # allocate *event* in GC HEAP as it may outlive this function
-    event = Pointer(Event).malloc
-    event.value.initialize(:timeout, Fiber.current)
-    event.value.wake_at = deadline
-    event.value.cancelation_token = token
-    add_timer(event)
+    event = Event.new(:timeout, Fiber.current)
+    event.wake_at = deadline
+    event.cancelation_token = token
+    add_timer(pointerof(event))
 
     Fiber.suspend
 
-    delete_timer(event) unless event.value.timed_out?
-    event.value.timed_out?
+    delete_timer(pointerof(event)) unless event.timed_out?
+    event.timed_out?
   end
 
   # file descriptor interface, see Crystal::EventLoop::FileDescriptor
