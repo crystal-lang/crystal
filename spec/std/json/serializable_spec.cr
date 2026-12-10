@@ -249,6 +249,13 @@ class JSONAttrWithTimeEpochMillis
   property value : Time
 end
 
+class JSONAttrWithTimeEpochNanos
+  include JSON::Serializable
+
+  @[JSON::Field(converter: Time::EpochNanosConverter)]
+  property value : Time
+end
+
 class JSONAttrWithRaw
   include JSON::Serializable
 
@@ -941,6 +948,19 @@ describe "JSON::Serializable" do
     json.value.should be_a(Time)
     json.value.should eq(Time.unix_ms(1459860483856))
     json.to_json.should eq(string)
+  end
+
+  it "uses Time::EpochNanosConverter" do
+    string = %({"value":1795981034923278758})
+    json = JSONAttrWithTimeEpochNanos.from_json(string)
+    json.value.should eq(Time.unix_ns(1795981034923278758))
+    json.to_json.should eq string
+
+    far_future = Time.utc(5000, 1, 1)
+    string = %({"value":#{far_future.to_unix_ns}})
+    json = JSONAttrWithTimeEpochNanos.from_json(string)
+    json.value.should eq(far_future)
+    json.to_json.should eq string
   end
 
   describe JSON::ArrayConverter do
