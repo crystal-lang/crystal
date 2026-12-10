@@ -355,4 +355,33 @@ describe "Code gen: named tuple" do
       x = {a: 1}
       CRYSTAL
   end
+
+  it "assigns named tuple to ivar of module type included by NamedTuple (#17093)" do
+    run(<<-CRYSTAL).to_i.should eq(3)
+      module Numerable
+      end
+
+      struct NamedTuple
+        include Numerable
+      end
+
+      class Foo
+        def foo(@args : Numerable)
+        end
+
+        def args
+          @args
+        end
+      end
+
+      foo = Foo.new
+      foo.foo({a: 1, b: 2})
+      args = foo.args
+      if args.is_a?(NamedTuple(a: Int32, b: Int32))
+        args[:a] &+ args[:b]
+      else
+        0
+      end
+      CRYSTAL
+  end
 end

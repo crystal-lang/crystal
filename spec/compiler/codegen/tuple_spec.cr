@@ -557,6 +557,86 @@ describe "Code gen: tuple" do
       bar(nil)
       CRYSTAL
   end
+
+  it "assigns tuple to ivar of module type included by Tuple (#17093)" do
+    run(<<-CRYSTAL).to_i.should eq(3)
+      module Numerable
+      end
+
+      struct Tuple
+        include Numerable
+      end
+
+      class Foo
+        def foo(@args : Numerable)
+        end
+
+        def args
+          @args
+        end
+      end
+
+      foo = Foo.new
+      foo.foo({1, 2})
+      args = foo.args
+      if args.is_a?(Tuple(Int32, Int32))
+        args[0] &+ args[1]
+      else
+        0
+      end
+      CRYSTAL
+  end
+
+  it "upcasts tuple to union of generic module type included by Tuple (#17093)" do
+    run(<<-CRYSTAL).to_i.should eq(3)
+      module Dexable(T)
+      end
+
+      struct Tuple(*T)
+        include Dexable(Union(*T))
+      end
+
+      x = {1, 2}.as(Dexable(Int32) | Nil)
+      if x.is_a?(Tuple(Int32, Int32))
+        x[0] &+ x[1]
+      else
+        0
+      end
+      CRYSTAL
+  end
+
+  it "downcasts union with module type included by Tuple to tuple (#17093)" do
+    run(<<-CRYSTAL).to_i.should eq(3)
+      module Numerable
+      end
+
+      struct Tuple
+        include Numerable
+      end
+
+      class Foo
+        def foo(@args : Numerable | Char)
+        end
+
+        def args
+          @args
+        end
+      end
+
+      def bar(x)
+        x ? {1, 2} : 'a'
+      end
+
+      foo = Foo.new
+      foo.foo(bar(true))
+      args = foo.args
+      if args.is_a?(Tuple(Int32, Int32))
+        args[0] &+ args[1]
+      else
+        0
+      end
+      CRYSTAL
+  end
 end
 
 private def range_new

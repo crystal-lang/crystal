@@ -125,7 +125,7 @@ class Crystal::CodeGenVisitor
 
       types_needing_cast.each_with_index do |type_needing_cast, i|
         # Find compatible type
-        compatible_type = target_type.union_types.find! { |ut| type_needing_cast.implements?(ut) }
+        compatible_type = compatible_tuple_type_inside_union(type_needing_cast, target_type).not_nil!
         llvm_compatible_type = llvm_type(compatible_type)
 
         matches_label, doesnt_match_label = new_blocks "matches", "doesnt_match_label"
@@ -157,10 +157,29 @@ class Crystal::CodeGenVisitor
     # A type needs a special cast if:
     # 1. It's a tuple or named tuple
     # 2. It's not inside the target union
-    # 3. There's a compatible type inside the target union
+    # 3. There's a compatible tuple or named tuple inside the target union
     return false unless value_type.is_a?(TupleInstanceType) || value_type.is_a?(NamedTupleInstanceType)
     !union_type.union_types.includes?(value_type) &&
-      union_type.union_types.any? { |ut| value_type.implements?(ut) || ut.implements?(value_type) }
+      union_type.union_types.any? do |ut|
+        ut.is_a?(TupleInstanceType | NamedTupleInstanceType) &&
+          (value_type.implements?(ut) || ut.implements?(value_type))
+      end
+  end
+
+  # Returns the tuple or named tuple inside *union_type* that a value of the
+  # tuple or named tuple *type* must be cast to before it's stored in the union,
+  # for example `Tuple(Int32 | Nil)` for `Tuple(Int32)`, or `nil` if the value
+  # is stored as is.
+  #
+  # A module included by the tuple, like `Enumerable`, is not a candidate: a
+  # union holding that module holds the tuple value as is.
+  def compatible_tuple_type_inside_union(type, union_type)
+    return unless type.is_a?(TupleInstanceType | NamedTupleInstanceType)
+    return if union_type.union_types.includes?(type)
+
+    union_type.union_types.find do |ut|
+      ut.is_a?(TupleInstanceType | NamedTupleInstanceType) && type.implements?(ut)
+    end
   end
 
   def assign_distinct(target_pointer, target_type : MixedUnionType, value_type : NilableType, value)
@@ -180,15 +199,11 @@ class Crystal::CodeGenVisitor
   end
 
   def assign_distinct(target_pointer, target_type : MixedUnionType, value_type : Type, value)
-    case value_type
-    when TupleInstanceType, NamedTupleInstanceType
-      # It might happen that `value_type` is not of the union but it's compatible with one of them.
-      # We need to first cast the value to the compatible type and then store it in the value.
-      unless target_type.union_types.includes?(value_type)
-        compatible_type = target_type.union_types.find! { |ut| value_type.implements?(ut) }
-        value = upcast(value, compatible_type, value_type)
-        return assign(target_pointer, target_type, compatible_type, value)
-      end
+    # It might happen that `value_type` is not of the union but it's compatible with one of them.
+    # We need to first cast the value to the compatible type and then store it in the value.
+    if compatible_type = compatible_tuple_type_inside_union(value_type, target_type)
+      value = upcast(value, compatible_type, value_type)
+      return assign(target_pointer, target_type, compatible_type, value)
     end
 
     value = to_rhs(value, value_type)
@@ -429,14 +444,10 @@ class Crystal::CodeGenVisitor
   def downcast_distinct(value, to_type : Type, from_type : MixedUnionType)
     # It might happen that to_type is not of the union but it's compatible with one of them.
     # We need to first cast the value to the compatible type and to to_type
-    case to_type
-    when TupleInstanceType, NamedTupleInstanceType
-      unless from_type.union_types.includes?(to_type)
-        compatible_type = from_type.union_types.find! { |ut| to_type.implements?(ut) }
-        value = downcast(value, compatible_type, from_type, true)
-        value = downcast(value, to_type, compatible_type, true)
-        return value
-      end
+    if compatible_type = compatible_tuple_type_inside_union(to_type, from_type)
+      value = downcast(value, compatible_type, from_type, true)
+      value = downcast(value, to_type, compatible_type, true)
+      return value
     end
 
     value_ptr = union_value(llvm_type(from_type), value)
@@ -593,7 +604,7 @@ class Crystal::CodeGenVisitor
       Phi.open(self, to_type, @needs_value) do |phi|
         types_needing_cast.each_with_index do |type_needing_cast, i|
           # Find compatible type
-          compatible_type = to_type.union_types.find! { |ut| type_needing_cast.implements?(ut) }
+          compatible_type = compatible_tuple_type_inside_union(type_needing_cast, to_type).not_nil!
 
           matches_label, doesnt_match_label = new_blocks "matches", "doesnt_match_label"
           cmp_result = equal?(from_type_id, type_id(type_needing_cast))
@@ -638,13 +649,9 @@ class Crystal::CodeGenVisitor
   def upcast_distinct(value, to_type : MixedUnionType, from_type : Type)
     # It might happen that from_type is not of the union but it's compatible with one of them.
     # We need to first cast the value to the compatible type and to to_type
-    case from_type
-    when TupleInstanceType, NamedTupleInstanceType
-      unless to_type.union_types.includes?(from_type)
-        compatible_type = to_type.union_types.find! { |ut| from_type.implements?(ut) }
-        value = upcast(value, compatible_type, from_type)
-        return upcast(value, to_type, compatible_type)
-      end
+    if compatible_type = compatible_tuple_type_inside_union(from_type, to_type)
+      value = upcast(value, compatible_type, from_type)
+      return upcast(value, to_type, compatible_type)
     end
 
     union_ptr = alloca(llvm_type(to_type))
