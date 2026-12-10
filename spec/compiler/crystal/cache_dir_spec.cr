@@ -1,4 +1,5 @@
 require "spec"
+require "../../support/env"
 require "../../support/tempfile"
 require "compiler/crystal/codegen/cache_dir"
 
@@ -71,9 +72,9 @@ describe Crystal::CacheDir do
   end
 
   describe "cleanup" do
-    it "deletes compilation directories but the 10 most recently accessed" do
+    it "deletes compilation directories but the N most recently accessed" do
       with_tempdir("cachedir-cleanup", chdir: false) do |dir|
-        cache = Crystal::CacheDir.new(dir)
+        cache = Crystal::CacheDir.new(dir, rotate: 10)
         oldest = Time.unix(1)
 
         unused = cache.join("unused")
@@ -93,16 +94,37 @@ describe Crystal::CacheDir do
       end
     end
 
+    it "keeps compilation directories modified within the keepalive period" do
+      with_tempdir("cachedir-keepalive", chdir: false) do |dir|
+        cache = Crystal::CacheDir.new(dir, rotate: 0, keepalive: 5.days)
+        recent_time = 1.day.ago
+        expired_time = 20.days.ago
+
+        recent = cache.join("recent")
+        Dir.mkdir(recent)
+        File.utime(recent_time, recent_time, recent)
+
+        expired = cache.join("expired")
+        Dir.mkdir(expired)
+        File.utime(expired_time, expired_time, expired)
+
+        cache.cleanup
+
+        Dir.exists?(recent).should be_true
+        Dir.exists?(expired).should be_false
+      end
+    end
+
     it "skips locked compilation directories" do
       with_tempdir("lock-aware-cachedir-cleanup", chdir: false) do |dir|
-        cache = Crystal::CacheDir.new(dir)
+        cache = Crystal::CacheDir.new(dir, rotate: 5)
         oldest = Time.unix(1)
 
         unused = cache.join("unused")
         Dir.mkdir(unused)
         File.utime(oldest, oldest, unused)
 
-        10.times do |i|
+        5.times do |i|
           entry = cache.join("recent-#{i}")
           Dir.mkdir(entry)
           File.utime(oldest + 1.second, oldest + 1.second, entry)
@@ -117,10 +139,51 @@ describe Crystal::CacheDir do
           end
         end
 
-        10.times { |i| Dir.exists?(cache.join("recent-#{i}")).should be_true }
+        5.times { |i| Dir.exists?(cache.join("recent-#{i}")).should be_true }
         Dir.exists?(cache.join("compiler")).should be_true
         Dir.exists?(cache.join("macro")).should be_true
         Dir.exists?(cache.join("unused")).should be_false
+      end
+    end
+  end
+
+  describe "settings" do
+    it "rotate" do
+      with_env({"CRYSTAL_CACHE_ROTATE" => nil}) do
+        Crystal::CacheDir.default_rotate.should eq(10)
+      end
+      with_env({"CRYSTAL_CACHE_ROTATE" => "100"}) do
+        Crystal::CacheDir.default_rotate.should eq(100)
+      end
+      with_env({"CRYSTAL_CACHE_ROTATE" => "abc"}) do
+        expect_raises(Crystal::Error) { Crystal::CacheDir.default_rotate }
+      end
+    end
+
+    it "keepalive" do
+      with_env({"CRYSTAL_CACHE_KEEPALIVE" => nil}) do
+        Crystal::CacheDir.default_keepalive.should eq(1.hour)
+      end
+      with_env({"CRYSTAL_CACHE_KEEPALIVE" => "15s"}) do
+        Crystal::CacheDir.default_keepalive.should eq(15.seconds)
+      end
+      with_env({"CRYSTAL_CACHE_KEEPALIVE" => "100m"}) do
+        Crystal::CacheDir.default_keepalive.should eq(100.minutes)
+      end
+      with_env({"CRYSTAL_CACHE_KEEPALIVE" => "5h"}) do
+        Crystal::CacheDir.default_keepalive.should eq(5.hours)
+      end
+      with_env({"CRYSTAL_CACHE_KEEPALIVE" => "1d"}) do
+        Crystal::CacheDir.default_keepalive.should eq(1.day)
+      end
+      with_env({"CRYSTAL_CACHE_KEEPALIVE" => "3w"}) do
+        Crystal::CacheDir.default_keepalive.should eq(3.weeks)
+      end
+      with_env({"CRYSTAL_CACHE_KEEPALIVE" => "10"}) do
+        expect_raises(Crystal::Error) { Crystal::CacheDir.default_keepalive }
+      end
+      with_env({"CRYSTAL_CACHE_KEEPALIVE" => "bm"}) do
+        expect_raises(Crystal::Error) { Crystal::CacheDir.default_keepalive }
       end
     end
   end
