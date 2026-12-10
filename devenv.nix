@@ -54,11 +54,6 @@
     };
     shfmt = {
       enable = true;
-      settings = {
-        indent = 2;
-        case-indent = true;
-        simplify = false;
-      };
       excludes = ["^lib/"];
     };
     typos.enable = true;

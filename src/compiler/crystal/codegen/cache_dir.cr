@@ -16,6 +16,8 @@ module Crystal
       @@instance ||= new
     end
 
+    class_setter instance : CacheDir?
+
     # Returns the cache directory.
     getter(dir : String) { CacheDir.search_cache_directory }
 
