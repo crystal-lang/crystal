@@ -1015,6 +1015,24 @@ describe IO do
   {% end %}
 
   describe "#close" do
+    it "raises IO::ClosedError when reading from a closed IO::Memory" do
+      io = IO::Memory.new("hello")
+      io.close
+
+      expect_raises(IO::ClosedError, "Closed stream") do
+        io.read(Bytes.new(1))
+      end
+    end
+
+    it "raises IO::ClosedError when writing to a closed IO::Memory" do
+      io = IO::Memory.new
+      io.close
+
+      expect_raises(IO::ClosedError, "Closed stream") do
+        io.write(Bytes[1])
+      end
+    end
+
     # wasip1, wasip2: no pipe; wasip3: no fibers
     pending_wasm32 "aborts 'read' in a different fiber" do
       ch = Channel(SpecChannelStatus).new(1)
