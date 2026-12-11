@@ -1750,6 +1750,9 @@ module Crystal
         else
           # Make sure to decrease the '}' count if inside an interpolation
           @macro_curly_count += 1 if @macro_curly_count > 0
+
+          # Like whitespace, '{' may be followed by a keyword (e.g. `{begin ... end}`)
+          whitespace = true unless delimiter_state
         end
       end
 
@@ -1921,9 +1924,14 @@ module Crystal
               # so we reset the delimiter state but save it in a stack
               @macro_curly_count += 1
               @delimiter_state_stack.push delimiter_state
+
+              # Like whitespace, '#{' may be followed by a keyword (e.g. `"#{begin ... end}"`),
+              # but only if it's an actual interpolation (not in e.g. `%q(#{begin})`)
+              whitespace = delimiter_state.allow_escapes
               delimiter_state = nil
+            else
+              whitespace = false
             end
-            whitespace = false
           else
             break
           end

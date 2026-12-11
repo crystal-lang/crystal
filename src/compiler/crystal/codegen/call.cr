@@ -454,29 +454,15 @@ class Crystal::CodeGenVisitor
     # otherwise they are attributed to whatever line was last emitted
     set_current_debug_location node if @debug.line_numbers?
 
-    # Try to inline the call
-    if try_inline_call(target_def, body, self_type, call_args)
+    if try_inline_call(node, target_def, body, self_type, call_args)
       return
-    end
-
-    # We also always inline primitives
-    if body.is_a?(Primitive)
-      set_current_debug_location node if @debug.line_numbers?
-
-      # Change context type: faster then creating a new context
-      old_type = context.type
-      context.type = self_type
-      codegen_primitive(node, body, target_def, call_args)
-      context.type = old_type
-      unreachable if target_def.type.no_return?
-      return true
     end
 
     func = target_def_fun(target_def, self_type)
     codegen_call_or_invoke(node, target_def, self_type, func, call_args, target_def.raises?, target_def.type)
   end
 
-  # If a method's body is just a simple literal, "self", or an instance variable,
+  # If a method's body is just a simple literal, "self", a primitive or an instance variable,
   # we always inline it: less code generated, easier job for LLVM to optimize, and
   # avoid a call in non-release builds.
   #
@@ -484,8 +470,13 @@ class Crystal::CodeGenVisitor
   # to read a constant value or the value of an instance variable.
   # Additionally, not inlining instance variable getters changes the semantic
   # a program, so we must always inline these.
-  def try_inline_call(target_def, body, self_type, call_args)
-    return false if target_def.is_a?(External)
+  #
+  # WARNING: this method doesn't respect the call boundary, for example it inlines
+  # instance variables by-reference, not by-value.
+  def try_inline_call(node, target_def, body, self_type, call_args)
+    # External variable accessors are primitives even though their targets
+    # are External. They emit loads and stores instead of calls.
+    return false if target_def.is_a?(External) && !body.is_a?(Primitive)
 
     case body
     when Nop, NilLiteral, BoolLiteral, CharLiteral, StringLiteral, NumberLiteral, SymbolLiteral
@@ -509,6 +500,14 @@ class Crystal::CodeGenVisitor
 
       read_instance_var(body.type, self_type, body.name, call_args.first)
       inline_call_return_value target_def, body
+      true
+    when Primitive
+      # Change context type: faster then creating a new context
+      old_type = context.type
+      context.type = self_type
+      codegen_primitive(node, body, target_def, call_args)
+      context.type = old_type
+      unreachable if target_def.type.no_return?
       true
     else
       false
@@ -625,13 +624,13 @@ class Crystal::CodeGenVisitor
       next if node.args[i]?.try &.is_a?(Out)
 
       abi_arg_type = abi_info.arg_types[i]?
-      if abi_arg_type && (attr = abi_arg_type.attr)
-        @last.add_instruction_attribute(i + arg_offset, attr, llvm_context, abi_arg_type.type)
+      if abi_arg_type && (attr = abi_arg_attribute(abi_arg_type))
+        @last.add_call_site_attribute_at(i + arg_offset, attr)
       end
     end
 
     if sret
-      @last.add_instruction_attribute(1, LLVM::Attribute::StructRet, llvm_context, abi_info.return_type.type)
+      @last.add_call_site_attribute_at(1, type_attribute(:struct_ret, abi_info.return_type.type))
     end
   end
 
@@ -647,13 +646,13 @@ class Crystal::CodeGenVisitor
 
     arg_types = fun_type.try(&.arg_types) || target_def.try &.args.map &.type
     arg_types.try &.each_with_index do |arg_type, i|
-      if abi_info && (abi_arg_type = abi_info.arg_types[i]?) && (attr = abi_arg_type.attr)
-        @last.add_instruction_attribute(i + arg_offset, attr, llvm_context, abi_arg_type.type)
+      if abi_info && (abi_arg_type = abi_info.arg_types[i]?) && (attr = abi_arg_attribute(abi_arg_type))
+        @last.add_call_site_attribute_at(i + arg_offset, attr)
       end
     end
 
     if abi_info && sret
-      @last.add_instruction_attribute(1, LLVM::Attribute::StructRet, llvm_context, abi_info.return_type.type)
+      @last.add_call_site_attribute_at(1, type_attribute(:struct_ret, abi_info.return_type.type))
     end
   end
 

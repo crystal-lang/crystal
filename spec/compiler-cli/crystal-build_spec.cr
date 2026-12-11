@@ -6,7 +6,7 @@ describe "`crystal build`" do
       fixture = fixture_path("empty-hello-world.cr")
 
       # Build the program
-      Process.capture_result(crystal, "build", "--prelude=empty", "-o", output_path, fixture)
+      crystal("build", "--prelude=empty", "-o", output_path, fixture)
         .should(be_success)
 
       File::Info.executable?(output_path).should be_true
@@ -22,7 +22,7 @@ describe "`crystal build`" do
     with_temp_executable "hello-world-release" do |output_path|
       fixture = fixture_path("hello-world.cr")
 
-      Process.capture_result(crystal, "build", "--release", "-o", output_path, fixture)
+      crystal("build", "--release", "-o", output_path, fixture)
         .should(be_success)
 
       File::Info.executable?(output_path).should be_true
@@ -34,13 +34,13 @@ describe "`crystal build`" do
   end
 
   it "syntax error" do
-    Process.capture_result(crystal, "build", fixture_path("syntax-error.cr.txt"))
+    crystal("build", fixture_path("syntax-error.cr.txt"))
       .should(be_failure(1))
       .error.should(contain("Error: Unterminated string literal"))
   end
 
   it "semantic error" do
-    Process.capture_result(crystal, "build", fixture_path("semantic-error.cr"))
+    crystal("build", fixture_path("semantic-error.cr"))
       .should(be_failure(1))
       .error.should(contain("Error: undefined method 'frobulate' for Int32"))
   end

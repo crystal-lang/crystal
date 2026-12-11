@@ -1413,12 +1413,12 @@ module Crystal
       unless thread_local_fun
         thread_local_fun = in_main do
           define_main_function(fun_name, [llvm_type(type).pointer.pointer], llvm_context.void) do |func|
+            func.add_attribute_at(LLVM::AttributeIndex::FunctionIndex, enum_attribute(:no_inline))
             set_internal_fun_debug_location(func, fun_name, real_var.location)
             builder.store get_global_var(name, type, real_var), func.params[0]
             builder.ret
           end
         end
-        thread_local_fun.func.add_attribute LLVM::Attribute::NoInline
       end
       thread_local_fun = check_main_fun(fun_name, thread_local_fun)
       pointer_type = llvm_type(type).pointer
@@ -2097,7 +2097,7 @@ module Crystal
 
       # Keeps MergeFunctions from merging generated functions, like `~match`
       # or a constant's initializer, with any other function
-      context.fun.add_attribute "crystal-def", value: name
+      context.fun.add_attribute_at(LLVM::AttributeIndex::FunctionIndex, string_attribute("crystal-def", name))
 
       if needs_alloca
         new_entry_block
@@ -2586,8 +2586,8 @@ module Crystal
     def memcpy(dest, src, len, align, volatile, *, src_align = align)
       res = call c_memcpy_fun, [dest, src, len, volatile]
 
-      res.set_instruction_param_alignment(1, align)
-      res.set_instruction_param_alignment(2, src_align)
+      res.add_call_site_attribute_at(1, enum_attribute(:alignment, align.to_u64))
+      res.add_call_site_attribute_at(2, enum_attribute(:alignment, src_align.to_u64))
 
       res
     end

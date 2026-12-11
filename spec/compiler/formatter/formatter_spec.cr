@@ -2128,6 +2128,9 @@ describe Crystal::Formatter do
   assert_format %(<<-FOO\nfoo\n\#{1}\nFOO)
 
   assert_format "#!shebang\n1 + 2"
+  assert_format "#!shebang\n#!shebang2\n1 + 2"
+  assert_format "#! shebang\n\n#comment", "#! shebang\n\n# comment"
+  assert_format "#! shebang\n#comment", "#! shebang\n# comment"
 
   assert_format "   {{\n1 + 2 }}", "{{\n  1 + 2\n}}"
   assert_format "   {{\n1 + 2\n   }}", "{{\n  1 + 2\n}}"

@@ -19,6 +19,7 @@ struct LLVM::Function
     LibLLVM.set_function_call_convention(self, cc)
   end
 
+  @[Deprecated("Use `#add_attribute_at` instead")]
   def add_attribute(attribute : Attribute, index = AttributeIndex::FunctionIndex, type : Type? = nil)
     return if attribute.value == 0
 
@@ -28,6 +29,7 @@ struct LLVM::Function
     end
   end
 
+  @[Deprecated("Use `#add_attribute_at` instead")]
   def add_attribute(attribute : String, index = AttributeIndex::FunctionIndex, *, value : String)
     context = LibLLVM.get_module_context(LibLLVM.get_global_parent(self))
     attribute_ref = LibLLVM.create_string_attribute(context, attribute, attribute.bytesize,
@@ -35,6 +37,7 @@ struct LLVM::Function
     LibLLVM.add_attribute_at_index(self, index, attribute_ref)
   end
 
+  @[Deprecated("Use `#add_attribute_at` instead")]
   def add_attribute(attribute : Attribute, index = AttributeIndex::FunctionIndex, *, value)
     return if attribute.value == 0
 
@@ -45,10 +48,17 @@ struct LLVM::Function
     end
   end
 
+  @[Deprecated("Use `#add_attribute_at` instead")]
   def add_target_dependent_attribute(name, value)
     LibLLVM.add_target_dependent_function_attr self, name, value
   end
 
+  @[Experimental("LLVM attributes do not have a wrapper type yet (#15772)")]
+  def add_attribute_at(index, attribute) : Nil
+    LibLLVM.add_attribute_at_index(self, index, attribute)
+  end
+
+  @[Deprecated("Use `#attributes_at` or `#has_attribute_at?` instead")]
   def attributes(index = AttributeIndex::FunctionIndex)
     attrs = Attribute::None
     0.upto(LibLLVM.get_last_enum_attribute_kind) do |kind|
@@ -57,6 +67,23 @@ struct LLVM::Function
       end
     end
     attrs
+  end
+
+  @[Experimental("LLVM attributes do not have a wrapper type yet (#15772)")]
+  def attributes_at(index)
+    count = LibLLVM.get_attribute_count_at_index(self, index)
+    Array(LibLLVM::AttributeRef).build(count) do |buffer|
+      LibLLVM.get_attributes_at_index(self, index, buffer)
+      count
+    end
+  end
+
+  def has_attribute_at?(index, kind : AttributeKind) : Bool
+    !LibLLVM.get_enum_attribute_at_index(self, index, kind).null?
+  end
+
+  def has_attribute_at?(index, kind : String) : Bool
+    !LibLLVM.get_string_attribute_at_index(self, index, kind, kind.bytesize).null?
   end
 
   @[Deprecated("Use `#global_value_type` instead")]
@@ -85,6 +112,6 @@ struct LLVM::Function
   end
 
   def naked?
-    attributes.naked?
+    has_attribute_at?(AttributeIndex::FunctionIndex, :naked)
   end
 end
