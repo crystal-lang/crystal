@@ -110,12 +110,12 @@ module Crystal
     # The type of the arguments of the matched method.
     # These might be a subset of the types of the method call because
     # of restrictions and overloads.
-    getter arg_types : Array(Type)
+    property arg_types : Array(Type)
 
     # The type of the named arguments of the matched method.
     # These might be a subset of the types of the method call because
     # of restrictions and overloads.
-    getter named_arg_types : Array(NamedArgumentType)?
+    property named_arg_types : Array(NamedArgumentType)?
 
     # Context information associated with this match
     getter context : MatchContext
