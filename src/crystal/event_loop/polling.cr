@@ -465,20 +465,15 @@ abstract class Crystal::EventLoop::Polling < Crystal::EventLoop
   end
 
   private def wait_readable(io, timeout = nil, &) : Nil
-    yield if wait(:io_read, io, timeout) do |pd, event|
-               # don't wait if the waiter has already been marked ready (see Waiter#add)
-               return unless pd.value.@reader.add(event)
-             end
+    yield if wait(:io_read, io, timeout)
   end
 
   private def wait_writable(io, timeout = nil, &) : Nil
-    yield if wait(:io_write, io, timeout) do |pd, event|
-               # don't wait if the waiter has already been marked ready (see Waiter#add)
-               return unless pd.value.@writer.add(event)
-             end
+    yield if wait(:io_write, io, timeout)
   end
 
-  private def wait(type : Polling::Event::Type, io, timeout, &)
+  @[NoInline]
+  private def wait(type : Polling::Event::Type, io, timeout)
     event = Event.new(type, Fiber.current, timeout: timeout)
 
     io.__poll_descriptor do |pd|
@@ -486,8 +481,15 @@ abstract class Crystal::EventLoop::Polling < Crystal::EventLoop
       return if io.closed?
 
       # take ownership if needed, then register waiter
+      # don't wait if the waiter has already been marked ready (see Waiter#add)
       pd.value.take_ownership(self, io)
-      yield pd, pointerof(event)
+      waiting =
+        if type.io_read?
+          pd.value.@reader.add(pointerof(event))
+        else
+          pd.value.@writer.add(pointerof(event))
+        end
+      return unless waiting
 
       if event.wake_at?
         # create the token while we hold the lock
@@ -496,30 +498,34 @@ abstract class Crystal::EventLoop::Polling < Crystal::EventLoop
     end
 
     if event.wake_at?
-      error = true # ameba:disable Lint/UselessAssign
-
-      begin
-        timeout_impl(pointerof(event))
-        error = event.timed_out?
-      ensure
-        if error
-          # either the timeout expired or we failed to add the event,
-          # in both cases: clear the waiter before returning
-          io.__poll_descriptor do |pd|
-            if type.io_read?
-              pd.value.@reader.delete(pointerof(event))
-            else
-              pd.value.@writer.delete(pointerof(event))
-            end
-          end
-        end
-      end
-
-      event.timed_out?
+      wait_with_timeout(type, io, pointerof(event))
     else
       Fiber.suspend
       false
     end
+  end
+
+  private def wait_with_timeout(type : Polling::Event::Type, io, event : Event*) : Bool
+    error = true # ameba:disable Lint/UselessAssign
+
+    begin
+      timeout_impl(event)
+      error = event.value.timed_out?
+    ensure
+      if error
+        # either the timeout expired or we failed to add the event,
+        # in both cases: clear the waiter before returning
+        io.__poll_descriptor do |pd|
+          if type.io_read?
+            pd.value.@reader.delete(event)
+          else
+            pd.value.@writer.delete(event)
+          end
+        end
+      end
+    end
+
+    event.value.timed_out?
   end
 
   private def check_open(io : IO)
