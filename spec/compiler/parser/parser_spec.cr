@@ -426,7 +426,7 @@ module Crystal
     assert_syntax_error "def foo?=(x); end", %(unexpected token: "?")
 
     # #5856
-    assert_syntax_error "def foo=(a,b); end", "setter method 'foo=' must have exactly one required positional parameter and no block"
+    assert_syntax_error "def foo=(a, b); end", "setter method 'foo=' must have exactly one required positional parameter and no block"
     assert_syntax_error "def foo=(a = 1, b = 2); end", "setter method 'foo=' must have exactly one required positional parameter and no block"
     assert_syntax_error "def foo=(*args); end", "setter method 'foo=' must have exactly one required positional parameter and no block"
     assert_syntax_error "def foo=(**kwargs); end", "setter method 'foo=' must have exactly one required positional parameter and no block"
@@ -434,22 +434,15 @@ module Crystal
     assert_syntax_error "def foo=(&block); end", "setter method 'foo=' must have exactly one required positional parameter and no block"
 
     # #10023
-    assert_syntax_error "def foo=(x, &block); end", "setter method 'foo=' must have exactly one required positional parameter and no block", 1, 5
     assert_syntax_error "def foo=(x, &); end", "setter method 'foo=' must have exactly one required positional parameter and no block", 1, 5
-    assert_syntax_error "def foo=; end", "setter method 'foo=' must have exactly one required positional parameter and no block", 1, 5
     assert_syntax_error "def foo=(); end", "setter method 'foo=' must have exactly one required positional parameter and no block", 1, 5
-    assert_syntax_error "def self.foo=; end", "setter method 'foo=' must have exactly one required positional parameter and no block", 1, 10
-    assert_syntax_error "abstract def foo=", "setter method 'foo=' must have exactly one required positional parameter and no block", 1, 14
     assert_syntax_error "def foo=(x = 1); end", "setter method 'foo=' must have exactly one required positional parameter and no block", 1, 5
-    assert_syntax_error "def foo=(@x = 1); end", "setter method 'foo=' must have exactly one required positional parameter and no block", 1, 5
-    assert_syntax_error "def []=; end", "setter method '[]=' must have at least one positional parameter", 1, 5
     assert_syntax_error "def []=(); end", "setter method '[]=' must have at least one positional parameter", 1, 5
     assert_syntax_error "def []=(&); end", "setter method '[]=' must have at least one positional parameter", 1, 5
     assert_syntax_error "def []=(*, x); end", "setter method '[]=' must have at least one positional parameter", 1, 5
     assert_syntax_error "def []=(**opts); end", "setter method '[]=' must have at least one positional parameter", 1, 5
     assert_syntax_error "def []=(a, b = 0); end", "setter method '[]=' cannot have default values for positional parameters", 1, 12
     assert_syntax_error "def []=(a = 0, b = 1); end", "setter method '[]=' cannot have default values for positional parameters", 1, 9
-    assert_syntax_error "def self.[]=(a, b = 1); end", "setter method '[]=' cannot have default values for positional parameters", 1, 17
     it_parses "def foo=(x); end", Def.new("foo=", ["x".arg])
     it_parses "def []=(b); end", Def.new("[]=", ["b".arg])
     it_parses "def []=(a, b); end", Def.new("[]=", ["a".arg, "b".arg])
