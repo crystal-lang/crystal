@@ -18,16 +18,14 @@ describe "`crystal env`" do
   end
 
   it "prints var from ENV" do
-    with_tempfile("cache-dir") do |cache_dir|
-      crystal("env", "CRYSTAL_CACHE_DIR", env: {"CRYSTAL_CACHE_DIR" => cache_dir})
-        .should(be_success)
-        .output.should(eq("#{File.expand_path(cache_dir)}\n"))
-    end
+    crystal("env", "CRYSTAL_PATH", env: {"CRYSTAL_PATH" => "crystal-path"})
+      .should(be_success)
+      .output.should(eq "crystal-path\n")
   end
 
   it "prints multiple vars" do
-    crystal("env", "CRYSTAL_VERSION", "CRYSTAL_PATH")
+    crystal("env", "CRYSTAL_VERSION", "CRYSTAL_PATH", env: {"CRYSTAL_PATH" => "crystal-path"})
       .should(be_success)
-      .output.should(match(/^\d+\.\d+\.\d+(-dev)?\n(\.\/|\.\\)?lib[:;].*$/))
+      .output.should(match(/^\d+\.\d+\.\d+(-dev)?\ncrystal-path\n$/))
   end
 end
