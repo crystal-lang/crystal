@@ -1,3 +1,4 @@
+require "../common"
 require "../headers"
 require "../status"
 require "../cookie"
@@ -148,8 +149,12 @@ class HTTP::Server
     end
 
     # Sets the status message.
-    def status_message=(status_message : String?) : String
+    #
+    # Raises `ArgumentError` if *status_message* contains characters not
+    # allowed in a `reason-phrase` (RFC 9112 §4, §2.2), such as CR, LF or NUL.
+    def status_message=(status_message : String?) : String?
       check_headers
+      status_message.try { |message| HTTP.validate_reason_phrase(message) }
       @status_message = status_message
     end
 
@@ -170,9 +175,11 @@ class HTTP::Server
     # by `HTTP::Status#description`.
     #
     # Raises `IO::Error` if the response is closed or headers were already
-    # sent.
+    # sent, and `ArgumentError` if *message* contains characters not allowed in
+    # a `reason-phrase` (RFC 9112 §4, §2.2).
     def respond_with_status(status : HTTP::Status, message : String? = nil) : Nil
       check_headers
+      message.try { |m| HTTP.validate_reason_phrase(m) }
       reset
       @status = status
       @status_message = message ||= @status.description

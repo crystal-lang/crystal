@@ -65,6 +65,13 @@ class HTTP::Client::Response
       response.body?.should be_nil
     end
 
+    it "parses response with status message with HTAB and obs-text" do
+      response = Response.from_io(IO::Memory.new("HTTP/1.1 200 Gültig\t☃ ok\r\nContent-Length: 0\r\n\r\n"))
+      # Compare bytes: `String#split(limit)` miscounts the size of the last piece
+      # when the string has multi-byte characters, which breaks `String#==`.
+      response.status_message.should_not(be_nil).to_slice.should eq("Gültig\t☃ ok".to_slice)
+    end
+
     it "parses response without status message" do
       response = Response.from_io(IO::Memory.new("HTTP/1.1 200\r\n\r\n"))
       response.status_code.should eq(200)
@@ -173,6 +180,16 @@ class HTTP::Client::Response
         end
       end
 
+      # RFC 9112 §4 / §2.2: reason-phrase = 1*( HTAB / SP / VCHAR / obs-text )
+      it "invalid status message" do
+        expect_raises(Exception, %(Invalid HTTP reason phrase: "OK\\rX-Injected: 1")) do
+          Response.from_io?(IO::Memory.new("HTTP/1.1 200 OK\rX-Injected: 1\r\nContent-Length: 0\r\n\r\n"))
+        end
+        expect_raises(Exception, %(Invalid HTTP reason phrase: "O\\u0000K")) do
+          Response.from_io?(IO::Memory.new("HTTP/1.1 200 O\0K\r\nContent-Length: 0\r\n\r\n"))
+        end
+      end
+
       it "rejects unhandled Transfer-Encoding" do
         Response.from_io?(IO::Memory.new(<<-HTTP)).should be_nil
           HTTP/1.1 200
@@ -219,6 +236,16 @@ class HTTP::Client::Response
       io = IO::Memory.new
       response.to_io(io)
       io.to_s.should eq("HTTP/1.1 200 OK\r\nContent-Type: text/plain\r\nContent-Length: 5\r\n\r\nhello")
+    end
+
+    # RFC 9112 §4 / §2.2: reason-phrase = 1*( HTAB / SP / VCHAR / obs-text )
+    it "rejects an invalid status message" do
+      expect_raises(ArgumentError, "Invalid HTTP reason phrase") do
+        Response.new(:ok, "hello", status_message: "OK\r\nX-Injected: 1")
+      end
+      expect_raises(ArgumentError, "Invalid HTTP reason phrase") do
+        Response.new(200, "hello", status_message: "O\0K")
+      end
     end
 
     it "serialize with body and cookies" do
