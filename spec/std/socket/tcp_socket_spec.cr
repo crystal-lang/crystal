@@ -98,10 +98,10 @@ describe TCPSocket, tags: "network" do
           TCPSocket.open(address, server.local_address.port) do |client|
             accepted = server.accept
 
-            client.send_buffer_size = 4096
-            accepted.recv_buffer_size = 4096
+            client.send_buffer_size = 1024
+            accepted.recv_buffer_size = 1024
             client.write_timeout = 10.milliseconds
-            buffer = Bytes.new(65536)
+            buffer = Bytes.new(4096)
 
             # Leave the peer unread until the send buffer fills and a write times out.
             expect_raises(IO::TimeoutError) do
