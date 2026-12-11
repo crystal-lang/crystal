@@ -784,12 +784,11 @@ class Crystal::EventLoop::IoUring < Crystal::EventLoop
     end
   end
 
-  # TODO: support socket.@write_timeout (?)
   def send_to(socket : ::Socket, slice : Bytes, address : ::Socket::Address) : Int32
     sockaddr = address.to_unsafe # OPTIMIZE: #to_unsafe allocates (not needed)
     addrlen = address.size
 
-    res = async(LibC::IORING_OP_SEND) do |sqe|
+    res = async(LibC::IORING_OP_SEND, socket.@write_timeout) do |sqe|
       sqe.value.fd = socket.fd
       sqe.value.addr = slice.to_unsafe.address.to_u64!
       sqe.value.len = slice.size.to_u64!
@@ -799,6 +798,8 @@ class Crystal::EventLoop::IoUring < Crystal::EventLoop
 
     if res == 0
       check_open(socket)
+    elsif res == -LibC::ECANCELED
+      raise IO::TimeoutError.new("Write timed out")
     elsif res < 0
       raise ::Socket::Error.from_os_error("Error sending datagram to #{address}", Errno.new(-res))
     end
@@ -806,7 +807,6 @@ class Crystal::EventLoop::IoUring < Crystal::EventLoop
     res
   end
 
-  # TODO: support socket.@read_timeout (?)
   def receive_from(socket : ::Socket, slice : Bytes) : {Int32, ::Socket::Address}
     sockaddr = LibC::SockaddrStorage.new
     sockaddr.ss_family = socket.family
@@ -816,13 +816,15 @@ class Crystal::EventLoop::IoUring < Crystal::EventLoop
     iovec = LibC::Iovec.new(iov_base: slice.to_unsafe, iov_len: slice.size)
     msghdr = LibC::Msghdr.new(msg_name: pointerof(sockaddr), msg_namelen: addrlen, msg_iov: pointerof(iovec), msg_iovlen: 1)
 
-    res = async(LibC::IORING_OP_RECVMSG) do |sqe|
+    res = async(LibC::IORING_OP_RECVMSG, socket.@read_timeout) do |sqe|
       sqe.value.fd = socket.fd
       sqe.value.addr = pointerof(msghdr).address.to_u64!
     end
 
     if res == 0
       check_open(socket)
+    elsif res == -LibC::ECANCELED
+      raise IO::TimeoutError.new("Read timed out")
     elsif res < 0
       raise IO::Error.from_os_error("recvfrom", Errno.new(-res), target: socket)
     end
