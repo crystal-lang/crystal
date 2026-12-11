@@ -4,6 +4,17 @@ require "../../support/tempfile"
 require "compiler/crystal/codegen/cache_dir"
 
 describe Crystal::CacheDir do
+  it "does not create the cache directory when resolving it" do
+    with_tempdir("cachedir-no-create", chdir: false) do |dir|
+      cache_dir = File.join(dir, "cache")
+
+      with_env({"CRYSTAL_CACHE_DIR" => cache_dir}) do
+        Crystal::CacheDir.new.dir.should eq(File.expand_path(cache_dir))
+        Dir.exists?(cache_dir).should be_false
+      end
+    end
+  end
+
   it "locks multiple compilation directories" do
     with_tempdir("cachedir-multi-lock", chdir: false) do |dir|
       cache = Crystal::CacheDir.new(dir)
