@@ -451,6 +451,21 @@ describe Socket::IPAddress do
     Socket::IPAddress.valid?("x").should be_false
   end
 
+  it "constants are valid addresses" do
+    # NOTE: `BROADCAST6` is excluded because it is deprecated: IPv6 has no
+    # broadcast address and the constant's value is not a valid address.
+    {
+      Socket::IPAddress::UNSPECIFIED,
+      Socket::IPAddress::UNSPECIFIED6,
+      Socket::IPAddress::LOOPBACK,
+      Socket::IPAddress::LOOPBACK6,
+      Socket::IPAddress::BROADCAST,
+    }.each do |address|
+      Socket::IPAddress.valid?(address).should be_true
+      Socket::IPAddress.new(address, 0).address.should eq address
+    end
+  end
+
   it "#loopback?" do
     Socket::IPAddress.new("127.0.0.1", 0).loopback?.should be_true
     Socket::IPAddress.new("127.255.255.254", 0).loopback?.should be_true
