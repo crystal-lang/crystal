@@ -87,7 +87,19 @@ class Socket
     LOOPBACK     = "127.0.0.1"
     LOOPBACK6    = "::1"
     BROADCAST    = "255.255.255.255"
-    BROADCAST6   = "ff0X::1"
+
+    # IPv6 has no broadcast addresses:
+    # > There are no broadcast addresses in IPv6, their function being
+    # > superseded by multicast addresses.
+    # from [RFC 4291, section 2](https://datatracker.ietf.org/doc/html/rfc4291#section-2).
+    #
+    # This value is not a valid address either: the `X` stands for a variable
+    # scope field, following the notation of the IANA IPv6 multicast address
+    # registry. The all-nodes multicast addresses are `ff01::1`
+    # (interface-local) and `ff02::1` (link-local), as defined in
+    # [RFC 4291, section 2.7.1](https://datatracker.ietf.org/doc/html/rfc4291#section-2.7.1).
+    @[Deprecated("There is no IPv6 broadcast address. Use the all-nodes multicast address `ff02::1` instead.")]
+    BROADCAST6 = "ff0X::1"
 
     getter port : Int32
     getter zone_id : Int32
