@@ -88,15 +88,17 @@ describe Fiber do
       tokens = Channel(Fiber::CancelationToken).new(1)
       results = Channel(Fiber::TimeoutResult).new(1)
 
-      iterations.times do
-        suspended_fiber = spawn do
+      suspended_fiber = spawn do
+        iterations.times do
           token = Fiber.current.arm_cancelation
           tokens.send(token)
 
           result = Fiber.timeout(10.microseconds, token)
           results.send(result)
         end
+      end
 
+      iterations.times do
         token = tokens.receive
         sleep rand(7..11).microseconds
 
