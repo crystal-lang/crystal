@@ -79,4 +79,168 @@ describe "Codegen: fun" do
 
     mod.to_s.should contain("define void @__crystal_main")
   end
+
+  describe "inlining" do
+    it "declares an extern function across modules when not optimizing" do
+      main_mod = codegen(<<-CRYSTAL, single_module: false, optimization: :o0)
+        module Foo
+          @[AlwaysInline]
+          def self.add(x)
+            x &+= 1
+          end
+        end
+        Foo.add(1)
+        CRYSTAL
+
+      name =
+        {% if flag?(:msvc) %}
+          ".2A.Foo.3A..3A.add.3C.Int32.3E..3A.Int32"
+        {% else %}
+          "*Foo::add<Int32>:Int32"
+        {% end %}
+
+      function = main_mod.functions[name]
+      function.linkage.should eq(LLVM::Linkage::External)
+      function.basic_blocks.empty?.should be_true
+    end
+
+    it "emits an inlineable body across modules" do
+      main_mod = codegen(<<-CRYSTAL, single_module: false, optimization: :o1)
+        module Foo
+          @[AlwaysInline]
+          def self.add(x)
+            x &+= 1
+          end
+        end
+        Foo.add(1)
+        CRYSTAL
+
+      name =
+        {% if flag?(:msvc) %}
+          ".2A.Foo.3A..3A.add.3C.Int32.3E..3A.Int32"
+        {% else %}
+          "*Foo::add<Int32>:Int32"
+        {% end %}
+
+      function = main_mod.functions[name]
+      function.attributes.should contain(LLVM::Attribute::AlwaysInline)
+      function.linkage.should eq(LLVM::Linkage::AvailableExternally)
+      function.basic_blocks.empty?.should be_false
+    end
+
+    it "emits an inlineable body after taking a cross-module function pointer" do
+      main_mod = codegen(<<-CRYSTAL, single_module: false, optimization: :o1)
+        module Foo
+          @[AlwaysInline]
+          def self.add(x : Int32)
+            x &+= 1
+          end
+        end
+
+        proc = ->Foo.add(Int32)
+        Foo.add(1)
+        Foo.add(2)
+        proc
+        CRYSTAL
+
+      name =
+        {% if flag?(:msvc) %}
+          ".2A.Foo.3A..3A.add.3C.Int32.3E..3A.Int32"
+        {% else %}
+          "*Foo::add<Int32>:Int32"
+        {% end %}
+
+      function = main_mod.functions[name]
+      function.attributes.should contain(LLVM::Attribute::AlwaysInline)
+      function.linkage.should eq(LLVM::Linkage::AvailableExternally)
+      function.basic_blocks.empty?.should be_false
+    end
+
+    {
+      "no closure" => "1",
+      "closured"   => "value",
+    }.each_with_index do |(variant, value), index|
+      it "reuses proc functions across duplicated inlineable bodies (#{variant})" do
+        filename = "spec_codegen_fun_inline_proc#{index}.cr"
+
+        result = codegen_all(<<-CRYSTAL, single_module: false, optimization: :o1, filename: filename)
+          module Factory
+            def self.twice
+              one = yield 1
+              two = yield 2
+              {one, two}
+            end
+
+            @[AlwaysInline]
+            def self.make(value)
+              twice do |offset|
+                -> { #{value} &+ offset }
+              end
+            end
+          end
+
+          module Consumer
+            def self.run
+              Factory.make(1)
+            end
+          end
+
+          Consumer.run
+          CRYSTAL
+
+        proc1_name, proc2_name, factory_name =
+          {% if flag?(:msvc) %}
+            basename = File.basename(filename, ".cr")
+            {
+              ".7E.procProc.28.Int32.29..40.#{basename}.2E.cr.3A.11",
+              ".7E.p2rocProc.28.Int32.29..40.#{basename}.2E.cr.3A.11",
+              ".2A.Factory.3A..3A.make.3C.Int32.3E..3A.Tuple.28.Proc.28.Int32.29..2C..20.Proc.28.Int32.29..29.",
+            }
+          {% else %}
+            {
+              "~procProc(Int32)@#{filename}:11",
+              "~proc2Proc(Int32)@#{filename}:11",
+              "*Factory::make<Int32>:Tuple(Proc(Int32), Proc(Int32))",
+            }
+          {% end %}
+
+        main_mod = result[""].mod
+        factory_mod = result["Factory"].mod
+        consumer_mod = result["Consumer"].mod
+
+        # the Factory.make method is declared with an inlineable body in the Consumer module
+        function = consumer_mod.functions[factory_name]
+        function.attributes.should contain(LLVM::Attribute::AlwaysInline)
+        function.linkage.should eq(LLVM::Linkage::AvailableExternally)
+        function.basic_blocks.empty?.should be_false
+
+        # the proc functions are created in the main module (with body)
+        proc1 = main_mod.functions[proc1_name]
+        proc1.linkage.should eq(LLVM::Linkage::External)
+        proc1.basic_blocks.empty?.should be_false
+
+        proc2 = main_mod.functions[proc2_name]
+        proc2.linkage.should eq(LLVM::Linkage::External)
+        proc2.basic_blocks.empty?.should be_false
+
+        # the same proc functions are declared as external in the Factory module (no body)
+        proc1 = factory_mod.functions[proc1_name]
+        proc1.linkage.should eq(LLVM::Linkage::External)
+        proc1.basic_blocks.empty?.should be_true
+
+        proc2 = factory_mod.functions[proc2_name]
+        proc2.linkage.should eq(LLVM::Linkage::External)
+        proc2.basic_blocks.empty?.should be_true
+
+        # the same proc functions are declared as external in the Consumer module (no duplicated literals)
+        proc1 = consumer_mod.functions[proc1_name]
+        proc1.linkage.should eq(LLVM::Linkage::External)
+        proc1.basic_blocks.empty?.should be_true
+
+        proc2 = consumer_mod.functions[proc2_name]
+        proc2.linkage.should eq(LLVM::Linkage::External)
+        proc2.basic_blocks.empty?.should be_true
+      end
+    end
+  end
 end

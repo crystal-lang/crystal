@@ -17,7 +17,7 @@ class Crystal::CodeGenVisitor
     typed_fun?(mod, name) || add_typed_fun(mod, name, yield)
   end
 
-  def target_def_fun(target_def, self_type) : LLVMTypedFunction
+  def target_def_fun(target_def, self_type, *, direct_call = false) : LLVMTypedFunction
     mangled_name = target_def.mangled_name(@program, self_type)
 
     if target_def.is_a?(External)
@@ -39,8 +39,26 @@ class Crystal::CodeGenVisitor
     else
       self_type_mod = type_module(self_type).mod
       func = typed_fun?(self_type_mod, mangled_name) || codegen_fun(mangled_name, target_def, self_type)
-      check_mod_fun self_type_mod, mangled_name, func
+
+      if direct_call && @llvm_mod != self_type_mod && cross_module_inlinable_def?(target_def)
+        if (existing = typed_fun?(@llvm_mod, mangled_name)) && !existing.func.basic_blocks.empty?
+          existing
+        else
+          # Also codegen the function into the current module (once) and set
+          # linkage to available externally, so llvm can decide to inline it or
+          # to link the external symbol during optimizations; this allows to
+          # break the module boundary in optimized multi-module compilations.
+          info = ModuleInfo.new(@llvm_mod, @llvm_typer, @builder)
+          codegen_fun(mangled_name, target_def, self_type, fun_module_info: info, available_externally: true)
+        end
+      else
+        check_mod_fun self_type_mod, mangled_name, func
+      end
     end
+  end
+
+  private def cross_module_inlinable_def?(target_def)
+    !@single_module && !@program.optimization_mode.o0? && !@debug.variables? && target_def.always_inline?
   end
 
   def main_fun(name)
@@ -112,7 +130,7 @@ class Crystal::CodeGenVisitor
     raise "BUG: unknown LLVM attribute kind #{LibLLVM.get_enum_attribute_kind(attr)}"
   end
 
-  def codegen_fun(mangled_name, target_def, self_type, is_exported_fun = false, fun_module_info = type_module(self_type), is_fun_literal = false, is_closure = false)
+  def codegen_fun(mangled_name, target_def, self_type, is_exported_fun = false, fun_module_info = type_module(self_type), is_fun_literal = false, is_closure = false, available_externally = false)
     old_position = insert_block
     old_entry_block = @entry_block
     old_alloca_block = @alloca_block
@@ -132,6 +150,7 @@ class Crystal::CodeGenVisitor
       context.type = self_type
       context.vars = LLVMVars.new
       context.block_context = nil
+      context.proc_literal_counts = cross_module_inlinable_def?(target_def) ? Hash(UInt64, Int32).new(0) : nil
 
       @llvm_mod = fun_module_info.mod
       @llvm_context = @llvm_mod.context
@@ -144,6 +163,10 @@ class Crystal::CodeGenVisitor
       @needs_value = true
 
       args = codegen_fun_signature(mangled_name, target_def, self_type, is_fun_literal, is_closure)
+
+      if available_externally
+        context.fun.linkage = LLVM::Linkage::AvailableExternally
+      end
 
       needs_body = !target_def.is_a?(External) || is_exported_fun
       if needs_body
@@ -497,8 +520,15 @@ class Crystal::CodeGenVisitor
   end
 
   def setup_context_fun(mangled_name, target_def, llvm_args_types, llvm_return_type) : Nil
-    fun_type = LLVM::Type.function(llvm_args_types, llvm_return_type, target_def.varargs?)
-    typed_fun = add_typed_fun(@llvm_mod, mangled_name, fun_type)
+    unless target_def.is_a?(External)
+      # A proc pointer may have already declared this method in the caller's
+      # module. Reuse that LLVM function when emitting the body for inlining.
+      typed_fun = typed_fun?(@llvm_mod, mangled_name)
+    end
+    typed_fun ||= begin
+      fun_type = LLVM::Type.function(llvm_args_types, llvm_return_type, target_def.varargs?)
+      add_typed_fun(@llvm_mod, mangled_name, fun_type)
+    end
     context.fun = typed_fun.func
     context.fun_type = typed_fun.type
 
