@@ -125,6 +125,13 @@ abstract class Crystal::EventLoop
   # Suspend the current fiber for *duration*.
   abstract def sleep(duration : Time::Span) : Nil
 
+  # Suspends the current fiber until the absolute *deadline* is reached (as per
+  # the monotonic clock). Must resolve the timeout using `Fiber.try_cancel?` and
+  # *token* before resuming the fiber.
+  #
+  # Returns true if the timer expired, false if it was canceled.
+  abstract def timeout(deadline : Time::Instant, token : Fiber::CancelationToken) : Bool
+
   # Create a new resume event for a fiber.
   #
   # NOTE: optional.
