@@ -1709,8 +1709,8 @@ require "./repl"
         code:       spawn_interpreter(fiber, fiber_main),
       },
       interpreter_fiber_swapcontext: {
-        pop_values: [current_context : Void*, new_context : Void*],
-        code:       swapcontext(current_context, new_context),
+        pop_values: [current_context : Void*, new_context : Void*, dead : Bool],
+        code:       swapcontext(current_context, new_context, dead),
       },
       interpreter_fiber_resumable: {
         pop_values: [context : Void*],
