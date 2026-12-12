@@ -551,7 +551,10 @@ class Socket
     # Returns `true` if this IP is a loopback address.
     #
     # In the IPv4 family, loopback addresses are all addresses in the subnet
-    # `127.0.0.0/24`. In IPv6 `::1` is the loopback address.
+    # `127.0.0.0/8` as defined in
+    # [RFC 6890, section 2.2.2](https://datatracker.ietf.org/doc/html/rfc6890#section-2.2.2).
+    # In IPv6 `::1` is the loopback address, as are the IPv4-mapped IPv6
+    # addresses in `::ffff:127.0.0.0/104`.
     def loopback? : Bool
       case addr = @addr
       in LibC::InAddr
@@ -561,7 +564,7 @@ class Socket
         num = addr8.unsafe_as(UInt128)
         # TODO: Use UInt128 literals
         num == (1_u128 << 120) ||                         # "::1"
-          num & UInt128::MAX >> 24 == 0x7fffff_u128 << 80 # "::ffff:127.0.0.1/104"
+          num & UInt128::MAX >> 24 == 0x7fffff_u128 << 80 # "::ffff:127.0.0.0/104"
       end
     end
 
