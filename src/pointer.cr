@@ -433,12 +433,10 @@ struct Pointer(T)
       Intrinsics.memset(self.as(Void*), value, count, false)
       self
     {% else %}
-      {% if Number::Primitive.union_types.includes?(T) %}
-        if value == 0
-          clear(count)
-          return self
-        end
-      {% end %}
+      check_all_zeros(value) do
+        clear(count)
+        return self
+      end
 
       fill(count) { value }
     {% end %}
@@ -572,13 +570,41 @@ struct Pointer(T)
   def self.malloc(size : Int, value : T) : Pointer(T)
     ptr = Pointer(T).malloc(size)
 
-    {% if Number::Primitive.union_types.includes?(T) %}
-      return ptr if value.zero?
-    {% elsif T < Pointer %}
-      return ptr if value.null?
-    {% end %}
+    check_all_zeros(value) do
+      return ptr
+    end
 
     ptr.fill(size, value)
+  end
+
+  # The macro escapes are so that `T` is a `TypeNode` even when doing something
+  # like `Pointer.malloc(1, 4)` with an inferred type
+  private macro check_all_zeros(value, &block)
+    \{% if Int::Primitive.union_types.includes?(T) %}
+      if {{ value }} == 0
+        {{ yield }}
+      end
+    \{% elsif T == Float32 %}
+      if {{ value }}.unsafe_as(UInt32) == 0
+        {{ yield }}
+      end
+    \{% elsif T == Float64 %}
+      if {{ value }}.unsafe_as(UInt64) == 0
+        {{ yield }}
+      end
+    \{% elsif T < Enum %}
+      if {{ value }}.value == 0
+        {{ yield }}
+      end
+    \{% elsif T < Pointer %}
+      if {{ value }}.null?
+        {{ yield }}
+      end
+    \{% elsif T >= Nil %}
+      if {{ value }}.nil?
+        {{ yield }}
+      end
+    \{% end %}
   end
 
   # Allocates `size * sizeof(T)` bytes from the system's heap initialized

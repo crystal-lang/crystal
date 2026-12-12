@@ -25,6 +25,14 @@ describe "Pointer" do
     end
   end
 
+  it "does malloc with signed zero" do
+    p1 = Pointer.malloc(4, -0.0)
+    4.times do |i|
+      p1[i].should eq(0)
+      p1[i].sign_bit.should eq(-1)
+    end
+  end
+
   it "does index with count" do
     p1 = Pointer.malloc(4) { |i| i ** 2 }
     p1.to_slice(4).index(4).should eq(2)
@@ -262,6 +270,16 @@ describe "Pointer" do
       ptr = slice.to_unsafe + 1
       ptr.fill(3, 7)
       slice.should eq Slice[0, 7, 7, 7, 4]
+    end
+
+    it "float" do
+      slice = Slice[0.0, 1.0, 2.0, 3.0, 4.0]
+      ptr = slice.to_unsafe + 1
+      ptr.fill(3, 7.0)
+      slice.should eq Slice[0.0, 7.0, 7.0, 7.0, 4.0]
+
+      slice.to_unsafe.fill(5, -0.0)
+      slice.all?(&.sign_bit.==(-1)).should be_true
     end
 
     it "string" do
