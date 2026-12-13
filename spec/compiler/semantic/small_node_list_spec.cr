@@ -48,6 +48,10 @@ private struct ReferenceSmallNodeList
 end
 
 describe Crystal::SmallNodeList do
+  it "occupies two pointer-sized slots" do
+    sizeof(Crystal::SmallNodeList).should eq(2 * sizeof(Pointer(Void)))
+  end
+
   it "keeps the inline slots independent but shares an existing tail" do
     nodes = Array(Crystal::ASTNode).new(5) { |i| Crystal::Var.new(i.to_s) }
     list = Crystal::SmallNodeList.new

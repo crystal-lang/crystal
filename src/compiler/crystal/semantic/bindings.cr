@@ -1,31 +1,60 @@
 module Crystal
-  # Specialized container for ASTNodes to use for bindings tracking.
+  # Specialized container for ASTNode dependencies and observers.
   #
-  # The average number of elements in both dependencies and observers is below 2
-  # for ASTNodes. This struct inlines the first two elements saving up 4
-  # allocations per node (two arrays, with a header and buffer for each) but we
-  # need to pay a slight extra cost in memory upfront: a total of 6 pointers (48
-  # bytes) vs 2 pointers (16 bytes). The other downside is that since this is a
-  # struct, we need to be careful with mutation.
+  # Most lists contain at most two nodes. Keeping those inline avoids allocating
+  # an array in the common case. A reference union lets the second slot also
+  # hold overflow storage, keeping this struct to two pointers.
+  #
+  # Copies must retain independent first/second slots but share an existing
+  # tail, including during reentrant observer notifications. Overflow therefore
+  # stores an immutable second slot and a mutable, shared tail. Replacing the
+  # second slot creates a new wrapper, not a new tail. In particular, a copy
+  # made before the third push must not acquire that new tail.
   struct SmallNodeList
     include Enumerable(ASTNode)
 
+    private class Overflow
+      # Rejection can empty the inline slots, but must retain the shared tail.
+      getter second : ASTNode?
+      getter tail : Array(ASTNode)
+
+      def initialize(@second, @tail)
+      end
+    end
+
     @first : ASTNode?
-    @second : ASTNode?
-    @tail : Array(ASTNode)?
+    @rest : ASTNode | Overflow | Nil
+
+    private def second
+      rest = @rest
+      rest.is_a?(Overflow) ? rest.second : rest
+    end
+
+    private def tail
+      rest = @rest
+      rest.tail if rest.is_a?(Overflow)
+    end
+
+    private def second=(node : ASTNode?)
+      if tail = self.tail
+        @rest = Overflow.new(node, tail)
+      else
+        @rest = node
+      end
+    end
 
     def each(& : ASTNode ->)
       yield @first || return
-      yield @second || return
-      @tail.try(&.each { |node| yield node })
+      yield second || return
+      tail.try(&.each { |node| yield node })
     end
 
     def size
       if @first.nil?
         0
-      elsif @second.nil?
+      elsif second.nil?
         1
-      elsif (tail = @tail).nil?
+      elsif (tail = self.tail).nil?
         2
       else
         2 + tail.size
@@ -35,10 +64,10 @@ module Crystal
     def push(node : ASTNode) : self
       if @first.nil?
         @first = node
-      elsif @second.nil?
-        @second = node
-      elsif (tail = @tail).nil?
-        @tail = [node] of ASTNode
+      elsif (second = self.second).nil?
+        self.second = node
+      elsif (tail = self.tail).nil?
+        @rest = Overflow.new(second, [node] of ASTNode)
       else
         tail.push(node)
       end
@@ -47,17 +76,17 @@ module Crystal
 
     def reject!(& : ASTNode ->) : self
       if first = @first
-        if second = @second
-          if tail = @tail
+        if second = self.second
+          if tail = self.tail
             tail.reject! { |node| yield node }
           end
           if yield second
-            @second = tail.try &.shift?
+            self.second = tail.try &.shift?
           end
         end
         if yield first
-          @first = @second
-          @second = tail.try &.shift?
+          @first = self.second
+          self.second = tail.try &.shift?
         end
       end
       self
