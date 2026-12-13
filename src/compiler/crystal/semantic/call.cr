@@ -2,6 +2,7 @@ require "../syntax/ast"
 require "../types"
 require "./type_lookup"
 require "./block_signature"
+require "./block_parameters"
 
 class Crystal::Call
   include HierarchyObserver
@@ -812,42 +813,12 @@ class Crystal::Call
     output = signature.output
     output_type = signature.output_type
 
-    if yield_vars
-      # Check if tuple unpacking is needed
-      yield_var_type = yield_vars.first?.try &.type.as?(TupleInstanceType)
-      auto_unpack_needed = yield_vars.size == 1 &&
-                           yield_var_type &&
-                           block.args.size > 1 &&
-                           !block.splat_index
-
-      if auto_unpack_needed
-        yield_var_type.not_nil!.tuple_types.each_with_index do |tuple_type, i|
-          arg = block.args[i]?
-          arg.type = tuple_type if arg
-        end
-      else
-        yield_vars.each_with_index do |yield_var, i|
-          arg = block.args[i]?
-          arg.bind_to(yield_var || program.nil_var) if arg
-        end
-      end
-    end
+    parameters = BlockParameters.new(block, yield_vars)
+    parameters.bind
 
     # If the block is used, we convert it to a function pointer
     if match.def.uses_block_arg?
-      # Create the arguments of the function literal
-      if yield_vars
-        if auto_unpack_needed
-          fun_args = [Arg.new(program.new_temp_var_name, type: yield_vars.first.type)]
-        else
-          fun_args = yield_vars.map_with_index do |var, i|
-            arg_name = block.args[i]?.try(&.name) || program.new_temp_var_name
-            Arg.new(arg_name, type: var.type)
-          end
-        end
-      else
-        fun_args = [] of Arg
-      end
+      fun_args = parameters.proc_args(program)
 
       if match.def.free_var?(output)
         # Nothing, output is a free variable
@@ -872,8 +843,7 @@ class Crystal::Call
           fun_literal = call_block_arg
         else
           # Otherwise, we create a ProcLiteral and type it
-          if auto_unpack_needed
-            yield_var_type = yield_var_type.not_nil!
+          if yield_var_type = parameters.unpack_type
             if block.args.size > yield_var_type.tuple_types.size
               block.raise "too many block parameters (given #{block.args.size}, expected maximum #{yield_var_type.tuple_types.size})"
             end

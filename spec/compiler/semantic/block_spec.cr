@@ -1384,6 +1384,26 @@ describe "Block inference" do
       CRYSTAL
   end
 
+  it "keeps a tuple intact for a captured block with one parameter" do
+    assert_type(<<-CRYSTAL, inject_primitives: true) { tuple_of([int32, char]) }
+      def foo(&block : {Int32, Char} -> _)
+        block.call({1, 'a'})
+      end
+
+      foo { |value| value }
+      CRYSTAL
+  end
+
+  it "prepares unnamed proc arguments for ignored captured block parameters" do
+    assert_type(<<-CRYSTAL, inject_primitives: true) { int32 }
+      def foo(&block : Int32, Char -> _)
+        block.call(1, 'a')
+      end
+
+      foo { |value| value }
+      CRYSTAL
+  end
+
   it "auto-unpacks tuple, captured empty block" do
     assert_no_errors <<-CRYSTAL, inject_primitives: true
       def foo(&block : {Int32, Char} -> _)
