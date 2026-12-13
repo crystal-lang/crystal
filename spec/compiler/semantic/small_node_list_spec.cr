@@ -89,11 +89,11 @@ describe Crystal::SmallNodeList do
         reference_visits = [] of Crystal::ASTNode
         list.reject! do |node|
           visits << node
-          mask.bit(nodes.index(node).not_nil!) == 1
+          mask.bit(nodes.index!(node)) == 1
         end
         reference.reject! do |node|
           reference_visits << node
-          mask.bit(nodes.index(node).not_nil!) == 1
+          mask.bit(nodes.index!(node)) == 1
         end
         visits.should eq(reference_visits)
       when 3
