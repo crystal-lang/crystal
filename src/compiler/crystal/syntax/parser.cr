@@ -3992,7 +3992,7 @@ module Crystal
         # So check is skipped.
         unless block_param.name.empty?
           if whitespace_after_amp
-            raise "no whitespace allowed between '&' and block parameter name", block_param.location.not_nil!
+            warnings.add_warning_at block_param.location, "no whitespace allowed between '&' and block parameter name (run `crystal tool format` to fix this)"
           end
 
           conflict_param = params.any?(&.name.==(block_param.name))
