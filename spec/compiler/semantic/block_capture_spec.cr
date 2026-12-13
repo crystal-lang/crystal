@@ -56,3 +56,69 @@ describe "Block capture" do
     call.block.not_nil!.fun_literal.should be(call.block_arg.not_nil!)
   end
 end
+
+describe "Block inference" do
+  it "passes &->f" do
+    assert_type(<<-CRYSTAL, inject_primitives: true) { int32 }
+      def foo
+      end
+
+      def bar(&block)
+        yield
+        1
+      end
+
+      bar &->foo
+      CRYSTAL
+  end
+
+  it "errors if returns from captured block" do
+    assert_error <<-CRYSTAL, "can't return from captured block, use next"
+      def foo(&block)
+        block
+      end
+
+      def bar
+        foo do
+          return
+        end
+      end
+
+      bar
+      CRYSTAL
+  end
+
+  it "errors if breaks from captured block" do
+    assert_error <<-CRYSTAL, "can't break from captured block, try using `next`."
+      def foo(&block)
+        block
+      end
+
+      def bar
+        foo do
+          break
+        end
+      end
+
+      bar
+      CRYSTAL
+  end
+
+  it "does next from captured block" do
+    assert_type(<<-CRYSTAL, inject_primitives: true) { union_of int32, float64 }
+      def foo(&block : -> T) forall T
+        block
+      end
+
+      f = foo do
+        if 1 == 1
+          next 1
+        end
+
+        next 1.5
+      end
+
+      f.call
+      CRYSTAL
+  end
+end
