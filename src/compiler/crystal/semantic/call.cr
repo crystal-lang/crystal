@@ -1,6 +1,7 @@
 require "../syntax/ast"
 require "../types"
 require "./type_lookup"
+require "./block_signature"
 
 class Crystal::Call
   include HierarchyObserver
@@ -801,66 +802,15 @@ class Crystal::Call
     return nil, nil unless block_arg
     return nil, nil unless match.def.block_arity || match.def.uses_block_arg?
 
-    yield_vars = nil
     block_arg_type = nil
-
     block = @block.not_nil!
 
-    block_arg_restriction = block_arg.restriction
-
-    # If the block spec is &block : A, B, C -> D, we solve the argument types
-    if block_arg_restriction.is_a?(ProcNotation)
-      # If there are input types, solve them and creating the yield vars
-      if inputs = block_arg_restriction.inputs
-        yield_types = Array(Type).new(inputs.size + 1)
-        inputs.each do |input|
-          if input.is_a?(Splat)
-            tuple_type = lookup_node_type(match.context, input.exp)
-            unless tuple_type.is_a?(TupleInstanceType)
-              input.raise "expected type to be a tuple type, not #{tuple_type}"
-            end
-            tuple_type.tuple_types.each do |arg_type|
-              MainVisitor.check_type_allowed_as_proc_argument(input, arg_type)
-              yield_types << arg_type.virtual_type
-            end
-          else
-            arg_type = lookup_node_type(match.context, input)
-            MainVisitor.check_type_allowed_as_proc_argument(input, arg_type)
-            yield_types << arg_type.virtual_type
-          end
-        end
-
-        if splat_index = block.splat_index
-          if yield_types.size < block.args.size - 1
-            block.raise "too many block parameters (given #{block.args.size - 1}+, expected maximum #{yield_types.size})"
-          end
-          splat_range = (splat_index..splat_index - block.args.size)
-          yield_types[splat_range] = program.tuple_of(yield_types[splat_range])
-        end
-
-        yield_vars = yield_types.map_with_index { |type, i| Var.new("var#{i}", type) }
-      end
-      output = block_arg_restriction.output
-    elsif block_arg_restriction
-      # Otherwise, the block spec could be something like &block : Foo, and that
-      # is valid too only if Foo is an alias/typedef that refers to a FunctionType
-      block_arg_restriction_type = lookup_node_type(match.context, block_arg_restriction).remove_typedef
-      unless block_arg_restriction_type.is_a?(ProcInstanceType)
-        if block_arg_restriction_type.is_a?(ProcType)
-          block_arg_restriction.raise "can't create an instance of generic class #{block_arg_restriction_type} without specifying its type vars"
-        else
-          block_arg_restriction.raise "expected block type to be a function type, not #{block_arg_restriction_type}"
-        end
-        return nil, nil
-      end
-
-      yield_vars = block_arg_restriction_type.arg_types.map_with_index do |input, i|
-        Var.new("var#{i}", input.virtual_type)
-      end
-      output = block_arg_restriction_type.return_type
-      output_type = output
-      output_type = program.nil if output_type.void?
+    signature = BlockSignature.new(program, block_arg.restriction, block) do |node|
+      lookup_node_type(match.context, node)
     end
+    yield_vars = signature.yield_vars
+    output = signature.output
+    output_type = signature.output_type
 
     if yield_vars
       # Check if tuple unpacking is needed
