@@ -32,6 +32,25 @@ module Crystal
       end
     end
 
+    # Check an explicit proc argument against the prepared yield parameters.
+    # Report errors at the call site, as for an ordinary block argument mismatch.
+    def check_proc_arg(call_block_arg, call)
+      arg_types = call_block_arg.type.as(ProcInstanceType).arg_types
+      yield_vars = @yield_vars
+      expected_size = yield_vars.try(&.size) || 0
+      if arg_types.size != expected_size
+        call.wrong_number_of "block argument's parameters", arg_types.size, expected_size
+      end
+      return unless yield_vars
+
+      yield_vars.each_with_index do |yield_var, i|
+        arg_type = arg_types[i]
+        if yield_var.type != arg_type
+          call.raise "expected block argument's parameter ##{i + 1} to be #{yield_var.type}, not #{arg_type}"
+        end
+      end
+    end
+
     def proc_args(program)
       if yield_vars = @yield_vars
         if @unpack_type

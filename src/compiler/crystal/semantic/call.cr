@@ -3,6 +3,7 @@ require "../types"
 require "./type_lookup"
 require "./block_signature"
 require "./block_parameters"
+require "./block"
 
 class Crystal::Call
   include HierarchyObserver
@@ -833,63 +834,7 @@ class Crystal::Call
         end
       end
 
-      # Check if the call has a block arg (foo &bar). If so, we need to see if the
-      # passed block has the same signature as the def's block arg. We use that
-      # same ProcLiteral (bar) for this call.
-      fun_literal = block.fun_literal
-      unless fun_literal
-        if call_block_arg = self.block_arg
-          check_call_block_arg_matches_def_block_arg(call_block_arg, yield_vars)
-          fun_literal = call_block_arg
-        else
-          # Otherwise, we create a ProcLiteral and type it
-          if yield_var_type = parameters.unpack_type
-            if block.args.size > yield_var_type.tuple_types.size
-              block.raise "too many block parameters (given #{block.args.size}, expected maximum #{yield_var_type.tuple_types.size})"
-            end
-
-            unpack_exps = [] of ASTNode
-            tuple_name = fun_args.first.name
-            yield_var_type.tuple_types.each_with_index do |tuple_type, i|
-              if arg = block.args[i]?
-                call = Call.new(Var.new(tuple_name), "[]", NumberLiteral.new(i))
-                unpack_exps << Assign.new(Var.new(arg.name), call)
-              end
-            end
-
-            case old_body = block.body
-            when Nop
-              # do nothing
-              new_body = old_body
-            when Expressions
-              # multiple statements
-              new_body = old_body
-              new_body.expressions[0...0] = unpack_exps
-            else
-              # single statement
-              unpack_exps << old_body
-              new_body = Expressions.new(unpack_exps)
-            end
-
-            a_def = Def.new("->", fun_args, new_body).at(block)
-            a_def.captured_block = true
-          else
-            if block.args.size > fun_args.size
-              wrong_number_of "block parameters", block.args.size, fun_args.size
-            end
-
-            a_def = Def.new("->", fun_args, block.body).at(block)
-            a_def.captured_block = true
-          end
-
-          fun_literal = ProcLiteral.new(a_def).at(self)
-          fun_literal.expected_return_type = output_type if output_type
-          fun_literal.from_block = true
-          fun_literal.force_nil = true unless output
-          fun_literal.accept parent_visitor
-        end
-        block.fun_literal = fun_literal
-      end
+      fun_literal = block.capture(self, parameters, fun_args, output, output_type)
 
       # Now check if the ProcLiteral's type (the block's type) matches the block arg specification.
       # If not, we delay it for later and compute the type based on the block arg return type, if any.
@@ -990,25 +935,6 @@ class Crystal::Call
     end
 
     {yield_vars, block_arg_type}
-  end
-
-  private def check_call_block_arg_matches_def_block_arg(call_block_arg, yield_vars)
-    call_block_arg_types = call_block_arg.type.as(ProcInstanceType).arg_types
-    if yield_vars
-      if yield_vars.size != call_block_arg_types.size
-        wrong_number_of "block argument's parameters", call_block_arg_types.size, yield_vars.size
-      end
-
-      i = 1
-      yield_vars.zip(call_block_arg_types) do |yield_var, call_block_arg_type|
-        if yield_var.type != call_block_arg_type
-          raise "expected block argument's parameter ##{i} to be #{yield_var.type}, not #{call_block_arg_type}"
-        end
-        i += 1
-      end
-    elsif call_block_arg_types.size != 0
-      wrong_number_of "block argument's parameters", call_block_arg_types.size, 0
-    end
   end
 
   private def void_return_type?(match_context, output)
