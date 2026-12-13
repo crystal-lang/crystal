@@ -4,7 +4,7 @@ class Crystal::Block
   # Reuse a captured implementation, forward an explicit proc argument
   # (`foo &bar`), or construct and visit a proc literal for this block.
   # Return checking is left to the call's match context.
-  def capture(call, parameters, fun_args, output, output_type)
+  def capture(call, parameters, fun_args, output, output_type) : ASTNode
     if fun_literal = self.fun_literal
       return fun_literal
     end

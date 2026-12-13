@@ -15,7 +15,7 @@ module Crystal
     end
 
     # Establish parameter types and dependencies before visiting the block body.
-    def bind
+    def bind : Nil
       yield_vars = @yield_vars
       return unless yield_vars
 
@@ -34,7 +34,7 @@ module Crystal
 
     # Check an explicit proc argument against the prepared yield parameters.
     # Report errors at the call site, as for an ordinary block argument mismatch.
-    def check_proc_arg(call_block_arg, call)
+    def check_proc_arg(call_block_arg, call) : Nil
       arg_types = call_block_arg.type.as(ProcInstanceType).arg_types
       yield_vars = @yield_vars
       expected_size = yield_vars.try(&.size) || 0
@@ -51,7 +51,7 @@ module Crystal
       end
     end
 
-    def proc_args(program)
+    def proc_args(program) : Array(Arg)
       if yield_vars = @yield_vars
         if @unpack_type
           [Arg.new(program.new_temp_var_name, type: yield_vars.first.type)]

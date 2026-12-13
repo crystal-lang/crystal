@@ -12,7 +12,7 @@ module Crystal
     end
 
     # Reuse the implementation, but check its return against every match.
-    def capture(parameters : BlockParameters)
+    def capture(parameters : BlockParameters) : Type
       fun_args = parameters.proc_args(program)
       expected_type = resolve_capture_expectation
       literal = @block.capture(@call, parameters, fun_args, @output, expected_type)
@@ -40,7 +40,7 @@ module Crystal
       @block.set_enclosing_call(@call)
     end
 
-    def check_and_apply_inline
+    def check_and_apply_inline : Nil
       output = @output
       # An underscore leaves the inline block's return type unrestricted.
       return unless output && !output.is_a?(Underscore)
