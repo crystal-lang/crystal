@@ -4,6 +4,7 @@ require "./type_lookup"
 require "./block_signature"
 require "./block_parameters"
 require "./block"
+require "./block_return"
 
 class Crystal::Call
   include HierarchyObserver
@@ -804,161 +805,31 @@ class Crystal::Call
     return nil, nil unless block_arg
     return nil, nil unless match.def.block_arity || match.def.uses_block_arg?
 
-    block_arg_type = nil
     block = @block.not_nil!
 
     signature = BlockSignature.new(program, block_arg.restriction, block) do |node|
       lookup_node_type(match.context, node)
     end
     yield_vars = signature.yield_vars
-    output = signature.output
-    output_type = signature.output_type
 
     parameters = BlockParameters.new(block, yield_vars)
     parameters.bind
+    block_return = BlockReturn.new(self, block, match, signature)
 
-    # If the block is used, we convert it to a function pointer
     if match.def.uses_block_arg?
-      fun_args = parameters.proc_args(program)
-
-      if match.def.free_var?(output)
-        # Nothing, output is a free variable
-      elsif output.is_a?(ASTNode) && !output.is_a?(Underscore)
-        output_type = lookup_node_type?(match.context, output)
-        if output_type
-          output_type = program.nil if output_type.void?
-          unless output_type.can_be_stored?
-            output.raise "can't use #{output_type} as a block return type yet, use a more specific type"
-          end
-          output_type = output_type.virtual_type
-        end
-      end
-
-      fun_literal = block.capture(self, parameters, fun_args, output, output_type)
-
-      # Now check if the ProcLiteral's type (the block's type) matches the block arg specification.
-      # If not, we delay it for later and compute the type based on the block arg return type, if any.
-      fun_literal_type = fun_literal.type?
-      if fun_literal_type
-        block_arg_type = fun_literal_type
-        block_type = fun_literal_type.as(ProcInstanceType).return_type
-        if output
-          match.context.def_free_vars = match.def.free_vars
-          matched = block_type.restrict(output, match.context)
-          if !matched && !void_return_type?(match.context, output)
-            if output.is_a?(ASTNode) && !output.is_a?(Underscore) && block_type.no_return?
-              block_type = lookup_node_type(match.context, output).virtual_type
-              block.type = output_type || block_type
-              block.freeze_type = output_type || block_type
-              block_arg_type = program.proc_of(fun_args, block_type)
-            else
-              raise "expected block to return #{output}, not #{block_type}"
-            end
-          elsif output_type
-            block.bind_to(block)
-            block.type = output_type
-            block.freeze_type = output_type
-          end
-        end
-      else
-        if output
-          if !match.def.free_var?(output) && output.is_a?(ASTNode) && !output.is_a?(Underscore)
-            output_type = lookup_node_type(match.context, output).virtual_type
-            output_type = program.nil if output_type.void?
-            block.type = output_type
-            block.freeze_type = output_type
-            block_arg_type = program.proc_of(fun_args, output_type)
-          else
-            cant_infer_block_return_type
-          end
-        else
-          block.body.type = program.void
-          block.type = program.void
-          block_arg_type = program.proc_of(fun_args, program.void)
-        end
-      end
-
-      # Because the block's type might be used as a free variable, we bind
-      # ourself to the block so when its type changes we recalculate ourself.
-      if output
-        block.try &.remove_enclosing_call(self)
-        block.try &.set_enclosing_call(self)
-      end
+      block_arg_type = block_return.capture(parameters)
     else
       block.accept parent_visitor
-
-      # Similar to above: we check that the block's type matches the block arg specification,
-      # and we delay it if possible.
-      # If the return type is an underscore, we just ignore any return type checking.
-      if output && !output.is_a?(Underscore)
-        if !block.type?
-          if !match.def.free_var?(output) && output.is_a?(ASTNode) && !output.is_a?(Underscore)
-            begin
-              lookup_node_type(match.context, output).virtual_type
-            rescue Crystal::CodeError
-              cant_infer_block_return_type
-            end
-          else
-            cant_infer_block_return_type
-          end
-        else
-          block_type = block.type
-          match.context.def_free_vars = match.def.free_vars
-          matched = block_type.restrict(output, match.context)
-          if (!matched || (matched && !block_type.implements?(matched))) && !void_return_type?(match.context, output)
-            if output.is_a?(ASTNode) && !output.is_a?(Underscore) && block_type.no_return?
-              begin
-                block_type = lookup_node_type(match.context, output).virtual_type
-              rescue ex : Crystal::CodeError
-                if block_type
-                  raise "couldn't match #{block_type} to #{output}", ex
-                else
-                  cant_infer_block_return_type
-                end
-              end
-            else
-              output_name = case output
-                            when Self
-                              match.context.instantiated_type
-                            when Crystal::Path
-                              match.context.defining_type.lookup_type_var(output, match.context.bound_free_vars)
-                            else
-                              output
-                            end
-              raise "expected block to return #{output_name}, not #{block_type}"
-            end
-          end
-
-          block.freeze_type = block_type
-        end
-      end
+      block_return.check_and_apply_inline
     end
 
     {yield_vars, block_arg_type}
   end
 
-  private def void_return_type?(match_context, output)
-    if output.is_a?(Path)
-      type = lookup_node_type(match_context, output)
-    else
-      type = output
-    end
-
-    type.is_a?(Type) && (type.void? || type.nil_type?)
-  end
-
-  private def cant_infer_block_return_type
-    raise "can't infer block return type, try to cast the block body with `as`. See: https://crystal-lang.org/reference/syntax_and_semantics/as.html#usage-for-when-the-compiler-cant-infer-the-type-of-a-block"
-  end
-
-  private def lookup_node_type(context, node)
+  def lookup_node_type(context, node)
     bubbling_exception do
       context.defining_type.lookup_type(node, self_type: context.instantiated_type.instance_type, free_vars: context.bound_free_vars, allow_typeof: false)
     end
-  end
-
-  private def lookup_node_type?(context, node)
-    context.defining_type.lookup_type?(node, self_type: context.instantiated_type.instance_type, free_vars: context.bound_free_vars, allow_typeof: false)
   end
 
   def bubbling_exception(&)
