@@ -49,7 +49,7 @@ describe "`crystal build`" do
     with_tempfile "hello-world.o" do |output_path|
       fixture = fixture_path("empty-hello-world.cr")
 
-      Process.capture_result(crystal, "build", "--prelude=empty", "--cross-compile", "-o", output_path, fixture)
+      crystal("build", "--prelude=empty", "--cross-compile", "-o", output_path, fixture)
         .should(be_success)
 
       File.exists?(output_path).should be_true
