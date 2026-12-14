@@ -452,8 +452,6 @@ describe Socket::IPAddress do
   end
 
   it "constants are valid addresses" do
-    # NOTE: `BROADCAST6` is excluded because it is deprecated: IPv6 has no
-    # broadcast address and the constant's value is not a valid address.
     {
       Socket::IPAddress::UNSPECIFIED,
       Socket::IPAddress::UNSPECIFIED6,
