@@ -543,11 +543,11 @@ describe "Int" do
     end
 
     it "raises when divides Int::MIN by -1" do
-      expect_raises(ArgumentError) { Int8::MIN.divmod(-1) }
-      expect_raises(ArgumentError) { Int16::MIN.divmod(-1) }
-      expect_raises(ArgumentError) { Int32::MIN.divmod(-1) }
-      expect_raises(ArgumentError) { Int64::MIN.divmod(-1) }
-      expect_raises(ArgumentError) { Int128::MIN.divmod(-1) }
+      expect_raises(OverflowError) { Int8::MIN.divmod(-1) }
+      expect_raises(OverflowError) { Int16::MIN.divmod(-1) }
+      expect_raises(OverflowError) { Int32::MIN.divmod(-1) }
+      expect_raises(OverflowError) { Int64::MIN.divmod(-1) }
+      expect_raises(OverflowError) { Int128::MIN.divmod(-1) }
 
       (UInt8::MIN.divmod(-1)).should eq({0, 0})
     end
@@ -572,11 +572,11 @@ describe "Int" do
     end
 
     it "raises when divides Int::MIN by -1" do
-      expect_raises(ArgumentError) { Int8::MIN.tdivmod(-1) }
-      expect_raises(ArgumentError) { Int16::MIN.tdivmod(-1) }
-      expect_raises(ArgumentError) { Int32::MIN.tdivmod(-1) }
-      expect_raises(ArgumentError) { Int64::MIN.tdivmod(-1) }
-      expect_raises(ArgumentError) { Int128::MIN.tdivmod(-1) }
+      expect_raises(OverflowError) { Int8::MIN.tdivmod(-1) }
+      expect_raises(OverflowError) { Int16::MIN.tdivmod(-1) }
+      expect_raises(OverflowError) { Int32::MIN.tdivmod(-1) }
+      expect_raises(OverflowError) { Int64::MIN.tdivmod(-1) }
+      expect_raises(OverflowError) { Int128::MIN.tdivmod(-1) }
 
       (UInt8::MIN.tdivmod(-1)).should eq({0, 0})
     end
@@ -854,11 +854,11 @@ describe "Int" do
     end
 
     it "raises when divides Int::MIN by -1" do
-      expect_raises(ArgumentError) { Int8::MIN.tdiv(-1) }
-      expect_raises(ArgumentError) { Int16::MIN.tdiv(-1) }
-      expect_raises(ArgumentError) { Int32::MIN.tdiv(-1) }
-      expect_raises(ArgumentError) { Int64::MIN.tdiv(-1) }
-      expect_raises(ArgumentError) { Int128::MIN.tdiv(-1) }
+      expect_raises(OverflowError) { Int8::MIN.tdiv(-1) }
+      expect_raises(OverflowError) { Int16::MIN.tdiv(-1) }
+      expect_raises(OverflowError) { Int32::MIN.tdiv(-1) }
+      expect_raises(OverflowError) { Int64::MIN.tdiv(-1) }
+      expect_raises(OverflowError) { Int128::MIN.tdiv(-1) }
 
       (UInt8::MIN.tdiv(-1)).should eq(0)
     end
@@ -880,11 +880,11 @@ describe "Int" do
   end
 
   it "raises when divides Int::MIN by -1" do
-    expect_raises(ArgumentError) { Int8::MIN // -1 }
-    expect_raises(ArgumentError) { Int16::MIN // -1 }
-    expect_raises(ArgumentError) { Int32::MIN // -1 }
-    expect_raises(ArgumentError) { Int64::MIN // -1 }
-    expect_raises(ArgumentError) { Int128::MIN // -1 }
+    expect_raises(OverflowError) { Int8::MIN // -1 }
+    expect_raises(OverflowError) { Int16::MIN // -1 }
+    expect_raises(OverflowError) { Int32::MIN // -1 }
+    expect_raises(OverflowError) { Int64::MIN // -1 }
+    expect_raises(OverflowError) { Int128::MIN // -1 }
 
     (UInt8::MIN // -1).should eq(0)
   end

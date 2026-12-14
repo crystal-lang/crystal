@@ -150,7 +150,7 @@ struct Int
 
     {% begin %}
       if self < 0 && self == {{@type}}::MIN && other == -1
-        raise ArgumentError.new "Overflow: {{@type}}::MIN / -1"
+        raise OverflowError.new "Overflow: {{@type}}::MIN / -1"
       end
     {% end %}
   end
