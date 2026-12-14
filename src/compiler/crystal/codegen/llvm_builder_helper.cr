@@ -254,5 +254,32 @@ module Crystal
     def llvm_closure_type(type)
       llvm_typer.closure_type(type.as(ProcInstanceType))
     end
+
+    def enum_attribute(kind : LLVM::AttributeKind, value : UInt64 = 0_u64)
+      llvm_context.enum_attribute(kind, value)
+    end
+
+    def string_attribute(kind : String, value : String)
+      llvm_context.string_attribute(kind, value)
+    end
+
+    def type_attribute(kind : LLVM::AttributeKind, value : LLVM::Type)
+      {% if LibLLVM::IS_LT_120 %}
+        case kind
+        when .by_ref?, .by_val?, .element_type?, .in_alloca?, .struct_ret?
+          # NOTE: While ByVal was a type attribute in LLVM 11, the corresponding
+          # C API didn't exist yet and `#enum_attribute` was hardcoded in LLVM
+          # to construct a type attribute with a null type just for ByVal.
+          return llvm_context.enum_attribute(kind)
+        end
+      {% elsif LibLLVM::IS_LT_130 %}
+        case kind
+        when .element_type?
+          return llvm_context.enum_attribute(kind)
+        end
+      {% end %}
+
+      llvm_context.type_attribute(kind, value)
+    end
   end
 end

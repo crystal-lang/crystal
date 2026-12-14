@@ -10,6 +10,12 @@ require "./support/tempfile"
 require "./support/win32"
 require "./support/wasm32"
 
+Spec.before_suite do
+  cache_dir = File.join(SPEC_TEMPFILE_PATH, "compiler-cache")
+  Dir.mkdir_p(cache_dir)
+  Crystal::CacheDir.instance = Crystal::CacheDir.new(dir: cache_dir)
+end
+
 class Crystal::Program
   def reset_temp_vars
     @temp_vars.clear

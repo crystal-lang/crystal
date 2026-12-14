@@ -31,8 +31,8 @@ class Crystal::CodeGenVisitor
       func ||= codegen_fun(mangled_name, target_def, self_type, fun_module_info: ModuleInfo.new(@llvm_mod, @llvm_typer, @builder))
 
       if @program.has_flag?("wasm32") && (wasm_import_module = target_def.wasm_import_module)
-        func.func.add_target_dependent_attribute("wasm-import-name", target_def.real_name)
-        func.func.add_target_dependent_attribute("wasm-import-module", wasm_import_module)
+        func.func.add_attribute_at(LLVM::AttributeIndex::FunctionIndex, string_attribute("wasm-import-name", target_def.real_name))
+        func.func.add_attribute_at(LLVM::AttributeIndex::FunctionIndex, string_attribute("wasm-import-module", wasm_import_module))
       end
 
       func
@@ -68,15 +68,48 @@ class Crystal::CodeGenVisitor
 
     source_fun = func.func
     new_fun = typed_fun.func
+    copy_attributes_at_index(source_fun, new_fun, LLVM::AttributeIndex::FunctionIndex)
+    copy_attributes_at_index(source_fun, new_fun, LLVM::AttributeIndex::ReturnIndex)
     source_fun.params.each_index do |index|
-      attrs = source_fun.attributes(index + 1)
-      if attrs.value != 0
-        param_type = new_fun.params[index].type
-        new_fun.add_attribute(attrs, index + 1, param_type)
-      end
+      copy_attributes_at_index(source_fun, new_fun, index + 1)
     end
 
     typed_fun
+  end
+
+  private def copy_attributes_at_index(source_fun, new_fun, index)
+    source_fun.attributes_at(index).each do |attr|
+      new_fun.add_attribute_at(index, copy_attribute(attr))
+    end
+  end
+
+  # TODO: add LLVM attribute wrapper (#15772)
+  private def copy_attribute(attr)
+    if LibLLVM.is_enum_attribute(attr) != 0
+      kind = LLVM::AttributeKind.new(LibLLVM.get_enum_attribute_kind(attr))
+      value = LibLLVM.get_enum_attribute_value(attr)
+      return enum_attribute(kind, value)
+    end
+
+    if LibLLVM.is_string_attribute(attr) != 0
+      kind_ptr = LibLLVM.get_string_attribute_kind(attr, out kind_len)
+      kind = String.new(kind_ptr, kind_len)
+      value_ptr = LibLLVM.get_string_attribute_value(attr, out value_len)
+      value = String.new(value_ptr, value_len)
+      return string_attribute(kind, value)
+    end
+
+    {% if LibLLVM.has_method?(:is_type_attribute) %}
+      if LibLLVM.is_type_attribute(attr) != 0
+        kind = LLVM::AttributeKind.new(LibLLVM.get_enum_attribute_kind(attr))
+        value = @llvm_typer.copy_type(LLVM::Type.new(LibLLVM.get_type_attribute_value(attr)))
+        return type_attribute(kind, value)
+      end
+    {% end %}
+
+    # this should not happen, because only LLVM intrinsics use constant range
+    # (list) attributes and Crystal defs do not
+    raise "BUG: unknown LLVM attribute kind #{LibLLVM.get_enum_attribute_kind(attr)}"
   end
 
   def codegen_fun(mangled_name, target_def, self_type, is_exported_fun = false, fun_module_info = type_module(self_type), is_fun_literal = false, is_closure = false)
@@ -118,18 +151,19 @@ class Crystal::CodeGenVisitor
         set_current_debug_location target_def if @debug.line_numbers?
 
         {% if LibLLVM::IS_LT_150 %}
-          context.fun.add_attribute LLVM::Attribute::UWTable
+          context.fun.add_attribute_at(LLVM::AttributeIndex::FunctionIndex, enum_attribute(:uw_table))
         {% else %}
-          context.fun.add_attribute LLVM::Attribute::UWTable, value: @program.codegen_target.aarch64? ? LLVM::UWTableKind::Sync : LLVM::UWTableKind::Async
+          uw_table_kind = @program.codegen_target.aarch64? ? LLVM::UWTableKind::Sync : LLVM::UWTableKind::Async
+          context.fun.add_attribute_at(LLVM::AttributeIndex::FunctionIndex, enum_attribute(:uw_table, uw_table_kind.to_u64))
         {% end %}
 
         if @frame_pointers.always?
-          context.fun.add_attribute "frame-pointer", value: "all"
+          context.fun.add_attribute_at(LLVM::AttributeIndex::FunctionIndex, string_attribute("frame-pointer", "all"))
         elsif @program.codegen_target.macos? || @program.codegen_target.solaris?
           # Disable frame pointer elimination, as it causes issues during stack unwind
-          context.fun.add_target_dependent_attribute "frame-pointer", "all"
+          context.fun.add_attribute_at(LLVM::AttributeIndex::FunctionIndex, string_attribute("frame-pointer", "all"))
         elsif @frame_pointers.non_leaf?
-          context.fun.add_attribute "frame-pointer", value: "non-leaf"
+          context.fun.add_attribute_at(LLVM::AttributeIndex::FunctionIndex, string_attribute("frame-pointer", "non-leaf"))
         end
 
         # LLVM's MergeFunctions only merges functions with equal attributes,
@@ -137,9 +171,9 @@ class Crystal::CodeGenVisitor
         # methods, which a backtrace would then confuse. A def without a
         # location gets its mangled name, which no other function has.
         if location = target_def.location.try(&.expanded_location)
-          context.fun.add_attribute "crystal-def", value: "#{location} #{target_def.name}"
+          context.fun.add_attribute_at(LLVM::AttributeIndex::FunctionIndex, string_attribute("crystal-def", "#{location} #{target_def.name}"))
         else
-          context.fun.add_attribute "crystal-def", value: mangled_name
+          context.fun.add_attribute_at(LLVM::AttributeIndex::FunctionIndex, string_attribute("crystal-def", mangled_name))
         end
 
         new_entry_block
@@ -252,12 +286,12 @@ class Crystal::CodeGenVisitor
 
       if @program.codegen_target.wasm?
         if target_def.is_a?(External) && (wasm_import_module = target_def.wasm_import_module)
-          context.fun.add_target_dependent_attribute("wasm-import-name", target_def.real_name)
-          context.fun.add_target_dependent_attribute("wasm-import-module", wasm_import_module)
+          context.fun.add_attribute_at(LLVM::AttributeIndex::FunctionIndex, string_attribute("wasm-import-name", target_def.real_name))
+          context.fun.add_attribute_at(LLVM::AttributeIndex::FunctionIndex, string_attribute("wasm-import-module", wasm_import_module))
         end
 
         if is_exported_fun
-          context.fun.add_target_dependent_attribute("wasm-export-name", mangled_name)
+          context.fun.add_attribute_at(LLVM::AttributeIndex::FunctionIndex, string_attribute("wasm-export-name", mangled_name))
         end
       end
 
@@ -415,8 +449,8 @@ class Crystal::CodeGenVisitor
 
       abi_arg_type = abi_info.arg_types[i]
 
-      if attr = abi_arg_type.attr
-        context.fun.add_attribute(attr, i + offset + 1, abi_arg_type.type)
+      if attr = abi_arg_attribute(abi_arg_type)
+        context.fun.add_attribute_at(i + offset + 1, attr)
       end
 
       i += 1 unless abi_arg_type.kind == ABI::ArgKind::Ignore
@@ -424,10 +458,26 @@ class Crystal::CodeGenVisitor
 
     # This is for sret
     if (attr = abi_info.return_type.attr) && attr == LLVM::Attribute::StructRet
-      context.fun.add_attribute(attr, 1, abi_info.return_type.type)
+      context.fun.add_attribute_at(1, type_attribute(:struct_ret, abi_info.return_type.type))
     end
 
     args
+  end
+
+  # TODO: remove when `Crystal::ABI::ArgType` uses an LLVM attribute wrapper
+  # type (#15772)
+  def abi_arg_attribute(abi_arg_type)
+    case attr = abi_arg_type.attr
+    when Nil
+      nil
+    when LLVM::Attribute::ByVal
+      type_attribute(:by_val, abi_arg_type.type)
+    else
+      # assume every other parameter attribute returned from the ABI info is
+      # a value-less enum attribute
+      kind = LLVM::AttributeKind.new(LLVM::Attribute.kind_for(attr))
+      enum_attribute(kind)
+    end
   end
 
   def abi_info(external : Def)
@@ -458,26 +508,26 @@ class Crystal::CodeGenVisitor
 
     if optimize_none || features || cpu
       # Make it a hard boundary, disabling inlining
-      context.fun.add_attribute LLVM::Attribute::NoInline
+      context.fun.add_attribute_at(LLVM::AttributeIndex::FunctionIndex, enum_attribute(:no_inline))
 
-      context.fun.add_attribute LLVM::Attribute::OptimizeNone if optimize_none
-      context.fun.add_target_dependent_attribute("target-features", features) if features
-      context.fun.add_target_dependent_attribute("target-cpu", cpu) if cpu
+      context.fun.add_attribute_at(LLVM::AttributeIndex::FunctionIndex, enum_attribute(:optimize_none)) if optimize_none
+      context.fun.add_attribute_at(LLVM::AttributeIndex::FunctionIndex, string_attribute("target-features", features)) if features
+      context.fun.add_attribute_at(LLVM::AttributeIndex::FunctionIndex, string_attribute("target-cpu", cpu)) if cpu
     else
-      context.fun.add_attribute LLVM::Attribute::AlwaysInline if target_def.always_inline?
-      context.fun.add_attribute LLVM::Attribute::NoInline if target_def.no_inline?
+      context.fun.add_attribute_at(LLVM::AttributeIndex::FunctionIndex, enum_attribute(:always_inline)) if target_def.always_inline?
+      context.fun.add_attribute_at(LLVM::AttributeIndex::FunctionIndex, enum_attribute(:no_inline)) if target_def.no_inline?
     end
 
     {% unless LibLLVM::IS_LT_130 %}
       case @program.optimization_mode
-      when .os? then context.fun.add_attribute LLVM::Attribute::OptimizeForSize
-      when .oz? then context.fun.add_attribute LLVM::Attribute::MinSize
+      when .os? then context.fun.add_attribute_at(LLVM::AttributeIndex::FunctionIndex, enum_attribute(:optimize_for_size))
+      when .oz? then context.fun.add_attribute_at(LLVM::AttributeIndex::FunctionIndex, enum_attribute(:min_size))
       end
     {% end %}
 
-    context.fun.add_attribute LLVM::Attribute::ReturnsTwice if target_def.returns_twice?
-    context.fun.add_attribute LLVM::Attribute::Naked if target_def.naked?
-    context.fun.add_attribute LLVM::Attribute::NoReturn if target_def.no_returns?
+    context.fun.add_attribute_at(LLVM::AttributeIndex::FunctionIndex, enum_attribute(:returns_twice)) if target_def.returns_twice?
+    context.fun.add_attribute_at(LLVM::AttributeIndex::FunctionIndex, enum_attribute(:naked)) if target_def.naked?
+    context.fun.add_attribute_at(LLVM::AttributeIndex::FunctionIndex, enum_attribute(:no_return)) if target_def.no_returns?
   end
 
   def setup_closure_vars(target_def, closure_vars, context, closure_type, closure_ptr, seen = Set(String).new)
@@ -592,7 +642,7 @@ class Crystal::CodeGenVisitor
 
       # If it's a type on a def that must be codegened with C ABI
       # compatibility, and it's not passed byval, we must cast the value
-      if target_def.c_calling_convention? && abi_info && !fun_proc && !context.fun.attributes(index + 1).by_val?
+      if target_def.c_calling_convention? && abi_info && !fun_proc && !context.fun.has_attribute_at?(index + 1, :by_val)
         # ... unless it's passed indirectly (ie. as a pointer to memory allocated by the caller)
         sret = sret?(abi_info)
         if abi_info.arg_types[index - (sret ? 1 : 0)].kind.indirect?
@@ -627,14 +677,14 @@ class Crystal::CodeGenVisitor
 
           context.vars[arg.name] = LLVMVar.new(pointer, var_type)
 
-          if arg.type.passed_by_value? && !context.fun.attributes(index + 1).by_val?
+          if arg.type.passed_by_value? && !context.fun.has_attribute_at?(index + 1, :by_val)
             # Create an alloca and store it there, so assign works well
             pointer2 = alloca(llvm_type(arg.type))
             store value, pointer2
             value = pointer2
           end
         else
-          if arg.type.passed_by_value? && !context.fun.attributes(index + 1).by_val?
+          if arg.type.passed_by_value? && !context.fun.has_attribute_at?(index + 1, :by_val)
             # For pass-by-value we create an alloca so the value
             # is behind a pointer, as everywhere else
             pointer = alloca(llvm_type(var_type), arg.name)

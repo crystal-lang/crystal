@@ -28,10 +28,24 @@ lib LibLLVM
 
   fun get_enum_attribute_kind_for_name = LLVMGetEnumAttributeKindForName(name : Char*, s_len : SizeT) : UInt
   fun get_last_enum_attribute_kind = LLVMGetLastEnumAttributeKind : UInt
+
   fun create_enum_attribute = LLVMCreateEnumAttribute(c : ContextRef, kind_id : UInt, val : UInt64) : AttributeRef
-  fun create_string_attribute = LLVMCreateStringAttribute(c : ContextRef, k : Char*, k_length : UInt, v : Char*, v_length : UInt) : AttributeRef
+  fun get_enum_attribute_kind = LLVMGetEnumAttributeKind(a : AttributeRef) : UInt
+  fun get_enum_attribute_value = LLVMGetEnumAttributeValue(a : AttributeRef) : UInt64
+
   {% unless LibLLVM::IS_LT_120 %}
     fun create_type_attribute = LLVMCreateTypeAttribute(c : ContextRef, kind_id : UInt, type_ref : TypeRef) : AttributeRef
+    fun get_type_attribute_value = LLVMGetTypeAttributeValue(a : AttributeRef) : TypeRef
+  {% end %}
+
+  fun create_string_attribute = LLVMCreateStringAttribute(c : ContextRef, k : Char*, k_length : UInt, v : Char*, v_length : UInt) : AttributeRef
+  fun get_string_attribute_kind = LLVMGetStringAttributeKind(a : AttributeRef, length : UInt*) : Char*
+  fun get_string_attribute_value = LLVMGetStringAttributeValue(a : AttributeRef, length : UInt*) : Char*
+
+  fun is_enum_attribute = LLVMIsEnumAttribute(a : AttributeRef) : Bool
+  fun is_string_attribute = LLVMIsStringAttribute(a : AttributeRef) : Bool
+  {% unless LibLLVM::IS_LT_120 %}
+    fun is_type_attribute = LLVMIsTypeAttribute(a : AttributeRef) : Bool
   {% end %}
 
   fun module_create_with_name_in_context = LLVMModuleCreateWithNameInContext(module_id : Char*, c : ContextRef) : ModuleRef
@@ -172,8 +186,12 @@ lib LibLLVM
   fun set_personality_fn = LLVMSetPersonalityFn(fn : ValueRef, personality_fn : ValueRef)
   fun get_function_call_convention = LLVMGetFunctionCallConv(fn : ValueRef) : LLVM::CallConvention
   fun set_function_call_convention = LLVMSetFunctionCallConv(fn : ValueRef, cc : LLVM::CallConvention)
+
   fun add_attribute_at_index = LLVMAddAttributeAtIndex(f : ValueRef, idx : AttributeIndex, a : AttributeRef)
+  fun get_attribute_count_at_index = LLVMGetAttributeCountAtIndex(f : ValueRef, idx : AttributeIndex) : UInt
+  fun get_attributes_at_index = LLVMGetAttributesAtIndex(f : ValueRef, idx : AttributeIndex, attrs : AttributeRef*)
   fun get_enum_attribute_at_index = LLVMGetEnumAttributeAtIndex(f : ValueRef, idx : AttributeIndex, kind_id : UInt) : AttributeRef
+  fun get_string_attribute_at_index = LLVMGetStringAttributeAtIndex(f : ValueRef, idx : AttributeIndex, k : Char*, k_len : UInt) : AttributeRef
   fun add_target_dependent_function_attr = LLVMAddTargetDependentFunctionAttr(fn : ValueRef, a : Char*, v : Char*)
 
   fun get_count_params = LLVMCountParams(fn : ValueRef) : UInt

@@ -2,6 +2,10 @@ require "./libevent/event"
 require "./libevent/evented"
 require "./lock"
 
+{% nil.warning "Warning: The libevent event-loop is deprecated and will be \
+ removed in a future release of Crystal. Remove the -Devloop=libevent \
+ compilation flag and use the default event-loop for your system instead." %}
+
 # :nodoc:
 class Crystal::EventLoop::LibEvent < Crystal::EventLoop
   def self.default_file_blocking?

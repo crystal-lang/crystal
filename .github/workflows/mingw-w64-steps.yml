@@ -146,23 +146,24 @@ jobs:
       - name: Run compiler specs
         shell: msys2 {0}
         run: |
-          export CRYSTAL_SPEC_COMPILER_BIN="$(which crystal.exe)"
+          export CRYSTAL_SPEC_COMPILER_BIN="$(pwd)/.build/crystal.exe"
           make compiler_spec
 
       - name: Run interpreter specs
         shell: msys2 {0}
         run: |
-          export CRYSTAL_SPEC_COMPILER_BIN="$(which crystal.exe)"
+          export CRYSTAL_SPEC_COMPILER_BIN="$(pwd)/.build/crystal.exe)"
           make interpreter_spec
 
       - name: Run primitives specs
         shell: msys2 {0}
         run: |
-          export CRYSTAL_SPEC_COMPILER_BIN="$(which crystal.exe)"
+          export CRYSTAL_SPEC_COMPILER_BIN="$(pwd)/.build/crystal.exe"
           make -o .build/crystal.exe primitives_spec # we know the compiler is fresh; do not rebuild it here
 
       - name: Run CLI specs
         shell: msys2 {0}
         run: |
-          export CRYSTAL_SPEC_COMPILER_BIN="$(which crystal.exe)"
+          export CRYSTAL_SPEC_COMPILER_BIN="$(pwd)/.build/crystal.exe"
+          export CRYSTAL_PATH="$(pwd)/src"
           make -o .build/crystal.exe cli_spec # we know the compiler is fresh; do not rebuild it here

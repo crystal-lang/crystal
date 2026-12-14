@@ -41,7 +41,7 @@ check              ?= ## Enable only check when running format
 order              ?= random## Enable order for spec execution (values: "default" | "random" | seed number)
 deref_symlinks     ?= ## Dereference symbolic links for `make install`
 docs_sanitizer     ?= ## Enable sanitization for documentation generation
-sequential_codegen ?= $(if $(filter 0,$(supports_mt)),true,)## Enforce sequential codegen in compiler builds.
+sequential_codegen ?= ## Enforce sequential codegen in compiler builds.
 
 O            := .build
 SOURCES      := $(shell find src -name '*.cr')
@@ -56,9 +56,7 @@ ifndef CRYSTAL_CONFIG_BUILD_COMMIT
 	CRYSTAL_CONFIG_BUILD_COMMIT := $(shell git rev-parse --short HEAD 2> /dev/null)
 endif
 CRYSTAL_CONFIG_PATH := '$$ORIGIN/../share/crystal/src'
-ifndef BASE_CRYSTAL_VERSION
-	BASE_CRYSTAL_VERSION := $(shell $(CRYSTAL) env CRYSTAL_VERSION)
-endif
+
 ifndef CRYSTAL_VERSION
 	CRYSTAL_VERSION := $(shell cat src/VERSION)
 endif
@@ -86,11 +84,6 @@ ifeq ($(LLVM_VERSION),)
 	endif
 	LLVM_VERSION := $(if $(LLVM_CONFIG),$(shell "$(LLVM_CONFIG)" --version 2> /dev/null))
 endif
-
-# FIXME: Crystal docker images before 1.8 can't build a functional compiler
-# with MT because the bundled LLVM version is buggy (roughly LLVM < 15)
-# See https://github.com/crystal-lang/crystal/pull/16380
-supports_mt := $(if $(filter 1.8.0,$(shell printf "%s\n%s" "1.8.0" "$(BASE_CRYSTAL_VERSION)" | sort -V | tail -n1)),0,1)
 
 LLVM_EXT_DIR = src/llvm/ext
 LLVM_EXT_OBJ = $(LLVM_EXT_DIR)/llvm_ext.o
