@@ -769,7 +769,7 @@ module Crystal
               when Var
                 context.vars[node_exp.name].pointer
               when InstanceVar
-                instance_var_ptr context.type.remove_typedef, node_exp.name, llvm_self_ptr
+                instance_var_ptr context.type.remove_typedef, node_exp.name, llvm_self
               when ClassVar
                 # Make sure the class var is initializer before taking a pointer of it
                 if node_exp.var.initializer
@@ -1298,7 +1298,7 @@ module Crystal
       set_current_debug_location node if @debug.line_numbers?
       ptr = case target
             when InstanceVar
-              instance_var_ptr context.type, target.name, llvm_self_ptr
+              instance_var_ptr context.type, target.name, llvm_self
             when Global
               node.raise "BUG: there should be no use of global variables other than $~ and $?"
             when ClassVar
@@ -1478,7 +1478,7 @@ module Crystal
         if node.type.metaclass?
           @last = type_id(node.type)
         else
-          @last = downcast llvm_self_ptr, node.type, context.type, true
+          @last = downcast llvm_self, node.type, context.type, true
         end
       else
         node.raise "BUG: missing context var: #{node.name}"
@@ -1496,7 +1496,7 @@ module Crystal
     end
 
     def visit(node : InstanceVar)
-      read_instance_var node.type, context.type, node.name, llvm_self_ptr
+      read_instance_var node.type, context.type, node.name, llvm_self
     end
 
     def end_visit(node : ReadInstanceVar)
@@ -2116,10 +2116,6 @@ module Crystal
       else
         type_id(type.not_nil!)
       end
-    end
-
-    def llvm_self_ptr
-      llvm_self
     end
 
     def new_entry_block
