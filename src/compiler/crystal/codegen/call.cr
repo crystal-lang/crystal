@@ -252,11 +252,10 @@ class Crystal::CodeGenVisitor
   def codegen_direct_abi_call(call_arg_type, call_arg, abi_arg_type)
     if cast = abi_arg_type.cast
       final_value = alloca cast
-      final_value_casted = cast_to_void_pointer final_value
-      gep_call_arg = cast_to_void_pointer gep(llvm_type(call_arg_type), call_arg, 0, 0)
+      gep_call_arg = gep(llvm_type(call_arg_type), call_arg, 0, 0)
       size = @abi.size(abi_arg_type.type)
       align = @abi.align(abi_arg_type.type)
-      memcpy(final_value_casted, gep_call_arg, size_t(size), align, int1(0))
+      memcpy(final_value, gep_call_arg, size_t(size), align, int1(0))
       call_arg = load cast, final_value
     else
       # Keep same call arg
@@ -269,11 +268,9 @@ class Crystal::CodeGenVisitor
   def codegen_indirect_abi_call(call_arg_type, call_arg, abi_arg_type)
     final_value = alloca abi_arg_type.type
     if call_arg_type.passed_by_value?
-      final_value_casted = cast_to_void_pointer final_value
-      call_arg_casted = cast_to_void_pointer call_arg
       size = @abi.size(abi_arg_type.type)
       align = @abi.align(abi_arg_type.type)
-      memcpy(final_value_casted, call_arg_casted, size_t(size), align, int1(0))
+      memcpy(final_value, call_arg, size_t(size), align, int1(0))
     else
       # For types like i128 on MinGW-w64 the call argument isn't a pointer
       store call_arg, final_value
@@ -552,7 +549,7 @@ class Crystal::CodeGenVisitor
     external = target_def.try &.c_calling_convention?
 
     if external && (external.type.proc? || external.type.is_a?(NilableProcType))
-      fun_ptr = cast_to_void_pointer(@last)
+      fun_ptr = @last
       ctx_ptr = llvm_context.void_pointer.null
       return @last = make_fun(external.type, fun_ptr, ctx_ptr)
     end
@@ -565,19 +562,17 @@ class Crystal::CodeGenVisitor
         case abi_return.kind
         in .direct?
           if cast = abi_return.cast
-            cast1 = alloca cast
-            store @last, cast1
+            cast_value = alloca cast
+            store @last, cast_value
 
             if type.passed_by_value?
-              cast2 = cast_to_void_pointer(cast1)
               final_value = alloca abi_return.type
-              final_value_casted = cast_to_void_pointer final_value
               size = @abi.size(abi_return.type)
               align = @abi.align(abi_return.type)
-              memcpy(final_value_casted, cast2, size_t(size), align, int1(0))
+              memcpy(final_value, cast_value, size_t(size), align, int1(0))
               @last = final_value
             else
-              @last = load abi_return.type, cast1
+              @last = load abi_return.type, cast_value
             end
           end
         in .indirect?

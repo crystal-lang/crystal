@@ -80,7 +80,7 @@ class Crystal::CodeGenVisitor
             when "store_atomic"
               codegen_primitive_store_atomic call, node, target_def, call_args
             when "throw_info"
-              cast_to_void_pointer void_ptr_throwinfo
+              void_ptr_throwinfo
             when "va_arg"
               codegen_va_arg call, node, target_def, call_args
             else
@@ -888,9 +888,8 @@ class Crystal::CodeGenVisitor
   def codegen_primitive_pointer_realloc(node, target_def, call_args)
     type = context.type.remove_typedef.as(PointerInstanceType)
 
-    casted_ptr = cast_to_void_pointer(call_args[0])
     size = builder.mul call_args[1], int64(@llvm_typer.size_of(@llvm_typer.llvm_type(type.element_type)))
-    realloc casted_ptr, size
+    realloc call_args[0], size
   end
 
   def codegen_primitive_pointer_add(node, target_def, call_args)
@@ -1285,7 +1284,7 @@ class Crystal::CodeGenVisitor
 
   def check_c_fun(type, value)
     if type.proc?
-      make_fun(type, cast_to_void_pointer(value), llvm_context.void_pointer.null)
+      make_fun(type, value, llvm_context.void_pointer.null)
     else
       value
     end

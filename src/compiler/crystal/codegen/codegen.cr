@@ -815,9 +815,9 @@ module Crystal
       the_fun = check_main_fun fun_literal_name, the_fun
 
       set_current_debug_location(node) if @debug.line_numbers?
-      fun_ptr = cast_to_void_pointer(the_fun.func)
+      fun_ptr = the_fun.func
       if is_closure
-        ctx_ptr = cast_to_void_pointer(context.closure_ptr.not_nil!)
+        ctx_ptr = context.closure_ptr.not_nil!
       else
         ctx_ptr = llvm_context.void_pointer.null
       end
@@ -864,9 +864,9 @@ module Crystal
       last_fun = target_def_fun(node.call.target_def, owner)
 
       set_current_debug_location(node) if @debug.line_numbers?
-      fun_ptr = cast_to_void_pointer(last_fun.func)
+      fun_ptr = last_fun.func
       if call_self && !owner.metaclass? && !owner.is_a?(LibType)
-        ctx_ptr = cast_to_void_pointer(call_self)
+        ctx_ptr = call_self
       else
         ctx_ptr = llvm_context.void_pointer.null
       end
@@ -1663,9 +1663,9 @@ module Crystal
 
       if func = crystal_raise_cast_failed_fun
         call_args = [
-          cast_to_void_pointer(type_id_to_class_name(type_id)),
-          cast_to_void_pointer(build_string_constant(to_type.to_s)),
-          location ? cast_to_void_pointer(build_string_constant(location.expanded_location.to_s)) : llvm_context.void_pointer.null,
+          type_id_to_class_name(type_id),
+          build_string_constant(to_type.to_s),
+          location ? build_string_constant(location.expanded_location.to_s) : llvm_context.void_pointer.null,
         ] of LLVM::Value
 
         if (rescue_block = @rescue_block)
@@ -2554,7 +2554,6 @@ module Crystal
     end
 
     def memset(pointer, value, size)
-      pointer = cast_to_void_pointer pointer
       call c_memset_fun, [pointer, value, size, int1(0)]
     end
 

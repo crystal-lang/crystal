@@ -85,7 +85,7 @@ module Crystal
         if value_size < union_value_size
           # source value is smaller than destination union value,
           # zero the remaining bytes so we don't keep pointer references
-          pointer = gep(llvm_type(@program.int8), cast_to_void_pointer(union_value_ptr), size_t(value_size))
+          pointer = gep(llvm_type(@program.int8), union_value_ptr, size_t(value_size))
           memset(pointer, int8(0), size_t(union_value_size - value_size))
         end
       end
@@ -138,8 +138,8 @@ module Crystal
         @llvm_typer.size_of(to_value_type),
       }.min
       memcpy(
-        cast_to_void_pointer(union_value(to_llvm_type, union_pointer)),
-        cast_to_void_pointer(union_value(from_llvm_type, value)),
+        union_value(to_llvm_type, union_pointer),
+        union_value(from_llvm_type, value),
         size_t(size),
         align: @llvm_typer.align_of(to_value_type),
         src_align: @llvm_typer.align_of(from_value_type),
@@ -174,7 +174,7 @@ module Crystal
           # source union is smaller than destination union,
           # zero the remaining bytes so we don't keep pointer references
           value_ptr = union_value(struct_type, to_pointer)
-          pointer = gep(llvm_type(@program.int8), cast_to_void_pointer(value_ptr), size_t(from_size))
+          pointer = gep(llvm_type(@program.int8), value_ptr, size_t(from_size))
           memset(pointer, int8(0), size_t(to_size - from_size))
         end
       end
