@@ -92,11 +92,9 @@ class Crystal::CodeGenVisitor
       return string_attribute(attr.string_kind, attr.string_value)
     end
 
-    {% unless LibLLVM::IS_LT_120 %}
-      if attr.type?
-        return type_attribute(attr.enum_kind, @llvm_typer.copy_type(attr.type_value))
-      end
-    {% end %}
+    if attr.type?
+      return type_attribute(attr.enum_kind, @llvm_typer.copy_type(attr.type_value))
+    end
 
     # this should not happen, because only LLVM intrinsics use constant range
     # (list) attributes and Crystal defs do not
