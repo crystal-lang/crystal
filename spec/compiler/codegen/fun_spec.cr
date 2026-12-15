@@ -123,7 +123,7 @@ describe "Codegen: fun" do
         {% end %}
 
       function = main_mod.functions[name]
-      function.attributes.should contain(LLVM::Attribute::AlwaysInline)
+      function.has_attribute_at?(LLVM::AttributeIndex::FunctionIndex, :AlwaysInline).should be_true
       function.linkage.should eq(LLVM::Linkage::AvailableExternally)
       function.basic_blocks.empty?.should be_false
     end
@@ -151,7 +151,7 @@ describe "Codegen: fun" do
         {% end %}
 
       function = main_mod.functions[name]
-      function.attributes.should contain(LLVM::Attribute::AlwaysInline)
+      function.has_attribute_at?(LLVM::AttributeIndex::FunctionIndex, :AlwaysInline).should be_true
       function.linkage.should eq(LLVM::Linkage::AvailableExternally)
       function.basic_blocks.empty?.should be_false
     end
@@ -210,7 +210,7 @@ describe "Codegen: fun" do
 
         # the Factory.make method is declared with an inlineable body in the Consumer module
         function = consumer_mod.functions[factory_name]
-        function.attributes.should contain(LLVM::Attribute::AlwaysInline)
+        function.has_attribute_at?(LLVM::AttributeIndex::FunctionIndex, :AlwaysInline).should be_true
         function.linkage.should eq(LLVM::Linkage::AvailableExternally)
         function.basic_blocks.empty?.should be_false
 
