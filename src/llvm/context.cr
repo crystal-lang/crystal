@@ -124,19 +124,20 @@ class LLVM::Context
     Value.new LibLLVM.const_struct_in_context(self, (values.to_unsafe.as(LibLLVM::ValueRef*)), values.size, packed ? 1 : 0)
   end
 
-  @[Experimental("LLVM attributes do not have a wrapper type yet (#15772)")]
-  def enum_attribute(kind : AttributeKind, value : UInt64 = 0_u64)
-    LibLLVM.create_enum_attribute(self, kind, value)
+  def enum_attribute(kind : AttributeKind, value : UInt64 = 0_u64) : AttributeWrapper
+    AttributeWrapper.new LibLLVM.create_enum_attribute(self, kind, value)
   end
 
-  @[Experimental("LLVM attributes do not have a wrapper type yet (#15772)")]
-  def string_attribute(kind : String, value : String)
-    LibLLVM.create_string_attribute(self, kind, kind.bytesize, value, value.bytesize)
+  def string_attribute(kind : String, value : String) : AttributeWrapper
+    AttributeWrapper.new LibLLVM.create_string_attribute(self, kind, kind.bytesize, value, value.bytesize)
   end
 
-  @[Experimental("LLVM attributes do not have a wrapper type yet (#15772)")]
-  def type_attribute(kind : AttributeKind, value : Type)
-    LibLLVM.create_type_attribute(self, kind, value)
+  def type_attribute(kind : AttributeKind, value : Type) : AttributeWrapper
+    {% if LibLLVM.has_method?(:create_type_attribute) %}
+      AttributeWrapper.new LibLLVM.create_type_attribute(self, kind, value)
+    {% else %}
+      raise NotImplementedError.new("LLVM::Context#type_attribute")
+    {% end %}
   end
 
   def metadata_string(value : String) : Metadata

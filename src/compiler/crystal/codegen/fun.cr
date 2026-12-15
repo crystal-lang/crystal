@@ -83,33 +83,24 @@ class Crystal::CodeGenVisitor
     end
   end
 
-  # TODO: add LLVM attribute wrapper (#15772)
   private def copy_attribute(attr)
-    if LibLLVM.is_enum_attribute(attr) != 0
-      kind = LLVM::AttributeKind.new(LibLLVM.get_enum_attribute_kind(attr))
-      value = LibLLVM.get_enum_attribute_value(attr)
-      return enum_attribute(kind, value)
+    if attr.enum?
+      return enum_attribute(attr.enum_kind, attr.enum_value)
     end
 
-    if LibLLVM.is_string_attribute(attr) != 0
-      kind_ptr = LibLLVM.get_string_attribute_kind(attr, out kind_len)
-      kind = String.new(kind_ptr, kind_len)
-      value_ptr = LibLLVM.get_string_attribute_value(attr, out value_len)
-      value = String.new(value_ptr, value_len)
-      return string_attribute(kind, value)
+    if attr.string?
+      return string_attribute(attr.string_kind, attr.string_value)
     end
 
-    {% if LibLLVM.has_method?(:is_type_attribute) %}
-      if LibLLVM.is_type_attribute(attr) != 0
-        kind = LLVM::AttributeKind.new(LibLLVM.get_enum_attribute_kind(attr))
-        value = @llvm_typer.copy_type(LLVM::Type.new(LibLLVM.get_type_attribute_value(attr)))
-        return type_attribute(kind, value)
+    {% unless LibLLVM::IS_LT_120 %}
+      if attr.type?
+        return type_attribute(attr.enum_kind, @llvm_typer.copy_type(attr.type_value))
       end
     {% end %}
 
     # this should not happen, because only LLVM intrinsics use constant range
     # (list) attributes and Crystal defs do not
-    raise "BUG: unknown LLVM attribute kind #{LibLLVM.get_enum_attribute_kind(attr)}"
+    raise "BUG: unknown LLVM attribute kind #{attr.enum_kind}"
   end
 
   def codegen_fun(mangled_name, target_def, self_type, is_exported_fun = false, fun_module_info = type_module(self_type), is_fun_literal = false, is_closure = false)
