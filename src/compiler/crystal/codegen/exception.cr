@@ -149,7 +149,7 @@ class Crystal::CodeGenVisitor
           caught_exception = load exception_llvm_type, caught_exception_ptr
         else # wasm
           unwind_ex_obj = wasm_catch_exception catch_switch, "catch_target"
-          caught_exception = pointer_cast unwind_ex_obj, llvm_typer.type_id_pointer
+          caught_exception = unwind_ex_obj
 
           @catch_pad = old_catch_pad
         end
@@ -168,8 +168,7 @@ class Crystal::CodeGenVisitor
 
         # We call __crystal_get_exception to get the actual crystal `Exception` object.
         get_exception_fun = main_fun(GET_EXCEPTION_NAME)
-        get_exception_arg_type = get_exception_fun.type.params_types.first # Void* or LibUnwind::Exception*
-        get_exception_arg = pointer_cast(unwind_ex_obj, get_exception_arg_type)
+        get_exception_arg = unwind_ex_obj
 
         caught_exception_ptr = call get_exception_fun, [get_exception_arg]
         caught_exception = int2ptr caught_exception_ptr, llvm_typer.type_id_pointer
@@ -326,8 +325,7 @@ class Crystal::CodeGenVisitor
       # WASM also uses this path after leaving the catchpad: throwing the saved
       # object via invoke lets enclosing handlers in this function catch it.
       raise_fun = main_fun(RAISE_NAME)
-      raise_fun_arg_type = raise_fun.func.params.first.type # Void* or LibUnwind::Exception*
-      raise_fun_arg = pointer_cast(unwind_ex_obj.not_nil!, raise_fun_arg_type)
+      raise_fun_arg = unwind_ex_obj.not_nil!
 
       if rescue_block = @rescue_block
         invoke_out_block = new_block "invoke_out"
