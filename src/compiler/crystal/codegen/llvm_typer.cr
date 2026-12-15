@@ -51,7 +51,7 @@ module Crystal
 
       machine = program.target_machine
       @layout = machine.data_layout
-      @landing_pad_type = @llvm_context.struct([@llvm_context.void_pointer, @llvm_context.int32], "landing_pad")
+      @landing_pad_type = @llvm_context.struct([@llvm_context.pointer, @llvm_context.int32], "landing_pad")
     end
 
     getter llvm_context : LLVM::Context
@@ -63,7 +63,7 @@ module Crystal
     @proc_type : LLVM::Type?
 
     def proc_type
-      @proc_type ||= @structs["->"] ||= @llvm_context.struct [@llvm_context.void_pointer, @llvm_context.void_pointer], "->"
+      @proc_type ||= @structs["->"] ||= @llvm_context.struct [@llvm_context.pointer, @llvm_context.pointer], "->"
     end
 
     @nil_type : LLVM::Type?
@@ -488,7 +488,7 @@ module Crystal
 
     def closure_type(type : ProcInstanceType)
       arg_types = type.arg_types.map { |arg_type| llvm_type(arg_type) }
-      arg_types.insert(0, @llvm_context.void_pointer)
+      arg_types.insert(0, @llvm_context.pointer)
       LLVM::Type.function(arg_types, llvm_type(type.return_type))
     end
 
@@ -605,7 +605,7 @@ module Crystal
     @pointer_size : UInt64?
 
     def pointer_size
-      @pointer_size ||= size_of(@llvm_context.void_pointer)
+      @pointer_size ||= size_of(@llvm_context.pointer)
     end
   end
 end

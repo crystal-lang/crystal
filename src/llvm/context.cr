@@ -80,6 +80,7 @@ class LLVM::Context
     Type.new LibLLVM.pointer_type_in_context(self, address_space)
   end
 
+  @[Deprecated("Use `#pointer` instead")]
   def void_pointer(address_space = 0) : Type
     pointer(address_space)
   end

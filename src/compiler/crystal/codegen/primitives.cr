@@ -1140,7 +1140,7 @@ class Crystal::CodeGenVisitor
     ctx_is_null_block = new_block "ctx_is_null"
     ctx_is_not_null_block = new_block "ctx_is_not_null"
 
-    ctx_is_null = equal? ctx_ptr, llvm_context.void_pointer.null
+    ctx_is_null = equal? ctx_ptr, llvm_context.pointer.null
     cond ctx_is_null, ctx_is_null_block, ctx_is_not_null_block
 
     Phi.open(self, node, @needs_value) do |phi|
@@ -1291,7 +1291,7 @@ class Crystal::CodeGenVisitor
 
   def check_c_fun(type, value)
     if type.proc?
-      make_fun(type, cast_to_void_pointer(value), llvm_context.void_pointer.null)
+      make_fun(type, cast_to_void_pointer(value), llvm_context.pointer.null)
     else
       value
     end
@@ -1484,20 +1484,20 @@ class Crystal::CodeGenVisitor
     end
 
     type_descriptor = llvm_context.struct([
-      llvm_context.void_pointer.pointer,
-      llvm_context.void_pointer,
+      llvm_context.pointer,
+      llvm_context.pointer,
       llvm_context.int8.array(6),
     ])
 
     if !@main_mod.globals[void_ptr_type_descriptor_name]?
-      base_type_descriptor = external_constant(llvm_context.void_pointer, "\u{1}??_7type_info@@6B@")
+      base_type_descriptor = external_constant(llvm_context.pointer, "\u{1}??_7type_info@@6B@")
 
       # .PEAX is void*
       void_ptr_type_descriptor = @main_mod.globals.add(
         type_descriptor, void_ptr_type_descriptor_name)
       void_ptr_type_descriptor.initializer = llvm_context.const_struct [
         base_type_descriptor,
-        llvm_context.void_pointer.null,
+        llvm_context.pointer.null,
         llvm_context.const_string(".PEAX"),
       ]
     end

@@ -350,7 +350,7 @@ class Crystal::CodeGenVisitor
     llvm_return_type = target_def.llvm_intrinsic? ? llvm_intrinsic_return_type(target_def.type) : llvm_return_type(target_def.type)
 
     if is_closure
-      llvm_args_types.insert(0, llvm_context.void_pointer)
+      llvm_args_types.insert(0, llvm_context.pointer)
       offset = 1
     else
       offset = 0
@@ -662,7 +662,7 @@ class Crystal::CodeGenVisitor
 
           if fun_proc
             fun_ptr = cast_to_void_pointer(value)
-            value = make_fun(var_type, fun_ptr, llvm_context.void_pointer.null)
+            value = make_fun(var_type, fun_ptr, llvm_context.pointer.null)
           end
 
           context.vars[arg.name] = LLVMVar.new(pointer, var_type)

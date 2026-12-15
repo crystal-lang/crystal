@@ -205,7 +205,7 @@ class Crystal::CodeGenVisitor
             else
               # Def argument might be missing if it's a variadic call
               if arg.type.nil_type?
-                call_arg = llvm_context.void_pointer.null
+                call_arg = llvm_context.pointer.null
               end
             end
           end
@@ -553,7 +553,7 @@ class Crystal::CodeGenVisitor
 
     if external && (external.type.proc? || external.type.is_a?(NilableProcType))
       fun_ptr = cast_to_void_pointer(@last)
-      ctx_ptr = llvm_context.void_pointer.null
+      ctx_ptr = llvm_context.pointer.null
       return @last = make_fun(external.type, fun_ptr, ctx_ptr)
     end
 
