@@ -41,10 +41,6 @@ struct LLVM::TypeAttribute
   end
 
   def value : Type
-    {% if LibLLVM.has_method?(:get_type_attribute_value) %}
-      Type.new LibLLVM.get_type_attribute_value(self)
-    {% else %}
-      raise NotImplementedError.new("LLVM::TypeAttribute#value")
-    {% end %}
+    Type.new LibLLVM.get_type_attribute_value(self)
   end
 end

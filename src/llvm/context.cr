@@ -125,11 +125,7 @@ class LLVM::Context
   end
 
   def type_attribute(kind : AttributeKind, value : Type) : TypeAttribute
-    {% if LibLLVM.has_method?(:create_type_attribute) %}
-      TypeAttribute.new LibLLVM.create_type_attribute(self, kind, value)
-    {% else %}
-      raise NotImplementedError.new("LLVM::Context#type_attribute")
-    {% end %}
+    TypeAttribute.new LibLLVM.create_type_attribute(self, kind, value)
   end
 
   def metadata_string(value : String) : Metadata
