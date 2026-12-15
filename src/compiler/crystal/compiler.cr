@@ -436,9 +436,7 @@ module Crystal
 
       @progress_tracker.stage("Codegen (bc+obj)") do
         optimize llvm_mod, target_machine unless @optimization_mode.o0?
-
-        emit_filename = emit_base_filename || output_filename
-        unit.emit(@emit_targets | EmitTarget::OBJ, emit_filename, from_cache: false)
+        unit.emit(@emit_targets | EmitTarget::OBJ, emit_base_filename, output_filename, from_cache: false)
       end
 
       object_names = [output_filename]
@@ -960,16 +958,16 @@ module Crystal
         llvm_mod.print_to_file ll_name if compiler.dump_ll?
       end
 
-      def emit(emit_targets : EmitTarget, output_filename, *, from_cache = true)
-        filename = output_filename
+      def emit(emit_targets : EmitTarget, emit_base_filename, object_filename = nil, *, from_cache = true)
+        emit_filename = emit_base_filename || object_filename
 
         if emit_targets.asm?
-          filename = "#{output_filename}.s"
+          filename = "#{emit_filename}.s"
           compiler.target_machine.emit_asm_to_file llvm_mod, filename
         end
 
         if emit_targets.llvm_bc?
-          filename = "#{output_filename}.bc"
+          filename = "#{emit_filename}.bc"
           if from_cache
             FileUtils.cp(bc_name, filename)
           else
@@ -978,12 +976,12 @@ module Crystal
         end
 
         if emit_targets.llvm_ir?
-          filename = "#{output_filename}.ll"
+          filename = "#{emit_filename}.ll"
           llvm_mod.print_to_file filename
         end
 
         if emit_targets.obj?
-          filename = "#{output_filename}#{@object_extension}"
+          filename = object_filename || "#{emit_filename}#{@object_extension}"
           if from_cache
             FileUtils.cp(object_name, filename)
           else

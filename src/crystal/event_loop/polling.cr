@@ -108,6 +108,20 @@ abstract class Crystal::EventLoop::Polling < Crystal::EventLoop
     raise "BUG: #{event.fiber} called sleep but was manually resumed before the timer expired!"
   end
 
+  def timeout(deadline : Time::Instant, token : Fiber::CancelationToken) : Bool
+    # allocate *event* in GC HEAP as it may outlive this function
+    event = Pointer(Event).malloc
+    event.value.initialize(:timeout, Fiber.current)
+    event.value.wake_at = deadline
+    event.value.cancelation_token = token
+    add_timer(event)
+
+    Fiber.suspend
+
+    delete_timer(event) unless event.value.timed_out?
+    event.value.timed_out?
+  end
+
   def create_timeout_event(fiber : Fiber) : FiberEvent
     FiberEvent.new(:select_timeout, fiber)
   end
@@ -595,6 +609,9 @@ abstract class Crystal::EventLoop::Polling < Crystal::EventLoop
       return unless select_action = event.value.timeout_select_action
       return unless select_action.time_expired?
       event.value.wake_at = nil
+    when .timeout?
+      return unless fiber.try_cancel?(event.value.cancelation_token)
+      event.value.timed_out!
     when .sleep?
       event.value.timed_out!
     else
