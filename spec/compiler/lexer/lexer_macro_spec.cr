@@ -247,6 +247,25 @@ describe "Lexer macro" do
     end
   end
 
+  [
+    %(foo{begin; 1; end}),
+    %(foo{case 1; when 1; 2; end}),
+    %(foo{|x| begin; 1; end}),
+    %("\#{begin; 1; end}"),
+    %({begin: 1, end: 2}),
+    %({select: 1}),
+    %({struct: 1}),
+    %(x={select: 1}),
+    %(foo(select: 1)),
+    %(%q(\#{begin})),
+    %(%w(\#{begin})),
+    %(<<-'EOS'\n\#{begin}\nEOS\n),
+  ].each do |code|
+    it "lexes macro with keyword right after curly brace: #{code} (#17929)" do
+      assert_lexes_macro_literal code
+    end
+  end
+
   it "reaches end" do
     lexer = Lexer.new(%(fail))
 

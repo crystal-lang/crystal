@@ -243,5 +243,17 @@ module Crystal
     def llvm_closure_type(type)
       llvm_typer.closure_type(type.as(ProcInstanceType))
     end
+
+    def enum_attribute(kind : LLVM::AttributeKind, value : UInt64 = 0_u64)
+      llvm_context.enum_attribute(kind, value)
+    end
+
+    def string_attribute(kind : String, value : String)
+      llvm_context.string_attribute(kind, value)
+    end
+
+    def type_attribute(kind : LLVM::AttributeKind, value : LLVM::Type)
+      llvm_context.type_attribute(kind, value)
+    end
   end
 end

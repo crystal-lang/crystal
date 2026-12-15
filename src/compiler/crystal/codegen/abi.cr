@@ -106,6 +106,8 @@ abstract class Crystal::ABI
     getter type : LLVM::Type
     getter cast : LLVM::Type?
     getter pad : Nil
+
+    # FIXME: use `LLVM::AttributeKind` or a full wrapper type instead (#15772)
     getter attr : LLVM::Attribute?
 
     def self.direct(type, cast = nil, pad = nil, attr = nil)

@@ -551,7 +551,7 @@ class Crystal::Repl::Interpreter
       raise "OH NO, size to clear DEF is: #{ %size_to_clear }"
     end
 
-    stack.clear(%size_to_clear)
+    stack_clear(%size_to_clear)
 
     @call_stack[-1] = @call_stack.last.copy_with(
       ip: ip,
@@ -712,8 +712,9 @@ class Crystal::Repl::Interpreter
       stack_bottom = %call_frame.stack_bottom
       stack = %call_frame.stack
 
-      # Ccopy the return value
-      stack_move_from(%old_stack - {{size}}, {{size}})
+      # Copy the return value
+      %size = {{size}}
+      stack_move_from(%old_stack - %size, %size) unless %size == 0
 
       # TODO: clean up stack
     end
@@ -1018,20 +1019,43 @@ class Crystal::Repl::Interpreter
     (stack - {{size}}).copy_to({{pointer}}, {{size}})
   end
 
-  private macro stack_move_to(pointer, size)
+  # Specialize scalar copies so LLVM can inline the copy and stack clearing.
+  private macro stack_move_to(pointer, size, specialize = true)
     %size = {{size}}
-    %aligned_size = align(%size)
-    (stack - %aligned_size).copy_to({{pointer}}, %size)
-    stack_shrink_by(%aligned_size)
+    {% if specialize && !size.is_a?(NumberLiteral) %}
+      case %size
+      {% for bytes in [1, 2, 4, 8] %}
+      when {{bytes}}
+        stack_move_to({{pointer}}, {{bytes}})
+      {% end %}
+      else
+        stack_move_to({{pointer}}, %size, specialize: false)
+      end
+    {% else %}
+      %aligned_size = align(%size)
+      (stack - %aligned_size).copy_to({{pointer}}, %size)
+      stack_shrink_by(%aligned_size)
+    {% end %}
   end
 
-  private macro stack_move_from(pointer, size)
+  # Specialize scalar copies so LLVM can inline the copy and stack clearing.
+  private macro stack_move_from(pointer, size, specialize = true)
     %size = {{size}}
-    %aligned_size = align(%size)
-
-    stack.copy_from({{pointer}}, %size)
-    stack += %size
-    stack_grow_by(%aligned_size - %size)
+    {% if specialize && !size.is_a?(NumberLiteral) %}
+      case %size
+      {% for bytes in [1, 2, 4, 8] %}
+      when {{bytes}}
+        stack_move_from({{pointer}}, {{bytes}})
+      {% end %}
+      else
+        stack_move_from({{pointer}}, %size, specialize: false)
+      end
+    {% else %}
+      %aligned_size = align(%size)
+      stack.copy_from({{pointer}}, %size)
+      stack += %size
+      stack_grow_by(%aligned_size - %size)
+    {% end %}
   end
 
   private macro stack_grow_by(size)
@@ -1045,8 +1069,8 @@ class Crystal::Repl::Interpreter
   end
 
   private macro stack_clear(size)
-    # TODO: clearing the stack after every step is very slow!
-    stack.clear({{size}})
+    %clear_size = {{size}}
+    stack.clear(%clear_size) unless %clear_size == 0
   end
 
   def aligned_sizeof_type(type : Type) : Int32
