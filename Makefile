@@ -85,10 +85,6 @@ ifeq ($(LLVM_VERSION),)
 	LLVM_VERSION := $(if $(LLVM_CONFIG),$(shell "$(LLVM_CONFIG)" --version 2> /dev/null))
 endif
 
-LLVM_EXT_DIR = src/llvm/ext
-LLVM_EXT_OBJ = $(LLVM_EXT_DIR)/llvm_ext.o
-CXXFLAGS     += $(if $(debug),-g -O0)
-
 # MSYS2 support (native Windows should use `Makefile.win` instead)
 ifeq ($(OS),Windows_NT)
 EXE     := .exe
@@ -112,13 +108,6 @@ ifeq ($(or $(TERM),$(TERM),dumb),dumb)
   colorize = $(shell printf "%s" "$1" >&2)
 else
   colorize = $(shell printf "\033[33m%s\033[0m\n" "$1" >&2)
-endif
-
-DEPS = $(LLVM_EXT_OBJ)
-ifneq ($(LLVM_VERSION),)
-  ifeq ($(shell test $(firstword $(subst ., ,$(LLVM_VERSION))) -ge 18; echo $$?),0)
-    DEPS =
-  endif
 endif
 
 check_llvm_config = $(eval \
@@ -198,9 +187,8 @@ build: crystal manpages
 manpage: ## Build the manpages
 manpages: $(manpages_gz)
 
-.PHONY: deps llvm_ext
-deps: $(DEPS) ## Build dependencies
-llvm_ext: $(LLVM_EXT_OBJ)
+.PHONY: deps
+deps: # Build dependencies (no-op)
 
 .PHONY: format
 format: ## Format sources
@@ -225,7 +213,6 @@ install_compiler: $(O)/$(CRYSTAL_BIN)
 
 	$(INSTALL) -d -m 0755 $(DESTDIR)$(DATADIR)/crystal
 	cp -R -p $(if $(deref_symlinks),-L,-P) src "$(DESTDIR)$(DATADIR)/crystal/src"
-	rm -rf "$(DESTDIR)$(DATADIR)/crystal/$(LLVM_EXT_OBJ)" # Don't install llvm_ext.o
 
 	$(INSTALL) -d -m 0755 "$(DESTDIR)$(DATADIR)/licenses/crystal/"
 	$(INSTALL) -m 644 LICENSE "$(DESTDIR)$(DATADIR)/licenses/crystal/LICENSE"
@@ -280,45 +267,41 @@ uninstall_docs: ## Uninstall docs from DESTDIR
 	rm -rf "$(DESTDIR)$(DOCDIR)/docs"
 	rm -rf "$(DESTDIR)$(DOCDIR)/examples"
 
-$(O)/all_spec$(EXE): $(DEPS) $(SOURCES) $(SPEC_SOURCES)
+$(O)/all_spec$(EXE): $(SOURCES) $(SPEC_SOURCES)
 	$(call check_llvm_config)
 	@mkdir -p $(O)
 	$(EXPORT_CC) $(EXPORTS) ./bin/crystal build $(FLAGS) $(SPEC_WARNINGS_OFF) -o $@ spec/all_spec.cr
 
-$(O)/std_spec$(EXE): $(DEPS) $(SOURCES) $(SPEC_SOURCES)
+$(O)/std_spec$(EXE): $(SOURCES) $(SPEC_SOURCES)
 	$(call check_llvm_config)
 	@mkdir -p $(O)
 	$(EXPORT_CC) ./bin/crystal build $(FLAGS) $(SPEC_WARNINGS_OFF) -o $@ spec/std_spec.cr
 
-$(O)/compiler_spec$(EXE): $(DEPS) $(SOURCES) $(SPEC_SOURCES)
+$(O)/compiler_spec$(EXE): $(SOURCES) $(SPEC_SOURCES)
 	$(call check_llvm_config)
 	@mkdir -p $(O)
 	$(EXPORT_CC) $(EXPORTS) ./bin/crystal build $(FLAGS) $(COMPILER_FLAGS) $(SPEC_WARNINGS_OFF) -o $@ spec/compiler_spec.cr --release
 
-$(O)/primitives_spec$(EXE): $(O)/$(CRYSTAL_BIN) $(DEPS) $(SOURCES) $(SPEC_SOURCES)
+$(O)/primitives_spec$(EXE): $(O)/$(CRYSTAL_BIN) $(SOURCES) $(SPEC_SOURCES)
 	@mkdir -p $(O)
 	$(EXPORT_CC) ./bin/crystal build $(FLAGS) $(SPEC_WARNINGS_OFF) -o $@ spec/primitives_spec.cr
 
-$(O)/cli_spec$(EXE): $(O)/$(CRYSTAL_BIN) $(DEPS) $(SOURCES) $(SPEC_SOURCES)
+$(O)/cli_spec$(EXE): $(O)/$(CRYSTAL_BIN) $(SOURCES) $(SPEC_SOURCES)
 	@mkdir -p $(O)
 	$(EXPORT_CC) ./bin/crystal build $(FLAGS) $(SPEC_WARNINGS_OFF) -o $@ spec/cli_spec.cr
 
-$(O)/interpreter_spec$(EXE): $(DEPS) $(SOURCES) $(SPEC_SOURCES)
+$(O)/interpreter_spec$(EXE): $(SOURCES) $(SPEC_SOURCES)
 	$(eval interpreter=1)
 	@mkdir -p $(O)
 	$(EXPORT_CC) ./bin/crystal build $(FLAGS) $(COMPILER_FLAGS) $(SPEC_WARNINGS_OFF) -o $@ spec/compiler/interpreter_spec.cr
 
-$(O)/$(CRYSTAL_BIN): $(DEPS) $(SOURCES)
+$(O)/$(CRYSTAL_BIN): $(SOURCES)
 	$(call check_llvm_config)
 	@mkdir -p $(O)
 	$(EXPORTS) $(EXPORTS_BUILD) ./bin/crystal build $(FLAGS) $(COMPILER_FLAGS) -o $(if $(WINDOWS),$(O)/crystal-next.exe,$@) src/compiler/crystal.cr
 	@# NOTE: on MSYS2 it is not possible to overwrite a running program, so the compiler must be first built with
 	@# a different filename and then moved to the final destination.
 	$(if $(WINDOWS),mv $(O)/crystal-next.exe $@)
-
-$(LLVM_EXT_OBJ): $(LLVM_EXT_DIR)/llvm_ext.cc
-	$(call check_llvm_config)
-	$(CXX) -c $(CXXFLAGS) -o $@ $< $(if $(LLVM_CONFIG),$(shell $(LLVM_CONFIG) --cxxflags))
 
 $(O)/crystal-pu$(EXE): spec/support/process-utils.cr $(SOURCES)
 	@mkdir -p $(O)
@@ -334,7 +317,6 @@ man/%.1: doc/man/%.adoc
 
 .PHONY: clean
 clean: clean_crystal clean_man ## Clean up built directories and files
-	rm -rf $(LLVM_EXT_OBJ)
 
 .PHONY: clean_crystal
 clean_crystal: ## Clean up crystal built files

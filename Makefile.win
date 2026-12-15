@@ -84,10 +84,6 @@ LLVM_VERSION := $(if $(LLVM_CONFIG),$(shell "$(LLVM_CONFIG)" --version))
 endif
 LLVM_HOST_TARGET ?= $(if $(LLVM_CONFIG),$(shell $(LLVM_CONFIG) --host-target))
 
-LLVM_EXT_DIR = src\llvm\ext
-LLVM_EXT_OBJ = $(LLVM_EXT_DIR)\llvm_ext.obj
-CXXFLAGS     += $(if $(static),$(if $(debug),/MTd /Od ,/MT ),$(if $(debug),/MDd /Od ,/MD ))
-
 prefix  ?= $(or $(ProgramW6432),$(ProgramFiles))\crystal
 BINDIR  ?= $(prefix)
 LIBDIR  ?= $(prefix)\lib
@@ -95,13 +91,6 @@ SRCDIR  ?= $(prefix)\src
 DATADIR ?= $(prefix)
 
 colorize = $(info $1)
-
-DEPS = $(LLVM_EXT_OBJ)
-ifneq ($(LLVM_VERSION),)
-  ifeq ($(shell if $(firstword $(subst ., ,$(LLVM_VERSION))) GEQ 18 echo 0),0)
-    DEPS =
-  endif
-endif
 
 check_llvm_config = $(eval \
 	check_llvm_config := $(if $(LLVM_VERSION), \
@@ -166,9 +155,8 @@ build: release := 1
 build: crystal
 # bake-format on
 
-.PHONY: deps llvm_ext
-deps: $(DEPS) ## Build dependencies
-llvm_ext: $(LLVM_EXT_OBJ)
+.PHONY: deps
+deps: # Build dependencies (no-op)
 
 .PHONY: format
 format: ## Format sources
@@ -190,7 +178,6 @@ install_compiler: $(O)\crystal.exe
 
 	$(call MKDIR,"$(DATADIR)")
 	$(call INSTALLDIR,src,"$(DATADIR)\src")
-	$(call RM,"$(DATADIR)\$(LLVM_EXT_OBJ)")
 
 	$(call INSTALL,LICENSE,"$(DATADIR)\LICENSE.txt")
 
@@ -217,37 +204,37 @@ uninstall_docs: ## Uninstall docs from prefix
 	$(call RMDIR,"$(DATADIR)\docs")
 	$(call RMDIR,"$(DATADIR)\examples")
 
-$(O)\all_spec.exe: $(DEPS) $(SOURCES) $(SPEC_SOURCES)
+$(O)\all_spec.exe: $(SOURCES) $(SPEC_SOURCES)
 	$(call check_llvm_config)
 	@$(call MKDIR,"$(O)")
 	$(call export_vars)
 	.\bin\crystal build $(FLAGS) $(SPEC_WARNINGS_OFF) -o "$@" spec\all_spec.cr
 
-$(O)\std_spec.exe: $(DEPS) $(SOURCES) $(SPEC_SOURCES)
+$(O)\std_spec.exe: $(SOURCES) $(SPEC_SOURCES)
 	$(call check_llvm_config)
 	@$(call MKDIR,"$(O)")
 	.\bin\crystal build $(FLAGS) $(SPEC_WARNINGS_OFF) -o "$@" spec\std_spec.cr
 
-$(O)\compiler_spec.exe: $(DEPS) $(SOURCES) $(SPEC_SOURCES)
+$(O)\compiler_spec.exe: $(SOURCES) $(SPEC_SOURCES)
 	$(call check_llvm_config)
 	@$(call MKDIR,"$(O)")
 	$(call export_vars)
 	.\bin\crystal build $(FLAGS) $(COMPILER_FLAGS) $(SPEC_WARNINGS_OFF) -o "$@" spec\compiler_spec.cr --release
 
-$(O)\primitives_spec.exe: $(O)\crystal.exe $(DEPS) $(SOURCES) $(SPEC_SOURCES)
+$(O)\primitives_spec.exe: $(O)\crystal.exe $(SOURCES) $(SPEC_SOURCES)
 	@$(call MKDIR,"$(O)")
 	.\bin\crystal build $(FLAGS) $(SPEC_WARNINGS_OFF) -o "$@" spec\primitives_spec.cr
 
-$(O)\cli_spec.exe: $(O)\crystal.exe $(DEPS) $(SOURCES) $(SPEC_SOURCES)
+$(O)\cli_spec.exe: $(O)\crystal.exe $(SOURCES) $(SPEC_SOURCES)
 	@$(call MKDIR,"$(O)")
 	.\bin\crystal build $(FLAGS) $(SPEC_WARNINGS_OFF) -o "$@" spec\cli_spec.cr
 
-$(O)\interpreter_spec: $(DEPS) $(SOURCES) $(SPEC_SOURCES)
+$(O)\interpreter_spec: $(SOURCES) $(SPEC_SOURCES)
 	$(eval interpreter=1)
 	@$(call MKDIR, "$(O)")
 	.\bin\crystal build $(FLAGS) $(COMPILER_FLAGS)  $(SPEC_WARNINGS_OFF) -o $@ spec\compiler\interpreter_spec.cr
 
-$(O)\crystal.exe: $(DEPS) $(SOURCES) $(O)\crystal.res
+$(O)\crystal.exe: $(SOURCES) $(O)\crystal.res
 	$(call check_llvm_config)
 	@$(call MKDIR,"$(O)")
 	$(call export_vars)
@@ -264,14 +251,6 @@ $(O)\crystal.rc: $(MAKEFILE_LIST)
 	@$(call MKDIR,"$(O)")
 	$(MAKE) -s -f $(MAKEFILE_LIST) rc > "$@"
 
-$(LLVM_EXT_OBJ): $(LLVM_EXT_DIR)\llvm_ext.cc
-	$(call check_llvm_config)
-	@rem Disable some harmless warnings:
-	@rem - warning C4244: 'initializing': conversion from '_Ty' to '_Ty2', possible loss of data
-	@rem - warning C4530: C++ exception handler used, but unwind semantics are not enabled. Specify /EHsc
-	@rem - warning C4624: '...': destructor was implicitly defined as deleted
-	$(CXX) /nologo /c $(CXXFLAGS) /WX /wd4244 /wd4624 /wd4530 "/Fo$@" "$<" $(if $(LLVM_CONFIG),$(shell $(LLVM_CONFIG) --cxxflags))
-
 $(O)\crystal-pu.exe: spec\support\process-utils.cr $(SOURCES)
 	@$(call MKDIR,"$(O)")
 	$(call export_vars)
@@ -279,7 +258,6 @@ $(O)\crystal-pu.exe: spec\support\process-utils.cr $(SOURCES)
 
 .PHONY: clean
 clean: clean_crystal ## Clean up built directories and files
-	$(call RM,"$(LLVM_EXT_OBJ)")
 
 .PHONY: clean_crystal
 clean_crystal: ## Clean up crystal built files
