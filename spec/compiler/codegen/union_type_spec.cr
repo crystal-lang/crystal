@@ -259,11 +259,7 @@ describe "Code gen: union type" do
       CRYSTAL
 
     str = mod.to_s
-    {% if LibLLVM::IS_LT_150 %}
-      str.should match(/store i512 1, i512\* %\d+, align 8/)
-    {% else %}
-      str.should match(/store i512 1, ptr %\d+, align 8/)
-    {% end %}
+    str.should match(/store i512 1, ptr %\d+, align 8/)
 
     # an i512 store defaults to 16-byte alignment, which is undefined behavior
     # as it overestimates the actual alignment of `x`'s data field (x86 in
