@@ -1556,14 +1556,14 @@ module Crystal
         if obj_type.nil_type?
           @last = llvm_type(to_type).null
         else
-          @last = cast_to last_value, to_type
+          @last = last_value
         end
       elsif obj_type.pointer?
         # Special case: for `ptr.as(Nil)` there's no bitcast involved
         if to_type.nil_type?
           @last = llvm_nil
         else
-          @last = cast_to last_value, to_type
+          @last = last_value
         end
       else
         resulting_type = node.type
@@ -2119,18 +2119,7 @@ module Crystal
     end
 
     def llvm_self_ptr
-      type = context.type
-      if type.is_a?(VirtualType)
-        if type.struct?
-          # A virtual struct doesn't need a cast to a more generic pointer
-          # (it's the union already)
-          llvm_self
-        else
-          cast_to llvm_self, type.base_type
-        end
-      else
-        llvm_self
-      end
+      llvm_self
     end
 
     def new_entry_block
@@ -2657,7 +2646,6 @@ module Crystal
           end
         else
           target_type = type.base_type
-          pointer = cast_to pointer, target_type
         end
       end
 

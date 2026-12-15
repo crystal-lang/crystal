@@ -99,7 +99,7 @@ class Crystal::CodeGenVisitor
   end
 
   def assign_distinct(target_pointer, target_type : ReferenceUnionType, value_type : Type, value)
-    store cast_to(value, target_type), target_pointer
+    store value, target_pointer
   end
 
   def assign_distinct(target_pointer, target_type : NilableReferenceUnionType, value_type : Type, value)
@@ -202,7 +202,7 @@ class Crystal::CodeGenVisitor
   end
 
   def assign_distinct(target_pointer, target_type : VirtualType, value_type : Type, value)
-    store cast_to(value, target_type), target_pointer
+    store value, target_pointer
   end
 
   def assign_distinct(target_pointer, target_type : VirtualMetaclassType, value_type : MetaclassType | GenericClassInstanceMetaclassType | GenericModuleInstanceMetaclassType | VirtualMetaclassType, value)
@@ -318,11 +318,11 @@ class Crystal::CodeGenVisitor
   end
 
   def downcast_distinct(value, to_type : NonGenericClassType | GenericClassInstanceType, from_type : VirtualType)
-    cast_to value, to_type
+    value
   end
 
   def downcast_distinct(value, to_type : VirtualType, from_type : NilableType)
-    cast_to value, to_type
+    value
   end
 
   def downcast_distinct(value, to_type : Type, from_type : NilableType)
@@ -351,7 +351,7 @@ class Crystal::CodeGenVisitor
   end
 
   def downcast_distinct(value, to_type : Type, from_type : ReferenceUnionType)
-    cast_to value, to_type
+    value
   end
 
   def downcast_distinct(value, to_type : VirtualType, from_type : NilableReferenceUnionType)
@@ -363,11 +363,11 @@ class Crystal::CodeGenVisitor
   end
 
   def downcast_distinct(value, to_type : NilableType, from_type : NilableReferenceUnionType)
-    cast_to value, to_type
+    value
   end
 
   def downcast_distinct(value, to_type : Type, from_type : NilableReferenceUnionType)
-    cast_to value, to_type
+    value
   end
 
   def downcast_distinct(value, to_type : MixedUnionType, from_type : MixedUnionType)
@@ -538,7 +538,7 @@ class Crystal::CodeGenVisitor
   end
 
   def upcast_distinct(value, to_type : VirtualType, from_type)
-    cast_to value, to_type
+    value
   end
 
   def upcast_distinct(value, to_type : NilableType, from_type : NilType?)
@@ -554,7 +554,7 @@ class Crystal::CodeGenVisitor
   end
 
   def upcast_distinct(value, to_type : NilableReferenceUnionType, from_type : Type)
-    cast_to value, to_type
+    value
   end
 
   def upcast_distinct(value, to_type : NilableProcType, from_type : NilType)
@@ -570,7 +570,7 @@ class Crystal::CodeGenVisitor
   end
 
   def upcast_distinct(value, to_type : ReferenceUnionType, from_type)
-    cast_to value, to_type
+    value
   end
 
   def upcast_distinct(value, to_type : MixedUnionType, from_type : MixedUnionType)
@@ -669,7 +669,7 @@ class Crystal::CodeGenVisitor
   end
 
   def upcast_distinct(value, to_type : GenericClassInstanceType, from_type : Type)
-    cast_to value, to_type
+    value
   end
 
   def upcast_distinct(value, to_type : Type, from_type : Type)

@@ -220,10 +220,6 @@ module Crystal
       end
     end
 
-    def cast_to(value : LLVM::ValueMethods, type : Type)
-      value
-    end
-
     def cast_to_pointer(value : LLVM::ValueMethods, type : Type)
       value
     end
