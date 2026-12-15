@@ -1554,7 +1554,7 @@ module Crystal
 
       if to_type.pointer?
         if obj_type.nil_type?
-          @last = llvm_type(to_type).null
+          @last = llvm_context.pointer.null
         else
           @last = last_value
         end

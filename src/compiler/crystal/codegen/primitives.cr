@@ -935,7 +935,7 @@ class Crystal::CodeGenVisitor
 
     # Check assigning nil to a field of type pointer or Proc
     if node.type.nil_type? && (field_type.pointer? || field_type.proc?)
-      call_arg = llvm_c_type(field_type).null
+      call_arg = llvm_context.pointer.null
     elsif field_type.proc?
       call_arg = check_proc_is_not_closure(call_arg, field_type)
     end

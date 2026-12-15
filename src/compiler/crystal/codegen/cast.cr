@@ -535,7 +535,7 @@ class Crystal::CodeGenVisitor
   end
 
   def upcast_distinct(value, to_type : NilableType, from_type : NilType?)
-    llvm_type(to_type).null
+    llvm_context.pointer.null
   end
 
   def upcast_distinct(value, to_type : NilableType, from_type : Type)
@@ -543,7 +543,7 @@ class Crystal::CodeGenVisitor
   end
 
   def upcast_distinct(value, to_type : NilableReferenceUnionType, from_type : NilType?)
-    llvm_type(to_type).null
+    llvm_context.pointer.null
   end
 
   def upcast_distinct(value, to_type : NilableReferenceUnionType, from_type : Type)

@@ -198,7 +198,7 @@ class Crystal::CodeGenVisitor
 
           if def_arg && arg.type.nil_type? && (def_arg.type.pointer? || def_arg.type.proc?)
             # Nil to pointer
-            call_arg = llvm_c_type(def_arg.type).null
+            call_arg = llvm_context.pointer.null
           else
             if def_arg
               call_arg = downcast(call_arg, def_arg.type, arg.type, true)
