@@ -2640,7 +2640,7 @@ module Crystal
             # For a struct we need to cast the second part of the union to the base type
             value_ptr = union_value(llvm_type(actual_type), pointer)
             target_type = type.base_type
-            pointer = cast_to_pointer value_ptr, target_type
+            pointer = value_ptr
           else
             # Nothing, there's only one subclass so it's the struct already
           end

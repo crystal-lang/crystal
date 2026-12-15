@@ -135,9 +135,8 @@ class Crystal::CodeGenVisitor
         position_at_end matches_label
 
         # Store value
-        casted_value = cast_to_pointer(union_value_ptr, type_needing_cast)
         compatible_ptr = alloca llvm_compatible_type
-        assign(compatible_ptr, compatible_type, type_needing_cast, casted_value)
+        assign(compatible_ptr, compatible_type, type_needing_cast, union_value_ptr)
         store_in_union target_type, target_pointer, compatible_type, load(llvm_compatible_type, compatible_ptr)
         br exit_label
 
@@ -197,8 +196,7 @@ class Crystal::CodeGenVisitor
 
   def assign_distinct(target_pointer, target_type : VirtualType, value_type : MixedUnionType, value)
     union_value_ptr = union_value(llvm_type(value_type), value)
-    casted_value = cast_to_pointer(union_value_ptr, target_type)
-    store load(llvm_type(target_type), casted_value), target_pointer
+    store load(llvm_type(target_type), union_value_ptr), target_pointer
   end
 
   def assign_distinct(target_pointer, target_type : VirtualType, value_type : Type, value)
@@ -212,8 +210,7 @@ class Crystal::CodeGenVisitor
   def assign_distinct(target_pointer, target_type : VirtualMetaclassType, value_type : UnionType, value)
     # Can happen when assigning Foo+.class <- Bar.class | Baz.class with Bar < Foo and Baz < Foo
     union_value_ptr = union_value(llvm_type(value_type), value)
-    casted_value = cast_to_pointer(union_value_ptr, target_type)
-    store load(llvm_type(target_type), casted_value), target_pointer
+    store load(llvm_type(target_type), union_value_ptr), target_pointer
   end
 
   def assign_distinct(target_pointer, target_type : NilableProcType, value_type : NilType, value)
@@ -270,8 +267,7 @@ class Crystal::CodeGenVisitor
     # In that case we can simply get the union value and cast it to the target type.
     # Cast of a non-void proc to a void proc
     union_value_ptr = union_value(llvm_type(value_type), value)
-    value = cast_to_pointer(union_value_ptr, target_type)
-    store load(llvm_type(target_type), value), target_pointer
+    store load(llvm_type(target_type), union_value_ptr), target_pointer
   end
 
   def assign_distinct(target_pointer, target_type : Type, value_type : Type, value)
@@ -398,8 +394,7 @@ class Crystal::CodeGenVisitor
 
           position_at_end matches_label
 
-          casted_value = cast_to_pointer(union_value_ptr, type_needing_cast)
-          downcasted_value = downcast(casted_value, compatible_type, type_needing_cast, true)
+          downcasted_value = downcast(union_value_ptr, compatible_type, type_needing_cast, true)
           final_value = upcast(downcasted_value, to_type, compatible_type)
           phi.add final_value, to_type
 
@@ -416,13 +411,12 @@ class Crystal::CodeGenVisitor
 
   def downcast_distinct(value, to_type : NilableType, from_type : MixedUnionType)
     value_ptr = union_value(llvm_type(from_type), value)
-    load(llvm_type(to_type), cast_to_pointer(value_ptr, to_type))
+    load(llvm_type(to_type), value_ptr)
   end
 
   def downcast_distinct(value, to_type : BoolType, from_type : MixedUnionType)
     value_ptr = union_value(llvm_type(from_type), value)
-    value = cast_to_pointer(value_ptr, @program.int8)
-    value = load(llvm_context.int8, value)
+    value = load(llvm_context.int8, value_ptr)
     trunc value, llvm_context.int1
   end
 
@@ -440,8 +434,7 @@ class Crystal::CodeGenVisitor
     end
 
     value_ptr = union_value(llvm_type(from_type), value)
-    value = cast_to_pointer(value_ptr, to_type)
-    to_lhs value, to_type
+    to_lhs value_ptr, to_type
   end
 
   def downcast_distinct(value, to_type : ProcInstanceType, from_type : ProcInstanceType)
@@ -601,8 +594,7 @@ class Crystal::CodeGenVisitor
 
           position_at_end matches_label
 
-          casted_value = cast_to_pointer(union_value_ptr, type_needing_cast)
-          upcasted_value = upcast(casted_value, compatible_type, type_needing_cast)
+          upcasted_value = upcast(union_value_ptr, compatible_type, type_needing_cast)
           final_value = upcast(upcasted_value, to_type, compatible_type)
           phi.add final_value, to_type
 

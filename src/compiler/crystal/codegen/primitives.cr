@@ -890,8 +890,7 @@ class Crystal::CodeGenVisitor
 
     casted_ptr = cast_to_void_pointer(call_args[0])
     size = builder.mul call_args[1], int64(@llvm_typer.size_of(@llvm_typer.llvm_type(type.element_type)))
-    reallocated_ptr = realloc casted_ptr, size
-    cast_to_pointer reallocated_ptr, type.element_type
+    realloc casted_ptr, size
   end
 
   def codegen_primitive_pointer_add(node, target_def, call_args)
@@ -949,12 +948,7 @@ class Crystal::CodeGenVisitor
   end
 
   def union_field_ptr(union_type, field_type, pointer)
-    ptr = aggregate_index llvm_type(union_type), pointer, 0
-    if field_type.is_a?(ProcInstanceType)
-      ptr
-    else
-      cast_to_pointer ptr, field_type
-    end
+    aggregate_index llvm_type(union_type), pointer, 0
   end
 
   def codegen_primitive_external_var_set(node, target_def, call_args)
