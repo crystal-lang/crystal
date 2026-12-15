@@ -1401,7 +1401,7 @@ module Crystal
       thread_local_fun = typed_fun?(@main_mod, fun_name)
       unless thread_local_fun
         thread_local_fun = in_main do
-          define_main_function(fun_name, [llvm_type(type).pointer.pointer], llvm_context.void) do |func|
+          define_main_function(fun_name, [llvm_context.pointer], llvm_context.void) do |func|
             func.add_attribute_at(LLVM::AttributeIndex::FunctionIndex, enum_attribute(:no_inline))
             set_internal_fun_debug_location(func, fun_name, real_var.location)
             builder.store get_global_var(name, type, real_var), func.params[0]
@@ -1410,7 +1410,7 @@ module Crystal
         end
       end
       thread_local_fun = check_main_fun(fun_name, thread_local_fun)
-      pointer_type = llvm_type(type).pointer
+      pointer_type = llvm_context.pointer
       indirection_ptr = alloca pointer_type
       call thread_local_fun, indirection_ptr
       load pointer_type, indirection_ptr
@@ -1689,7 +1689,7 @@ module Crystal
     def type_id_to_class_name(type_id)
       @needs_type_id_to_class_name = true
 
-      type_id_map = load llvm_type(@program.string).pointer, define_type_id_to_class_name_ptr
+      type_id_map = load llvm_context.pointer, define_type_id_to_class_name_ptr
       str_ptr = gep llvm_type(@program.string), type_id_map, type_id
       load llvm_type(@program.string), str_ptr
     end
@@ -1729,7 +1729,7 @@ module Crystal
 
     private def define_type_id_to_class_name_ptr(*, llvm_mod = @llvm_mod, llvm_typer = @llvm_typer)
       llvm_mod.globals[TYPE_ID_TO_CLASS_NAME_PTR]? || begin
-        llvm_type = llvm_typer.llvm_type(@program.string).pointer
+        llvm_type = llvm_context.pointer
         global = llvm_mod.globals.add(llvm_type, TYPE_ID_TO_CLASS_NAME_PTR)
         global.linkage = @single_module ? LLVM::Linkage::Internal : LLVM::Linkage::External
         global.global_constant = true

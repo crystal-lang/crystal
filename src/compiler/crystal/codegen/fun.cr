@@ -326,25 +326,20 @@ class Crystal::CodeGenVisitor
     llvm_args_types = args.map_with_index do |arg, i|
       arg_type = arg.type
       if arg_type.void?
-        llvm_arg_type = llvm_context.int8
-      else
-        llvm_arg_type = llvm_type(arg_type)
-
+        llvm_context.int8
+      elsif arg.special_var?
         # We need an extra pointer for special vars (they always have an extra pointer)
-        if arg.special_var?
-          llvm_arg_type = llvm_arg_type.pointer
-        end
-
+        llvm_context.pointer
+      elsif i == 0 && !is_fun_literal && self_type.passed_as_self? && (self_type.passed_by_value? || (is_primitive && arg_type.is_a?(PrimitiveType)))
         # Self is always passed by reference (pointer),
         # even if the type is passed by value (like a struct).
         # In case the body is a Primitive it means it's something like
         # `a = 1; ->a.+(Int32)` in which case we must use a pointer for
         # the first argument (because the closure data is a pointer).
-        if i == 0 && !is_fun_literal && self_type.passed_as_self? && (self_type.passed_by_value? || (is_primitive && arg_type.is_a?(PrimitiveType)))
-          llvm_arg_type = llvm_arg_type.pointer
-        end
+        llvm_context.pointer
+      else
+        llvm_type(arg_type)
       end
-      llvm_arg_type
     end
 
     llvm_return_type = target_def.llvm_intrinsic? ? llvm_intrinsic_return_type(target_def.type) : llvm_return_type(target_def.type)
@@ -401,7 +396,7 @@ class Crystal::CodeGenVisitor
       in .direct?
         llvm_args_types << (arg_type.cast || arg_type.type)
       in .indirect?
-        llvm_args_types << arg_type.type.pointer
+        llvm_args_types << llvm_context.pointer
       in .ignore?
         # ignore
       end
@@ -414,7 +409,7 @@ class Crystal::CodeGenVisitor
         ret_type.cast || ret_type.type
       in .indirect?
         offset += 1
-        llvm_args_types.insert 0, ret_type.type.pointer
+        llvm_args_types.insert 0, llvm_context.pointer
         llvm_context.void
       in .ignore?
         llvm_context.void
@@ -554,7 +549,7 @@ class Crystal::CodeGenVisitor
          (parent_vars = closure_parent_context.closure_vars)
         parent_closure_type = llvm_typer.copy_type(closure_parent_context.closure_type.not_nil!)
         parent_closure_ptr = gep(closure_type, closure_ptr, 0, closure_vars.size, "parent_ptr")
-        parent_closure = load(parent_closure_type.pointer, parent_closure_ptr, "parent")
+        parent_closure = load(llvm_context.pointer, parent_closure_ptr, "parent")
         setup_closure_vars(target_def, parent_vars, closure_parent_context, parent_closure_type, parent_closure, seen)
       elsif closure_self = context.closure_self
         self_index = closure_vars.size + (context.closure_parent_context ? 1 : 0)

@@ -52,6 +52,7 @@ struct LLVM::Type
     Value.new LibLLVM.get_undef(self)
   end
 
+  @[Deprecated("Use LLVM::Context#pointer instead")]
   def pointer(address_space = 0) : LLVM::Type
     Type.new LibLLVM.pointer_type_in_context(LibLLVM.get_type_context(self), address_space)
   end

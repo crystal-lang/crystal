@@ -252,7 +252,7 @@ class Crystal::CodeGenVisitor
 
   def create_read_const_function(fun_name, const)
     in_main do
-      define_main_function(fun_name, ([] of LLVM::Type), llvm_type(const.value.type).pointer) do |func|
+      define_main_function(fun_name, ([] of LLVM::Type), llvm_context.pointer) do |func|
         set_internal_fun_debug_location(func, fun_name, const.locations.try &.first?)
         global = initialize_const(const)
         ret global

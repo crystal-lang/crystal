@@ -57,7 +57,7 @@ module Crystal
     getter llvm_context : LLVM::Context
 
     def type_id_pointer
-      @llvm_context.int32.pointer
+      @llvm_context.pointer
     end
 
     @proc_type : LLVM::Type?
@@ -136,16 +136,12 @@ module Crystal
     end
 
     private def create_llvm_type(type : InstanceVarContainer, wants_size)
-      # The size of a class is the same as the size of a pointer
-      if wants_size && !type.struct?
-        return @llvm_context.void_pointer
+      if type.struct?
+        llvm_struct_type(type, wants_size)
+      else
+        # The size of a class is the same as the size of a pointer
+        @llvm_context.pointer
       end
-
-      final_type = llvm_struct_type(type, wants_size)
-      unless type.struct?
-        final_type = final_type.pointer
-      end
-      final_type
     end
 
     private def create_llvm_type(type : MetaclassType, wants_size)
@@ -169,13 +165,7 @@ module Crystal
     end
 
     private def create_llvm_type(type : PointerInstanceType, wants_size)
-      if wants_size
-        return @llvm_context.void_pointer
-      end
-
-      pointed_type = llvm_embedded_type(type.element_type, wants_size)
-      pointed_type = @llvm_context.int8 if pointed_type.void?
-      pointed_type.pointer
+      @llvm_context.pointer
     end
 
     private def create_llvm_type(type : StaticArrayInstanceType, wants_size)
@@ -417,7 +407,7 @@ module Crystal
     end
 
     def llvm_embedded_c_type(type : ProcInstanceType, wants_size = false)
-      proc_type(type).pointer
+      @llvm_context.pointer
     end
 
     def llvm_embedded_c_type(type, wants_size = false)
@@ -425,11 +415,11 @@ module Crystal
     end
 
     def llvm_c_type(type : ProcInstanceType)
-      proc_type(type).pointer
+      @llvm_context.pointer
     end
 
     def llvm_c_type(type : NilableProcType)
-      proc_type(type.proc_type).pointer
+      @llvm_context.pointer
     end
 
     def llvm_c_type(type : TupleInstanceType)
@@ -442,7 +432,7 @@ module Crystal
       elsif type.passed_by_value?
         # C types that are passed by value must be considered,
         # for the ABI, as being passed behind a pointer
-        llvm_type(type).pointer
+        @llvm_context.pointer
       else
         llvm_type(type)
       end
@@ -512,9 +502,8 @@ module Crystal
           has_inner_pointers ||= var.type.has_inner_pointers?
         end
 
-        # Make sure to copy the given LLVM::Type to this context
         if parent_llvm_type
-          elems << copy_type(parent_llvm_type).pointer
+          elems << @llvm_context.pointer
         end
 
         if self_type
