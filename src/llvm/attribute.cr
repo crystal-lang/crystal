@@ -15,11 +15,7 @@ struct LLVM::AttributeWrapper
   end
 
   def type? : Bool
-    {% if LibLLVM.has_method?(:is_type_attribute) %}
-      LibLLVM.is_type_attribute(self) != 0
-    {% else %}
-      false
-    {% end %}
+    LibLLVM.is_type_attribute(self) != 0
   end
 
   def enum_kind : AttributeKind
@@ -45,11 +41,7 @@ struct LLVM::AttributeWrapper
   end
 
   def type_value : Type
-    {% if LibLLVM.has_method?(:get_type_attribute_value) %}
-      raise "Not a type attribute" unless type?
-      Type.new LibLLVM.get_type_attribute_value(self)
-    {% else %}
-      raise "Not a type attribute"
-    {% end %}
+    raise "Not a type attribute" unless type?
+    Type.new LibLLVM.get_type_attribute_value(self)
   end
 end
