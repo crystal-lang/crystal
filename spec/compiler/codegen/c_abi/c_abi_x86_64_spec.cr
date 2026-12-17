@@ -171,11 +171,7 @@ describe "Code gen: C ABI x86_64" do
     str = mod.to_s
     str.scan(/sret/).size.should eq(2)
 
-    if LibLLVM::IS_LT_120
-      str.should contain("sret, i32") # sret goes as first argument
-    else
-      str.should contain("sret(%\"struct.LibFoo::Struct\") %0, i32") # sret goes as first argument
-    end
+    str.should contain("sret(%\"struct.LibFoo::Struct\") %0, i32") # sret goes as first argument
   end
 
   it "returns struct less than 64 bits with an explicit `return` inside top-level fun (#14392)" do
@@ -216,15 +212,7 @@ describe "Code gen: C ABI x86_64" do
       CRYSTAL
     str = mod.to_s
 
-    if LibLLVM::IS_LT_120
-      str.should contain %(define void @foo(%"struct.LibFoo::Struct"* sret %0))
-      str.should contain %(call void @foo(%"struct.LibFoo::Struct"* sret %0))
-    elsif LibLLVM::IS_LT_150
-      str.should contain %(define void @foo(%"struct.LibFoo::Struct"* sret(%"struct.LibFoo::Struct") %0))
-      str.should contain %(call void @foo(%"struct.LibFoo::Struct"* sret(%"struct.LibFoo::Struct") %0))
-    else
-      str.should contain %(define void @foo(ptr sret(%"struct.LibFoo::Struct") %0))
-      str.should contain %(call void @foo(ptr sret(%"struct.LibFoo::Struct") %0))
-    end
+    str.should contain %(define void @foo(ptr sret(%"struct.LibFoo::Struct") %0))
+    str.should contain %(call void @foo(ptr sret(%"struct.LibFoo::Struct") %0))
   end
 end
