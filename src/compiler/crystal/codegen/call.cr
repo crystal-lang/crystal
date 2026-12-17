@@ -458,7 +458,7 @@ class Crystal::CodeGenVisitor
       return
     end
 
-    func = target_def_fun(target_def, self_type)
+    func = target_def_fun(target_def, self_type, direct_call: true)
     codegen_call_or_invoke(node, target_def, self_type, func, call_args, target_def.raises?, target_def.type)
   end
 
