@@ -81,6 +81,15 @@ module Fiber::ExecutionContext
       ExecutionContext.execution_contexts.push(self)
     end
 
+    protected def initialize(@name : String, @spawn_context : ExecutionContext, @thread : Thread)
+      @func = Proc(Nil).new { }
+      @main_fiber = @thread.current_fiber
+      @main_fiber.execution_context = self
+      @thread.internal_name = @name
+      ExecutionContext.thread_pool.attach(@thread, self)
+      ExecutionContext.execution_contexts.push(self)
+    end
+
     private def allocate_stack : Stack
       # no stack pool: we directly allocate a stack; it will be automatically
       # released when the thread is returned to the thread pool

@@ -131,7 +131,12 @@ module Fiber::ExecutionContext
   # :nodoc:
   def self.init_default_context : Nil
     @@monitor = Monitor.new
-    @@default = Parallel.default(1)
+    {% if flag?(:isolated_main) %}
+      @@default = Parallel.new("DEFAULT", 1)
+      Isolated.new("MAIN", default, Thread.current)
+    {% else %}
+      @@default = Parallel.default(1)
+    {% end %}
   end
 
   # Returns the default maximum parallelism. Can be used to resize the default
