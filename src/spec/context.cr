@@ -179,10 +179,55 @@ module Spec
       report_formatters result
 
       @results[status] << result
+
+      if cli.show_failures_immediately? && (status.fail? || status.error?)
+        print_failure_immediately(result)
+      end
     end
 
     def report_formatters(result)
       cli.formatters.each(&.report(result))
+    end
+
+    private def print_failure_immediately(result)
+      # TAP and JUnit output is read by other programs and must not change
+      return unless cli.formatters.any?(&.should_print_summary?)
+
+      io = cli.stdout
+      io.puts # terminates the line of dots
+      print_failure(io, result, Dir.current)
+      io.puts
+      io.flush
+    end
+
+    private def print_failure(io : IO, result : Result, cwd : String, number : Int32? = nil)
+      return unless ex = result.exception
+
+      io.puts
+      if number
+        io.puts "#{number.to_s.rjust(3, ' ')}) #{result.description}"
+      else
+        io.puts "Failure: #{result.description}"
+      end
+
+      if ex.is_a?(SpecError)
+        source_line = Spec.read_line(ex.file, ex.line)
+        if source_line
+          io.puts cli.colorize("     Failure/Error: #{source_line.strip}", :error)
+        end
+      end
+      io.puts
+
+      message = ex.is_a?(SpecError) ? ex.to_s : ex.inspect_with_backtrace
+      message.split('\n') do |line|
+        io.print "       "
+        io.puts cli.colorize(line, :error)
+      end
+
+      if ex.is_a?(SpecError)
+        io.puts
+        io.puts cli.colorize("     # #{Path[ex.file].relative_to(cwd)}:#{ex.line}", :comment)
+      end
     end
 
     def succeeded
@@ -216,29 +261,7 @@ module Spec
         io.puts
         io.puts "Failures:"
         failures_and_errors.each_with_index do |fail, i|
-          if ex = fail.exception
-            io.puts
-            io.puts "#{(i + 1).to_s.rjust(3, ' ')}) #{fail.description}"
-
-            if ex.is_a?(SpecError)
-              source_line = Spec.read_line(ex.file, ex.line)
-              if source_line
-                io.puts cli.colorize("     Failure/Error: #{source_line.strip}", :error)
-              end
-            end
-            io.puts
-
-            message = ex.is_a?(SpecError) ? ex.to_s : ex.inspect_with_backtrace
-            message.split('\n') do |line|
-              io.print "       "
-              io.puts cli.colorize(line, :error)
-            end
-
-            if ex.is_a?(SpecError)
-              io.puts
-              io.puts cli.colorize("     # #{Path[ex.file].relative_to(cwd)}:#{ex.line}", :comment)
-            end
-          end
+          print_failure(io, fail, cwd, i + 1)
         end
       end
 
