@@ -262,7 +262,9 @@ module Crystal
     end
 
     def notify_observers
-      @observers.try &.each &.update self
+      # Observers only need the ASTNode interface. Widen the source here so
+      # each observer's update isn't specialized for every concrete node type.
+      @observers.try &.each &.update self.as(ASTNode)
       @enclosing_call.try &.recalculate
       @observers.try &.each &.propagate
       @enclosing_call.try &.propagate
