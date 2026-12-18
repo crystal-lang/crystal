@@ -81,7 +81,11 @@ module Fiber::ExecutionContext
       ExecutionContext.execution_contexts.push(self)
     end
 
-    protected def initialize(@name : String, @spawn_context : ExecutionContext, @thread : Thread)
+    protected def self.attach_current_thread(spawn_context : ExecutionContext) : Nil
+      new("MAIN", spawn_context, Thread.current)
+    end
+
+    private def initialize(@name : String, @spawn_context : ExecutionContext, @thread : Thread)
       @func = Proc(Nil).new { }
       @main_fiber = @thread.current_fiber
       @main_fiber.execution_context = self

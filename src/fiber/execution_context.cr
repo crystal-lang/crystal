@@ -133,7 +133,7 @@ module Fiber::ExecutionContext
     @@monitor = Monitor.new
     {% if flag?(:isolated_main) %}
       @@default = Parallel.new("DEFAULT", 1)
-      Isolated.new("MAIN", default, Thread.current)
+      Isolated.attach_current_thread(default)
     {% else %}
       @@default = Parallel.default(1)
     {% end %}
