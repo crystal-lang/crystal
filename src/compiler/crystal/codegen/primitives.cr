@@ -890,7 +890,12 @@ class Crystal::CodeGenVisitor
 
     casted_ptr = cast_to_void_pointer(call_args[0])
     size = builder.mul call_args[1], int64(@llvm_typer.size_of(@llvm_typer.llvm_type(type.element_type)))
-    reallocated_ptr = realloc casted_ptr, size
+    reallocated_ptr =
+      if type.element_type.has_inner_pointers?
+        realloc casted_ptr, size
+      else
+        realloc_atomic casted_ptr, size
+      end
     cast_to_pointer reallocated_ptr, type.element_type
   end
 

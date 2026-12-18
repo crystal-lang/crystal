@@ -15,6 +15,7 @@ module Crystal
   MALLOC_NAME             = "__crystal_malloc64"
   MALLOC_ATOMIC_NAME      = "__crystal_malloc_atomic64"
   REALLOC_NAME            = "__crystal_realloc64"
+  REALLOC_ATOMIC_NAME     = "__crystal_realloc_atomic64"
   GET_EXCEPTION_NAME      = "__crystal_get_exception"
   ONCE_INIT               = "__crystal_once_init"
   ONCE                    = "__crystal_once"
@@ -275,6 +276,7 @@ module Crystal
     @malloc_fun : LLVMTypedFunction?
     @malloc_atomic_fun : LLVMTypedFunction?
     @realloc_fun : LLVMTypedFunction?
+    @realloc_atomic_fun : LLVMTypedFunction?
     @raise_overflow_fun : LLVMTypedFunction?
     @raise_cast_failed_fun : LLVMTypedFunction?
     @raise_closure_to_c_fun : LLVMTypedFunction?
@@ -536,7 +538,7 @@ module Crystal
 
       def visit(node : FunDef)
         case node.name
-        when MALLOC_NAME, MALLOC_ATOMIC_NAME, REALLOC_NAME, RAISE_NAME,
+        when MALLOC_NAME, MALLOC_ATOMIC_NAME, REALLOC_NAME, REALLOC_ATOMIC_NAME, RAISE_NAME,
              @codegen.personality_name, GET_EXCEPTION_NAME, RAISE_OVERFLOW_NAME,
              RAISE_CAST_FAILED_NAME, RAISE_CLOSURE_TO_C_NAME,
              ONCE_INIT, ONCE
@@ -2523,6 +2525,15 @@ module Crystal
       end
     end
 
+    def crystal_realloc_atomic_fun
+      @realloc_atomic_fun ||= typed_fun?(@main_mod, REALLOC_ATOMIC_NAME)
+      if realloc_fun = @realloc_atomic_fun
+        check_main_fun REALLOC_ATOMIC_NAME, realloc_fun
+      else
+        nil
+      end
+    end
+
     def crystal_raise_overflow_fun
       @raise_overflow_fun ||= typed_fun?(@main_mod, RAISE_OVERFLOW_NAME)
       if raise_overflow_fun = @raise_overflow_fun
@@ -2599,6 +2610,14 @@ module Crystal
         call realloc_fun, [buffer, size]
       else
         call c_realloc_fun, [buffer, size_t(size)]
+      end
+    end
+
+    def realloc_atomic(buffer, size)
+      if realloc_fun = crystal_realloc_atomic_fun
+        call realloc_fun, [buffer, size]
+      else
+        realloc buffer, size
       end
     end
 
