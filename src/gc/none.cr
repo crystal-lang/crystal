@@ -43,6 +43,10 @@ module GC
   end
 
   # :nodoc:
+  def self.clear_allocation_slop(pointer : Void*, size : LibC::SizeT) : Nil
+  end
+
+  # :nodoc:
   def self.realloc(pointer : Void*, size : LibC::SizeT) : Void*
     Crystal.trace :gc, "realloc", size: size
 
@@ -62,6 +66,11 @@ module GC
     # NULL result for a non-zero size means out of memory
     oom(size) if ptr.null? && size != 0
     ptr
+  end
+
+  # :nodoc:
+  def self.realloc_atomic(pointer : Void*, size : LibC::SizeT) : Void*
+    realloc(pointer, size)
   end
 
   def self.collect : Nil

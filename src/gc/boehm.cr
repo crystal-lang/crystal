@@ -206,12 +206,40 @@ module GC
   end
 
   # :nodoc:
+  def self.clear_allocation_slop(ptr : Void*, size : LibC::SizeT) : Nil
+    # The allocated object can be slightly larger than requested. Clear the
+    # slack because it may become exposed through a later reallocation.
+    allocated_size = LibGC.size(ptr)
+    if allocated_size > size
+      (ptr.as(UInt8*) + size).clear(allocated_size - size)
+    end
+  end
+
+  # :nodoc:
   def self.realloc(ptr : Void*, size : LibC::SizeT) : Void*
     Crystal.trace :gc, "realloc", size: size do
       new_ptr = LibGC.realloc(ptr, size)
       # `GC_realloc(ptr, 0)` legitimately returns NULL (free semantics), only
       # a NULL result for a non-zero size means out of memory
       oom(size) if new_ptr.null? && size != 0
+      new_ptr
+    end
+  end
+
+  # :nodoc:
+  def self.realloc_atomic(ptr : Void*, size : LibC::SizeT) : Void*
+    Crystal.trace :gc, "realloc", size: size, atomic: 1 do
+      old_size = LibGC.size(ptr)
+      new_ptr = LibGC.realloc(ptr, size)
+      # `GC_realloc(ptr, 0)` legitimately returns NULL (free semantics), only
+      # a NULL result for a non-zero size means out of memory
+      oom(size) if new_ptr.null? && size != 0
+
+      # GC_realloc does not clear expanded memory for atomic objects.
+      if size > old_size
+        (new_ptr.as(UInt8*) + old_size).clear(size - old_size)
+      end
+
       new_ptr
     end
   end

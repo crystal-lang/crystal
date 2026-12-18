@@ -7,7 +7,9 @@ end
 
 # :nodoc:
 fun __crystal_malloc_atomic(size : UInt32) : Void*
-  GC.malloc_atomic(LibC::SizeT.new(size))
+  ptr = GC.malloc_atomic(LibC::SizeT.new(size))
+  GC.clear_allocation_slop(ptr, LibC::SizeT.new(size))
+  ptr
 end
 
 # :nodoc:
@@ -34,7 +36,9 @@ fun __crystal_malloc_atomic64(size : UInt64) : Void*
     end
   {% end %}
 
-  GC.malloc_atomic(LibC::SizeT.new(size))
+  ptr = GC.malloc_atomic(LibC::SizeT.new(size))
+  GC.clear_allocation_slop(ptr, LibC::SizeT.new(size))
+  ptr
 end
 
 # :nodoc:
@@ -46,6 +50,17 @@ fun __crystal_realloc64(ptr : Void*, size : UInt64) : Void*
   {% end %}
 
   GC.realloc(ptr, LibC::SizeT.new(size))
+end
+
+# :nodoc:
+fun __crystal_realloc_atomic64(ptr : Void*, size : UInt64) : Void*
+  {% if flag?(:bits32) %}
+    if size > UInt32::MAX
+      raise ArgumentError.new("Given size is bigger than UInt32::MAX")
+    end
+  {% end %}
+
+  GC.realloc_atomic(ptr, LibC::SizeT.new(size))
 end
 
 module GC
