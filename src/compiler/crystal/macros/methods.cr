@@ -395,6 +395,12 @@ module Crystal
     end
 
     def interpret(method : String, args : Array(ASTNode), named_args : Hash(String, ASTNode)?, block : Crystal::Block?, interpreter : Crystal::MacroInterpreter, name_loc : Location?)
+      # Subclasses call super for common macro methods. Widen the receiver
+      # here so they share this dispatch instead of specializing it per node.
+      self.as(ASTNode).interpret_common(method, args, named_args, block, interpreter, name_loc)
+    end
+
+    protected def interpret_common(method, args, named_args, block, interpreter, name_loc)
       case method
       when "id"
         interpret_check_args { MacroId.new(to_macro_id) }
