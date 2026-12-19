@@ -269,6 +269,23 @@ describe Crystal::Repl::Interpreter do
       CRYSTAL
     end
 
+    it "raises when as can never succeed" do
+      interpret(<<-CRYSTAL, prelude: "prelude").to_s.should contain("Cast from Foo to Baz(T) failed")
+        abstract struct Seg; end
+        struct Foo < Seg; end
+        struct Bar < Seg; end
+        struct Baz(T) < Seg; end
+
+        x = Foo.new.as(Foo | Bar)
+        begin
+          x.as(Baz)
+          ""
+        rescue ex : TypeCastError
+          ex.message.not_nil!
+        end
+      CRYSTAL
+    end
+
     it "casts to filtered type, not type in as(...)" do
       interpret(<<-CRYSTAL).should eq(1)
         #{def_raise_cast_failed}
