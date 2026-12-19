@@ -23,4 +23,10 @@ describe "`crystal run`" do
     crystal("run", "--prelude=empty", fixture_path("empty-exit42.cr"))
       .should(be_failure(42))
   end
+
+  it "does not enable the release flag in macro run programs" do
+    crystal("run", fixture_path("macro-run-release-flag.cr"))
+      .should(be_success)
+      .output.should(eq("false\n"))
+  end
 end
