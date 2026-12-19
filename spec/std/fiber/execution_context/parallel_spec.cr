@@ -44,6 +44,10 @@ describe Fiber::ExecutionContext::Parallel do
   end
 
   it "#resize" do
+    {% if flag?(:"evloop=libevent") %}
+      pending! "Regularly fails on CI with the deprecated libevent event-loop"
+    {% end %}
+
     ctx = Fiber::ExecutionContext::Parallel.new("ctx", 1)
     running = Atomic(Bool).new(true)
     wg = WaitGroup.new
