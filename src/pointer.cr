@@ -433,7 +433,7 @@ struct Pointer(T)
       Intrinsics.memset(self.as(Void*), value, count, false)
       self
     {% else %}
-      check_all_zeros(value) do
+      if Pointer(T).all_zeros?(pointerof(value))
         clear(count)
         return self
       end
@@ -570,41 +570,30 @@ struct Pointer(T)
   def self.malloc(size : Int, value : T) : Pointer(T)
     ptr = Pointer(T).malloc(size)
 
-    check_all_zeros(value) do
+    if all_zeros?(pointerof(value))
       return ptr
     end
 
     ptr.fill(size, value)
   end
 
-  # The macro escapes are so that `T` is a `TypeNode` even when doing something
-  # like `Pointer.malloc(1, 4)` with an inferred type
-  private macro check_all_zeros(value, &block)
-    \{% if Int::Primitive.union_types.includes?(T) %}
-      if {{ value }} == 0
-        {{ yield }}
-      end
-    \{% elsif T == Float32 %}
-      if {{ value }}.unsafe_as(UInt32) == 0
-        {{ yield }}
-      end
-    \{% elsif T == Float64 %}
-      if {{ value }}.unsafe_as(UInt64) == 0
-        {{ yield }}
-      end
-    \{% elsif T < Enum %}
-      if {{ value }}.value == 0
-        {{ yield }}
-      end
-    \{% elsif T < Pointer %}
-      if {{ value }}.null?
-        {{ yield }}
-      end
-    \{% elsif T >= Nil %}
-      if {{ value }}.nil?
-        {{ yield }}
-      end
-    \{% end %}
+  # :nodoc:
+  def self.all_zeros?(ref : T*) : Bool
+    {% if Int::Primitive.union_types.includes?(T) %}
+      ref.value == 0
+    {% elsif T == Float32 %}
+      ref.value.unsafe_as(UInt32) == 0
+    {% elsif T == Float64 %}
+      ref.value.unsafe_as(UInt64) == 0
+    {% elsif T < Enum && T.union_types.size == 1 %}
+      ref.value.value == 0
+    {% elsif T < Pointer && T.union_types.size == 1 %}
+      ref.value.null?
+    {% elsif T >= Nil %}
+      ref.value.nil?
+    {% else %}
+      false
+    {% end %}
   end
 
   # Allocates `size * sizeof(T)` bytes from the system's heap initialized
