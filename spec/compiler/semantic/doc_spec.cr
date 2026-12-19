@@ -486,6 +486,26 @@ describe "Semantic: doc" do
       foo = program.types["Foo"]
       foo.doc.should eq("Doc 2")
     end
+
+    it "keeps :nodoc: for {{module_type}} when reopening" do
+      result = semantic <<-CRYSTAL, wants_doc: true
+        # Doc 1
+        {{module_type}} Foo
+          A = 1
+        end
+
+        # :nodoc:
+        {{module_type}} Foo
+        end
+
+        # Doc 2
+        {{module_type}} Foo
+        end
+        CRYSTAL
+      program = result.program
+      foo = program.types["Foo"]
+      foo.doc.should eq(":nodoc:")
+    end
   {% end %}
 
   it "stores locations for auto-generated module" do
