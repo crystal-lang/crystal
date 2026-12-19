@@ -666,15 +666,23 @@ module Crystal
     def visit(node : Splat)
       warnings.add_warning(node, "Deprecated use of splat operator. Use `#splat` instead")
       node.exp.accept self
-      @last = @last.interpret("splat", [] of ASTNode, nil, nil, self, node.location)
+      @last = interpret_splat("splat", node.location)
       false
     end
 
     def visit(node : DoubleSplat)
       warnings.add_warning(node, "Deprecated use of double splat operator. Use `#double_splat` instead")
       node.exp.accept self
-      @last = @last.interpret("double_splat", [] of ASTNode, nil, nil, self, node.location)
+      @last = interpret_splat("double_splat", node.location)
       false
+    end
+
+    private def interpret_splat(method, location)
+      # Match the argument types of ordinary macro calls. Literal nils would
+      # specialize every receiver's interpret method a second time.
+      named_args = nil.as(Hash(String, ASTNode)?)
+      block = nil.as(Block?)
+      @last.interpret(method, [] of ASTNode, named_args, block, self, location)
     end
 
     def visit(node : IsA)
