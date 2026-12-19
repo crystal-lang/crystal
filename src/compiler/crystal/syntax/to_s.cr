@@ -37,6 +37,11 @@ module Crystal
     end
 
     def visit_any(node)
+      emit_node_metadata(node.as(ASTNode))
+      true
+    end
+
+    private def emit_node_metadata(node)
       if @emit_doc && (doc = node.doc) && !doc.empty?
         doc.each_line(chomp: true) do |line|
           @str << "# "
@@ -50,8 +55,6 @@ module Crystal
         pragmas = macro_expansion_pragmas[@str.pos.to_i32] ||= [] of Lexer::LocPragma
         pragmas << Lexer::LocSetPragma.new(filename, loc.line_number, loc.column_number)
       end
-
-      true
     end
 
     private def write_extra_newlines(first_node_location : Location?, second_node_location : Location?) : Nil
