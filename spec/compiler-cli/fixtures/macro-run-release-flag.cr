@@ -10,6 +10,6 @@ end
   LibC._setmode(1, 0x8000) # _O_BINARY
 {% end %}
 
-output = {{ run("./macro-run-release-flag-helper.cr").stringify }}
+output = {{ run("./macro-run-release-flag-helper.cr").strip.stringify }}
 LibC.puts(pointerof(output.@c))
 LibC.exit(0)
