@@ -112,22 +112,22 @@ struct Int
 
     {% if @type < Int::Signed %}
       if self == {{@type}}::MIN && other == -1
-        # -128_i8 / -1 == -128
+        # -128_i8 // -1 == -128
         raise OverflowError.new "Overflow: {{@type}}::MIN / -1"
       end
 
       if other > {{@type}}::MAX
-        # -128_i8 / 128 == -1
-        # 127_i8 / 128 == 0
+        # -128_i8 // 128 == -1
+        # 127_i8 // 128 == 0
         return self.class.new(self < 0 ? -1 : 0)
       end
     {% elsif @type < Int::Unsigned %}
       if other < 0
         if self > 0
-          # 1_u8 / -128 == -1
+          # 1_u8 // -128 == -1
           raise OverflowError.new "Overflow: unsigned / negative"
         end
-        # 0_u8 / -128 == 0
+        # 0_u8 // -128 == 0
         return self.class.new(0)
       end
     {% end %}
