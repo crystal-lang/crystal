@@ -2007,6 +2007,14 @@ module Crystal
     it_parses "x = 1 ensure 2", Assign.new("x".var, ExceptionHandler.new(1.int32, ensure: 2.int32))
     it_parses "x = 1 rescue 2 ensure 3", Assign.new("x".var, ExceptionHandler.new(1.int32, [Rescue.new(2.int32)], ensure: 3.int32))
     it_parses "x = begin; 1; rescue; 2; end ensure 3", Assign.new("x".var, ExceptionHandler.new(1.int32, [Rescue.new(2.int32)], ensure: 3.int32))
+    it_parses "x = 0; x += 1 rescue 2", [Assign.new("x".var, 0.int32), OpAssign.new("x".var, "+", ExceptionHandler.new(1.int32, [Rescue.new(2.int32)]))]
+    it_parses "x = 0; x += 1 ensure 2", [Assign.new("x".var, 0.int32), OpAssign.new("x".var, "+", ExceptionHandler.new(1.int32, ensure: 2.int32))]
+    it_parses "x[0] = 1 rescue 2", Call.new("x".call, "[]=", 0.int32, ExceptionHandler.new(1.int32, [Rescue.new(2.int32)]))
+    it_parses "x[0] = 1 ensure 2", Call.new("x".call, "[]=", 0.int32, ExceptionHandler.new(1.int32, ensure: 2.int32))
+    it_parses "x.foo = 1 rescue 2", Call.new("x".call, "foo=", ExceptionHandler.new(1.int32, [Rescue.new(2.int32)]))
+    it_parses "x.foo = 1 ensure 2", Call.new("x".call, "foo=", ExceptionHandler.new(1.int32, ensure: 2.int32))
+    it_parses "x, y = 1 rescue 2", MultiAssign.new(["x".var, "y".var] of ASTNode, [ExceptionHandler.new(1.int32, [Rescue.new(2.int32)])] of ASTNode)
+    it_parses "x, y = 1 ensure 2", MultiAssign.new(["x".var, "y".var] of ASTNode, [ExceptionHandler.new(1.int32, ensure: 2.int32)] of ASTNode)
     it_parses "a = 1; a rescue a", [Assign.new("a".var, 1.int32), ExceptionHandler.new("a".var, [Rescue.new("a".var)])]
     it_parses "a = 1; yield a rescue a", [Assign.new("a".var, 1.int32), ExceptionHandler.new(Yield.new(["a".var] of ASTNode), [Rescue.new("a".var)])]
 
