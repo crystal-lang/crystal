@@ -24,6 +24,8 @@ Documentation/DocumentationAdmonition:
 # Lint
 # =========================
 
+# keep-sorted start newline_separated=yes skip_lines=1
+
 Lint/DebugCalls:
   Excluded:
   # Samples may legitimately use DebugCalls
@@ -63,10 +65,6 @@ Lint/LiteralsComparison:
 Lint/NotNil:
   Enabled: false
 
-# BUG: https://github.com/crystal-ameba/ameba/issues/605
-Lint/SpecFocus:
-  Enabled: false
-
 Lint/RandZero:
   Excluded:
   # Explicit tests
@@ -85,6 +83,10 @@ Lint/SpecFilename:
   - spec/debug/**/*
   - spec/llvm-ir/**/*
   - spec/std/float_printer/ryu_printf_test_cases.cr
+
+# BUG: https://github.com/crystal-ameba/ameba/issues/605
+Lint/SpecFocus:
+  Enabled: false
 
 # BUG: https://github.com/crystal-ameba/ameba/issues/612
 Lint/TopLevelOperatorDefinition:
@@ -121,6 +123,8 @@ Lint/UselessAssign:
     - src/compiler/crystal/interpreter/disassembler.cr
     - src/http/content.cr
 
+# keep-sorted end
+
 # Metrics
 # =========================
 
@@ -132,6 +136,8 @@ Metrics/CyclomaticComplexity:
 # =========================
 # All disabled. There are many violations and some of the rules are questionable.
 # TODO: Consider enabling some of these rules.
+
+# keep-sorted start newline_separated=yes skip_lines=1
 
 Naming/AccessorMethodName:
   Enabled: false
@@ -165,8 +171,12 @@ Naming/TypeNames:
 Naming/VariableNames:
   Enabled: false
 
+# keep-sorted end
+
 # Performance
 # =========================
+
+# keep-sorted start newline_separated=yes skip_lines=1
 
 Performance/AnyInsteadOfEmpty:
   Excluded:
@@ -175,10 +185,14 @@ Performance/AnyInsteadOfEmpty:
   - spec/std/enumerable_spec.cr
   - spec/std/hash_spec.cr
 
+# keep-sorted end
+
 # Style
 # =========================
 # All disabled. There are many violations and some of the rules are questionable.
 # TODO: Consider enabling some of these rules.
+
+# keep-sorted start newline_separated=yes skip_lines=1
 
 Style/HeredocEscape:
   Enabled: false
@@ -215,3 +229,5 @@ Style/VerboseBlock:
 
 Style/WhileTrue:
   Enabled: false
+
+# keep-sorted end
