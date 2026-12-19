@@ -80,7 +80,7 @@ class Crystal::CodeGenVisitor
             when "store_atomic"
               codegen_primitive_store_atomic call, node, target_def, call_args
             when "throw_info"
-              cast_to_void_pointer void_ptr_throwinfo
+              void_ptr_throwinfo
             when "va_arg"
               codegen_va_arg call, node, target_def, call_args
             else
@@ -836,7 +836,7 @@ class Crystal::CodeGenVisitor
     ptr = call_args[target_def.owner.passed_as_self? ? 1 : 0]
     pre_initialize_aggregate base_type, llvm_struct_type(base_type), ptr
 
-    @last = type.struct? ? llvm_nil : cast_to ptr, type
+    @last = type.struct? ? llvm_nil : ptr
   end
 
   def codegen_primitive_pointer_malloc(node, target_def, call_args)
@@ -888,10 +888,8 @@ class Crystal::CodeGenVisitor
   def codegen_primitive_pointer_realloc(node, target_def, call_args)
     type = context.type.remove_typedef.as(PointerInstanceType)
 
-    casted_ptr = cast_to_void_pointer(call_args[0])
     size = builder.mul call_args[1], int64(@llvm_typer.size_of(@llvm_typer.llvm_type(type.element_type)))
-    reallocated_ptr = realloc casted_ptr, size
-    cast_to_pointer reallocated_ptr, type.element_type
+    realloc call_args[0], size
   end
 
   def codegen_primitive_pointer_add(node, target_def, call_args)
@@ -937,7 +935,7 @@ class Crystal::CodeGenVisitor
 
     # Check assigning nil to a field of type pointer or Proc
     if node.type.nil_type? && (field_type.pointer? || field_type.proc?)
-      call_arg = llvm_c_type(field_type).null
+      call_arg = llvm_context.pointer.null
     elsif field_type.proc?
       call_arg = check_proc_is_not_closure(call_arg, field_type)
     end
@@ -949,12 +947,7 @@ class Crystal::CodeGenVisitor
   end
 
   def union_field_ptr(union_type, field_type, pointer)
-    ptr = aggregate_index llvm_type(union_type), pointer, 0
-    if field_type.is_a?(ProcInstanceType)
-      ptr
-    else
-      cast_to_pointer ptr, field_type
-    end
+    aggregate_index llvm_type(union_type), pointer, 0
   end
 
   def codegen_primitive_external_var_set(node, target_def, call_args)
@@ -1291,7 +1284,7 @@ class Crystal::CodeGenVisitor
 
   def check_c_fun(type, value)
     if type.proc?
-      make_fun(type, cast_to_void_pointer(value), llvm_context.void_pointer.null)
+      make_fun(type, value, llvm_context.void_pointer.null)
     else
       value
     end
