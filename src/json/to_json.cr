@@ -468,6 +468,30 @@ module Time::EpochMillisConverter
   end
 end
 
+# Converter to be used with `JSON::Serializable` and `YAML::Serializable`
+# to serialize a `Time` instance as the number of nanoseconds
+# since the unix epoch. See `Time#to_unix_ns`.
+#
+# ```
+# require "json"
+#
+# class Timestamp
+#   include JSON::Serializable
+#
+#   @[JSON::Field(converter: Time::EpochNanosConverter)]
+#   property value : Time
+# end
+#
+# timestamp = Timestamp.from_json(%({"value": 1795981034923278758}))
+# timestamp.value   # => 2026-11-29 19:37:14.923278758Z
+# timestamp.to_json # => %({"value":1795981034923278758})
+# ```
+module Time::EpochNanosConverter
+  def self.to_json(value : Time, json : JSON::Builder) : Nil
+    json.number(value.to_unix_ns)
+  end
+end
+
 # Converter to be used with `JSON::Serializable` to read the raw
 # value of a JSON object property as a `String`.
 #
