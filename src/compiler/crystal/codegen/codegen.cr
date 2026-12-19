@@ -376,6 +376,7 @@ module Crystal
 
       @unused_fun_defs = [] of FunDef
       @proc_counts = Hash(String, Int32).new(0)
+      @proc_function_names = {} of {String, UInt64, Int32} => String
 
       # We need to define __crystal_malloc and __crystal_realloc as soon as possible,
       # to avoid some memory being allocated with plain malloc.
@@ -769,7 +770,7 @@ module Crystal
               when Var
                 context.vars[node_exp.name].pointer
               when InstanceVar
-                instance_var_ptr context.type.remove_typedef, node_exp.name, llvm_self_ptr
+                instance_var_ptr context.type.remove_typedef, node_exp.name, llvm_self
               when ClassVar
                 # Make sure the class var is initializer before taking a pointer of it
                 if node_exp.var.initializer
@@ -797,7 +798,6 @@ module Crystal
     end
 
     def visit(node : ProcLiteral)
-      fun_literal_name = fun_literal_name(node)
       is_closure = node.def.closure?
 
       # If we don't care about a proc literal's return type then we mark the associated
@@ -811,19 +811,35 @@ module Crystal
         node.def.set_type node.return_type
       end
 
-      the_fun = codegen_fun fun_literal_name, node.def, context.type, fun_module_info: @main_module_info, is_fun_literal: true, is_closure: is_closure
-      the_fun = check_main_fun fun_literal_name, the_fun
+      name = proc_literal_name(node, context.proc_literal_counts)
+      the_fun = typed_fun?(@main_mod, name)
+      the_fun ||= codegen_fun(name, node.def, context.type, fun_module_info: @main_module_info, is_fun_literal: true, is_closure: is_closure)
+      the_fun = check_main_fun name, the_fun
 
       set_current_debug_location(node) if @debug.line_numbers?
-      fun_ptr = cast_to_void_pointer(the_fun.func)
+      fun_ptr = the_fun.func
       if is_closure
-        ctx_ptr = cast_to_void_pointer(context.closure_ptr.not_nil!)
+        ctx_ptr = context.closure_ptr.not_nil!
       else
         ctx_ptr = llvm_context.pointer.null
       end
       @last = make_fun node.type, fun_ptr, ctx_ptr
 
       false
+    end
+
+    private def proc_literal_name(node, counts)
+      if counts
+        # Re-emitting a method in another module must reference the same proc
+        # function. Track each occurrence separately because expanding a block
+        # can emit the same literal more than once with different capture slots.
+        literal_id = node.object_id
+        occurrence = counts.update(literal_id) { |count| count + 1 }
+        key = {context.fun.name, literal_id, occurrence}
+        @proc_function_names.put_if_absent(key) { fun_literal_name(node) }
+      else
+        fun_literal_name(node)
+      end
     end
 
     def fun_literal_name(node : ProcLiteral)
@@ -864,9 +880,9 @@ module Crystal
       last_fun = target_def_fun(node.call.target_def, owner)
 
       set_current_debug_location(node) if @debug.line_numbers?
-      fun_ptr = cast_to_void_pointer(last_fun.func)
+      fun_ptr = last_fun.func
       if call_self && !owner.metaclass? && !owner.is_a?(LibType)
-        ctx_ptr = cast_to_void_pointer(call_self)
+        ctx_ptr = call_self
       else
         ctx_ptr = llvm_context.pointer.null
       end
@@ -1298,7 +1314,7 @@ module Crystal
       set_current_debug_location node if @debug.line_numbers?
       ptr = case target
             when InstanceVar
-              instance_var_ptr context.type, target.name, llvm_self_ptr
+              instance_var_ptr context.type, target.name, llvm_self
             when Global
               node.raise "BUG: there should be no use of global variables other than $~ and $?"
             when ClassVar
@@ -1478,7 +1494,7 @@ module Crystal
         if node.type.metaclass?
           @last = type_id(node.type)
         else
-          @last = downcast llvm_self_ptr, node.type, context.type, true
+          @last = downcast llvm_self, node.type, context.type, true
         end
       else
         node.raise "BUG: missing context var: #{node.name}"
@@ -1496,7 +1512,7 @@ module Crystal
     end
 
     def visit(node : InstanceVar)
-      read_instance_var node.type, context.type, node.name, llvm_self_ptr
+      read_instance_var node.type, context.type, node.name, llvm_self
     end
 
     def end_visit(node : ReadInstanceVar)
@@ -1554,16 +1570,16 @@ module Crystal
 
       if to_type.pointer?
         if obj_type.nil_type?
-          @last = llvm_type(to_type).null
+          @last = llvm_context.pointer.null
         else
-          @last = cast_to last_value, to_type
+          @last = last_value
         end
       elsif obj_type.pointer?
         # Special case: for `ptr.as(Nil)` there's no bitcast involved
         if to_type.nil_type?
           @last = llvm_nil
         else
-          @last = cast_to last_value, to_type
+          @last = last_value
         end
       else
         resulting_type = node.type
@@ -1663,9 +1679,9 @@ module Crystal
 
       if func = crystal_raise_cast_failed_fun
         call_args = [
-          cast_to_void_pointer(type_id_to_class_name(type_id)),
-          cast_to_void_pointer(build_string_constant(to_type.to_s)),
-          location ? cast_to_void_pointer(build_string_constant(location.expanded_location.to_s)) : llvm_context.pointer.null,
+          type_id_to_class_name(type_id),
+          build_string_constant(to_type.to_s),
+          location ? build_string_constant(location.expanded_location.to_s) : llvm_context.pointer.null,
         ] of LLVM::Value
 
         if (rescue_block = @rescue_block)
@@ -2118,21 +2134,6 @@ module Crystal
       end
     end
 
-    def llvm_self_ptr
-      type = context.type
-      if type.is_a?(VirtualType)
-        if type.struct?
-          # A virtual struct doesn't need a cast to a more generic pointer
-          # (it's the union already)
-          llvm_self
-        else
-          cast_to llvm_self, type.base_type
-        end
-      else
-        llvm_self
-      end
-    end
-
     def new_entry_block
       @alloca_block, @entry_block = new_entry_block_chain "alloca", "entry"
     end
@@ -2565,7 +2566,6 @@ module Crystal
     end
 
     def memset(pointer, value, size)
-      pointer = cast_to_void_pointer pointer
       call c_memset_fun, [pointer, value, size, int1(0)]
     end
 
@@ -2651,13 +2651,12 @@ module Crystal
             # For a struct we need to cast the second part of the union to the base type
             value_ptr = union_value(llvm_type(actual_type), pointer)
             target_type = type.base_type
-            pointer = cast_to_pointer value_ptr, target_type
+            pointer = value_ptr
           else
             # Nothing, there's only one subclass so it's the struct already
           end
         else
           target_type = type.base_type
-          pointer = cast_to pointer, target_type
         end
       end
 

@@ -225,10 +225,8 @@ class Crystal::CodeGenVisitor
             if a_rescue_name = a_rescue.name
               context.vars = context.vars.dup
 
-              # Cast the caught exception to the type restriction, then assign it
-              cast_caught_exception = cast_to caught_exception, a_rescue.type
               var = context.vars[a_rescue_name]
-              assign var.pointer, var.type, a_rescue.type, cast_caught_exception
+              assign var.pointer, var.type, a_rescue.type, caught_exception
             end
 
             if @debug.line_numbers?
