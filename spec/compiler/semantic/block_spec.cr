@@ -677,6 +677,48 @@ describe "Block inference" do
       CRYSTAL
   end
 
+  it "resolves block signatures for multiple receiver types at one call site" do
+    result = assert_type(<<-CRYSTAL) { union_of(int32, char) }
+      class Receiver(T)
+        def initialize(@value : T)
+        end
+
+        def apply(&block : T ->)
+          yield @value
+        end
+      end
+
+      receiver = Receiver.new(1) || Receiver.new('a')
+      receiver.apply { |value| value }
+      CRYSTAL
+
+    call = result.node.as(Expressions).last.as(Call)
+    call.target_defs.not_nil!.size.should eq(2)
+    call.block.not_nil!.args.first.type.should eq(result.program.union_of(result.program.int32, result.program.char))
+  end
+
+  it "resolves splatted block signatures for independent generic calls" do
+    assert_type(<<-CRYSTAL) { tuple_of([tuple_of([int32, char]), tuple_of([bool])]) }
+      def apply(values : T, &block : *T -> U) forall T, U
+        yield *values
+      end
+
+      first = apply({1, 'a'}) { |*values| values }
+      second = apply({true}) { |*values| values }
+      {first, second}
+      CRYSTAL
+  end
+
+  it "errors if a block signature input splat is not a tuple" do
+    assert_error <<-CRYSTAL, "expected type to be a tuple type, not Int32"
+      def foo(&block : *Int32 ->)
+        yield
+      end
+
+      foo { }
+      CRYSTAL
+  end
+
   it "allows alias as block fun type" do
     assert_type(<<-CRYSTAL, inject_primitives: true) { int32 }
       alias Alias = Int32 -> Int32
@@ -1339,6 +1381,26 @@ describe "Block inference" do
       foo do |x, y|
         {x, y}
       end
+      CRYSTAL
+  end
+
+  it "keeps a tuple intact for a captured block with one parameter" do
+    assert_type(<<-CRYSTAL, inject_primitives: true) { tuple_of([int32, char]) }
+      def foo(&block : {Int32, Char} -> _)
+        block.call({1, 'a'})
+      end
+
+      foo { |value| value }
+      CRYSTAL
+  end
+
+  it "prepares unnamed proc arguments for ignored captured block parameters" do
+    assert_type(<<-CRYSTAL, inject_primitives: true) { int32 }
+      def foo(&block : Int32, Char -> _)
+        block.call(1, 'a')
+      end
+
+      foo { |value| value }
       CRYSTAL
   end
 

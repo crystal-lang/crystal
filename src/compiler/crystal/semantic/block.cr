@@ -1,0 +1,64 @@
+class Crystal::Block
+  property fun_literal : ASTNode?
+
+  # Reuse a captured implementation, forward an explicit proc argument
+  # (`foo &bar`), or construct and visit a proc literal for this block.
+  # Return checking is left to the call's match context.
+  def capture(call, parameters, fun_args, output, output_type) : ASTNode
+    if fun_literal = self.fun_literal
+      return fun_literal
+    end
+
+    if call_block_arg = call.block_arg
+      parameters.check_proc_arg(call_block_arg, call)
+      fun_literal = call_block_arg
+    else
+      a_def = captured_def(call, fun_args, parameters.unpack_type)
+      fun_literal = ProcLiteral.new(a_def).at(call)
+      fun_literal.expected_return_type = output_type if output_type
+      fun_literal.from_block = true
+      fun_literal.force_nil = true unless output
+      fun_literal.accept call.parent_visitor
+    end
+
+    self.fun_literal = fun_literal
+    fun_literal
+  end
+
+  private def captured_def(call, fun_args, unpack_type)
+    if unpack_type
+      if args.size > unpack_type.tuple_types.size
+        raise "too many block parameters (given #{args.size}, expected maximum #{unpack_type.tuple_types.size})"
+      end
+      new_body = unpack_body(fun_args.first.name)
+    else
+      if args.size > fun_args.size
+        call.wrong_number_of "block parameters", args.size, fun_args.size
+      end
+      new_body = body
+    end
+
+    a_def = Def.new("->", fun_args, new_body).at(self)
+    a_def.captured_block = true
+    a_def
+  end
+
+  private def unpack_body(tuple_name)
+    old_body = body
+    return old_body if old_body.is_a?(Nop)
+
+    unpack_exps = Array(ASTNode).new(args.size + 1)
+    args.each_with_index do |arg, i|
+      call = Call.new(Var.new(tuple_name), "[]", NumberLiteral.new(i))
+      unpack_exps << Assign.new(Var.new(arg.name), call)
+    end
+
+    if old_body.is_a?(Expressions)
+      old_body.expressions[0...0] = unpack_exps
+      old_body
+    else
+      unpack_exps << old_body
+      Expressions.new(unpack_exps)
+    end
+  end
+end
