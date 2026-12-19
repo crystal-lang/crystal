@@ -25,6 +25,10 @@ struct Exception::CallStack
   @@lru_cache = Sync::Exclusive(Crystal::LRUCache(Void*, String?)).new(Crystal::LRUCache(Void*, String?).new(1024))
 
   # :nodoc:
+  def self.setup : Nil
+  end
+
+  # :nodoc:
   def self.load_debug_info : Nil
     Crystal.once(pointerof(@@loaded)) do
       next if ENV["CRYSTAL_LOAD_DEBUG_INFO"]? == "0"
