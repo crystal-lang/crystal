@@ -24,8 +24,7 @@ module LLVM::ValueMethods
     end
   end
 
-  @[Experimental("LLVM attributes do not have a wrapper type yet (#15772)")]
-  def add_call_site_attribute_at(index, attribute) : Nil
+  def add_call_site_attribute_at(index, attribute : AttributeMethods) : Nil
     LibLLVM.add_call_site_attribute(self, index, attribute)
   end
 
