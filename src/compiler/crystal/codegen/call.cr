@@ -178,7 +178,7 @@ class Crystal::CodeGenVisitor
           call_arg = context.vars[exp.name].pointer
         when InstanceVar
           # Just get a pointer to the instance variable
-          call_arg = instance_var_ptr(context.type, exp.name, llvm_self_ptr)
+          call_arg = instance_var_ptr(context.type, exp.name, llvm_self)
         when Underscore
           # Allocate stack memory, but discard the value
           call_arg = alloca(llvm_type(arg.type))
@@ -198,7 +198,7 @@ class Crystal::CodeGenVisitor
 
           if def_arg && arg.type.nil_type? && (def_arg.type.pointer? || def_arg.type.proc?)
             # Nil to pointer
-            call_arg = llvm_c_type(def_arg.type).null
+            call_arg = llvm_context.pointer.null
           else
             if def_arg
               call_arg = downcast(call_arg, def_arg.type, arg.type, true)
@@ -252,11 +252,10 @@ class Crystal::CodeGenVisitor
   def codegen_direct_abi_call(call_arg_type, call_arg, abi_arg_type)
     if cast = abi_arg_type.cast
       final_value = alloca cast
-      final_value_casted = cast_to_void_pointer final_value
-      gep_call_arg = cast_to_void_pointer gep(llvm_type(call_arg_type), call_arg, 0, 0)
+      gep_call_arg = gep(llvm_type(call_arg_type), call_arg, 0, 0)
       size = @abi.size(abi_arg_type.type)
       align = @abi.align(abi_arg_type.type)
-      memcpy(final_value_casted, gep_call_arg, size_t(size), align, int1(0))
+      memcpy(final_value, gep_call_arg, size_t(size), align, int1(0))
       call_arg = load cast, final_value
     else
       # Keep same call arg
@@ -269,11 +268,9 @@ class Crystal::CodeGenVisitor
   def codegen_indirect_abi_call(call_arg_type, call_arg, abi_arg_type)
     final_value = alloca abi_arg_type.type
     if call_arg_type.passed_by_value?
-      final_value_casted = cast_to_void_pointer final_value
-      call_arg_casted = cast_to_void_pointer call_arg
       size = @abi.size(abi_arg_type.type)
       align = @abi.align(abi_arg_type.type)
-      memcpy(final_value_casted, call_arg_casted, size_t(size), align, int1(0))
+      memcpy(final_value, call_arg, size_t(size), align, int1(0))
     else
       # For types like i128 on MinGW-w64 the call argument isn't a pointer
       store call_arg, final_value
@@ -454,29 +451,15 @@ class Crystal::CodeGenVisitor
     # otherwise they are attributed to whatever line was last emitted
     set_current_debug_location node if @debug.line_numbers?
 
-    # Try to inline the call
-    if try_inline_call(target_def, body, self_type, call_args)
+    if try_inline_call(node, target_def, body, self_type, call_args)
       return
     end
 
-    # We also always inline primitives
-    if body.is_a?(Primitive)
-      set_current_debug_location node if @debug.line_numbers?
-
-      # Change context type: faster then creating a new context
-      old_type = context.type
-      context.type = self_type
-      codegen_primitive(node, body, target_def, call_args)
-      context.type = old_type
-      unreachable if target_def.type.no_return?
-      return true
-    end
-
-    func = target_def_fun(target_def, self_type)
+    func = target_def_fun(target_def, self_type, direct_call: true)
     codegen_call_or_invoke(node, target_def, self_type, func, call_args, target_def.raises?, target_def.type)
   end
 
-  # If a method's body is just a simple literal, "self", or an instance variable,
+  # If a method's body is just a simple literal, "self", a primitive or an instance variable,
   # we always inline it: less code generated, easier job for LLVM to optimize, and
   # avoid a call in non-release builds.
   #
@@ -484,8 +467,13 @@ class Crystal::CodeGenVisitor
   # to read a constant value or the value of an instance variable.
   # Additionally, not inlining instance variable getters changes the semantic
   # a program, so we must always inline these.
-  def try_inline_call(target_def, body, self_type, call_args)
-    return false if target_def.is_a?(External)
+  #
+  # WARNING: this method doesn't respect the call boundary, for example it inlines
+  # instance variables by-reference, not by-value.
+  def try_inline_call(node, target_def, body, self_type, call_args)
+    # External variable accessors are primitives even though their targets
+    # are External. They emit loads and stores instead of calls.
+    return false if target_def.is_a?(External) && !body.is_a?(Primitive)
 
     case body
     when Nop, NilLiteral, BoolLiteral, CharLiteral, StringLiteral, NumberLiteral, SymbolLiteral
@@ -509,6 +497,14 @@ class Crystal::CodeGenVisitor
 
       read_instance_var(body.type, self_type, body.name, call_args.first)
       inline_call_return_value target_def, body
+      true
+    when Primitive
+      # Change context type: faster then creating a new context
+      old_type = context.type
+      context.type = self_type
+      codegen_primitive(node, body, target_def, call_args)
+      context.type = old_type
+      unreachable if target_def.type.no_return?
       true
     else
       false
@@ -553,7 +549,7 @@ class Crystal::CodeGenVisitor
     external = target_def.try &.c_calling_convention?
 
     if external && (external.type.proc? || external.type.is_a?(NilableProcType))
-      fun_ptr = cast_to_void_pointer(@last)
+      fun_ptr = @last
       ctx_ptr = llvm_context.void_pointer.null
       return @last = make_fun(external.type, fun_ptr, ctx_ptr)
     end
@@ -566,19 +562,17 @@ class Crystal::CodeGenVisitor
         case abi_return.kind
         in .direct?
           if cast = abi_return.cast
-            cast1 = alloca cast
-            store @last, cast1
+            cast_value = alloca cast
+            store @last, cast_value
 
             if type.passed_by_value?
-              cast2 = cast_to_void_pointer(cast1)
               final_value = alloca abi_return.type
-              final_value_casted = cast_to_void_pointer final_value
               size = @abi.size(abi_return.type)
               align = @abi.align(abi_return.type)
-              memcpy(final_value_casted, cast2, size_t(size), align, int1(0))
+              memcpy(final_value, cast_value, size_t(size), align, int1(0))
               @last = final_value
             else
-              @last = load abi_return.type, pointer_cast(cast1, abi_return.type.pointer)
+              @last = load abi_return.type, cast_value
             end
           end
         in .indirect?
@@ -625,13 +619,13 @@ class Crystal::CodeGenVisitor
       next if node.args[i]?.try &.is_a?(Out)
 
       abi_arg_type = abi_info.arg_types[i]?
-      if abi_arg_type && (attr = abi_arg_type.attr)
-        @last.add_instruction_attribute(i + arg_offset, attr, llvm_context, abi_arg_type.type)
+      if abi_arg_type && (attr = abi_arg_attribute(abi_arg_type))
+        @last.add_call_site_attribute_at(i + arg_offset, attr)
       end
     end
 
     if sret
-      @last.add_instruction_attribute(1, LLVM::Attribute::StructRet, llvm_context, abi_info.return_type.type)
+      @last.add_call_site_attribute_at(1, type_attribute(:struct_ret, abi_info.return_type.type))
     end
   end
 
@@ -647,13 +641,13 @@ class Crystal::CodeGenVisitor
 
     arg_types = fun_type.try(&.arg_types) || target_def.try &.args.map &.type
     arg_types.try &.each_with_index do |arg_type, i|
-      if abi_info && (abi_arg_type = abi_info.arg_types[i]?) && (attr = abi_arg_type.attr)
-        @last.add_instruction_attribute(i + arg_offset, attr, llvm_context, abi_arg_type.type)
+      if abi_info && (abi_arg_type = abi_info.arg_types[i]?) && (attr = abi_arg_attribute(abi_arg_type))
+        @last.add_call_site_attribute_at(i + arg_offset, attr)
       end
     end
 
     if abi_info && sret
-      @last.add_instruction_attribute(1, LLVM::Attribute::StructRet, llvm_context, abi_info.return_type.type)
+      @last.add_call_site_attribute_at(1, type_attribute(:struct_ret, abi_info.return_type.type))
     end
   end
 

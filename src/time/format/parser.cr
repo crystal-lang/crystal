@@ -23,6 +23,8 @@ struct Time::Format
     @calendar_week_year : Int32?
     @day_of_week : Time::DayOfWeek?
     @day_of_year : Int32?
+    @century : Int32?
+    @year_modulo_100 : Int32?
 
     def initialize(string)
       @reader = Char::Reader.new(string)
@@ -95,7 +97,10 @@ struct Time::Format
 
     def year_modulo_100
       year = consume_number(2)
-      if 69 <= year <= 99
+      @year_modulo_100 = year
+      if century = @century
+        @year = century * 100 + year
+      elsif 69 <= year <= 99
         @year = year + 1900
       elsif 0 <= year
         @year = year + 2000
@@ -105,7 +110,9 @@ struct Time::Format
     end
 
     def year_divided_by_100
-      @year = consume_number(2) * 100
+      century = consume_number(2)
+      @century = century
+      @year = century * 100 + (@year_modulo_100 || 0)
     end
 
     def full_or_short_year

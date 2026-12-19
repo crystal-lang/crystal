@@ -37,11 +37,6 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          - {llvm_version: 13, runs-on: ubuntu-22.04, codename: jammy}
-          - {llvm_version: 14, runs-on: ubuntu-22.04, codename: jammy}
-          - {llvm_version: 15, runs-on: ubuntu-22.04, codename: jammy}
-          - {llvm_version: 16, runs-on: ubuntu-22.04, codename: jammy}
-          - {llvm_version: 17, runs-on: ubuntu-24.04, codename: noble}
           - {llvm_version: 18, runs-on: ubuntu-24.04, codename: noble}
           - {llvm_version: 19, runs-on: ubuntu-24.04, codename: noble}
           - {llvm_version: 20, runs-on: ubuntu-24.04, codename: noble}
@@ -73,17 +68,11 @@ jobs:
         with:
           crystal: "1.22.3"
 
-      - name: Build libllvm_ext
-        run: make -B deps
-
       - name: Check LLVM source files
         run: bin/crystal scripts/generate_llvm_attribute_kind.cr
 
       - name: Test compiler_spec
-        run: |
-          # patch for ubuntu-22.04 whose PCRE2 doesn't support binary Unicode properties
-          sed -i 's/\\p{Emoji_Presentation}//g' lib/markd/src/markd/rule.cr
-          make compiler_spec junit_output=.junit/compiler_spec.xml
+        run: make compiler_spec junit_output=.junit/compiler_spec.xml
 
       - name: Integration test
         run: make crystal std_spec threads=1 junit_output=.junit/std_spec.xml

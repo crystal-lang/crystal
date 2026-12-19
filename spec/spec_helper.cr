@@ -10,6 +10,12 @@ require "./support/tempfile"
 require "./support/win32"
 require "./support/wasm32"
 
+Spec.before_suite do
+  cache_dir = File.join(SPEC_TEMPFILE_PATH, "compiler-cache")
+  Dir.mkdir_p(cache_dir)
+  Crystal::CacheDir.instance = Crystal::CacheDir.new(dir: cache_dir)
+end
+
 class Crystal::Program
   def reset_temp_vars
     @temp_vars.clear
@@ -233,9 +239,17 @@ def prepare_macro_call(macro_body, flags = nil, &)
   {program, a_macro, call}
 end
 
-def codegen(code, *, inject_primitives = true, single_module = false, debug = Crystal::Debug::None, filename = __FILE__)
+# Generates the LLVM IR for *code*. Returns the `LLVM::Module` for the main module.
+def codegen(code, *, inject_primitives = true, single_module = false, debug = Crystal::Debug::None, optimization : Compiler::OptimizationMode? = nil, filename = __FILE__)
+  result = codegen_all(code, inject_primitives: inject_primitives, single_module: single_module, debug: debug, optimization: optimization, filename: filename)
+  result[""].mod
+end
+
+# Generates the LLVM IR for *code*. Returns all the compiled units.
+def codegen_all(code, *, inject_primitives = true, single_module = false, debug = Crystal::Debug::None, optimization : Compiler::OptimizationMode? = nil, filename = __FILE__)
   result = semantic code, inject_primitives: inject_primitives, filename: filename
-  result.program.codegen(result.node, single_module: single_module, debug: debug)[""].mod
+  result.program.optimization_mode = optimization if optimization
+  result.program.codegen(result.node, single_module: single_module, debug: debug)
 end
 
 def compile(*codes, prelude = "empty", debug = Crystal::Debug::None, target = nil)
@@ -377,10 +391,6 @@ def run(
 end
 
 def test_c(c_code, crystal_code, return_type : T.class, *, file = __FILE__) forall T
-  {% if LibLLVM::IS_LT_110 %}
-    pending! "`LLVM::JITCompiler` does not support loading symbols from object files"
-  {% end %}
-
   with_temp_c_object_file(c_code, file: file) do |o_filename|
     run(<<-CRYSTAL, T, obj_paths: [o_filename])
       @[Link(ldflags: #{o_filename.inspect})]

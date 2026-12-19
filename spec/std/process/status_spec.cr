@@ -199,6 +199,8 @@ describe Process::Status do
         Process::Status[LibC::STATUS_FLOAT_INVALID_OPERATION].exit_reason.float_exception?.should be_true
         Process::Status[LibC::STATUS_FLOAT_OVERFLOW].exit_reason.float_exception?.should be_true
         Process::Status[LibC::STATUS_FLOAT_UNDERFLOW].exit_reason.float_exception?.should be_true
+        Process::Status[LibC::STATUS_INTEGER_DIVIDE_BY_ZERO].exit_reason.float_exception?.should be_true
+        Process::Status[LibC::STATUS_INTEGER_OVERFLOW].exit_reason.float_exception?.should be_true
       end
     end
   {% elsif flag?(:unix) && !flag?(:wasi) %}

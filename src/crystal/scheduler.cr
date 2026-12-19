@@ -82,7 +82,11 @@ class Crystal::Scheduler
     {% end %}
 
     current, @thread.current_fiber = @thread.current_fiber, fiber
-    Fiber.swapcontext(pointerof(current.@context), pointerof(fiber.@context))
+    {% if flag?(:interpreted) %}
+      Fiber.swapcontext(pointerof(current.@context), pointerof(fiber.@context), current.dead?)
+    {% else %}
+      Fiber.swapcontext(pointerof(current.@context), pointerof(fiber.@context))
+    {% end %}
   end
 
   private def validate_resumable(fiber)
