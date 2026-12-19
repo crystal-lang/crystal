@@ -172,7 +172,7 @@ module Crystal
       return if @type.same?(type) || (!type && !@type)
 
       set_type(type)
-      notify_observers
+      self.as(ASTNode).notify_observers
       @type
     end
 
@@ -264,9 +264,9 @@ module Crystal
     def notify_observers
       # Observers only need the ASTNode interface. Widen the source here so
       # each observer's update isn't specialized for every concrete node type.
-      @observers.try &.each &.update self.as(ASTNode)
+      @observers.each &.update self.as(ASTNode)
       @enclosing_call.try &.recalculate
-      @observers.try &.each &.propagate
+      @observers.each &.propagate
       @enclosing_call.try &.propagate
     end
 
@@ -296,7 +296,7 @@ module Crystal
     def propagate
       if @dirty
         @dirty = false
-        notify_observers
+        self.as(ASTNode).notify_observers
       end
     end
 
