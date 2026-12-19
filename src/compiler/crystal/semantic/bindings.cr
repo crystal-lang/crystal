@@ -240,7 +240,7 @@ module Crystal
     end
 
     def remove_observer(observer)
-      @observers.try &.reject! &.same?(observer)
+      @observers.reject! &.same?(observer)
     end
 
     def set_enclosing_call(enclosing_call)
