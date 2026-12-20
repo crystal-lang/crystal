@@ -4484,6 +4484,7 @@ module Crystal
       a_def = Parser.parse(source).as(Def)
       node_source(source, a_def.args[0]).should eq("*")
       node_source(source, a_def.args[1]).should eq("a")
+      node_source(source, a_def.block_arg.should_not be_nil).should eq("&")
     end
 
     it "sets correct location of splat restriction of parameter in def" do
@@ -4535,6 +4536,16 @@ module Crystal
       node_source(source, assign).should eq("@@b")
       node_source(source, assign.target).should eq("@@b")
       node_source(source, assign.value).should eq("@@b")
+    end
+
+    it "sets correct location of anonymous block parameters" do
+      source = "def foo(& : Int32 ->); end"
+      a_def = Parser.parse(source).as(Def)
+      node_source(source, a_def.block_arg.should_not be_nil).should eq("& : Int32 ->")
+
+      source = "macro foo(&); end"
+      a_macro = Parser.parse(source).as(Macro)
+      node_source(source, a_macro.block_arg.should_not be_nil).should eq("&")
     end
 
     it "sets correct location of parameters in macro" do

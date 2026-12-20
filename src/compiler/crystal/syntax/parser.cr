@@ -4026,6 +4026,7 @@ module Crystal
       end
 
       if @token.type.op_amp?
+        amp_location = @token.location
         next_token
         space_after_amp = @token.type.space?
         skip_space_or_newline
@@ -4034,7 +4035,7 @@ module Crystal
           warnings.add_warning_at @token.location, "space required before colon in type restriction (run `crystal tool format` to fix this)"
         end
 
-        block_param = parse_def_block_param(extra_assigns, annotations)
+        block_param = parse_def_block_param(amp_location, extra_assigns, annotations)
         skip_space_or_newline
         # When block_param.name is empty, this is an anonymous parameter.
         # An anonymous parameter should not conflict other parameters names.
@@ -4177,12 +4178,12 @@ module Crystal
       ArgExtras.new(nil, !!default_value, splat, !!double_splat)
     end
 
-    def parse_def_block_param(extra_assigns, annotations : Array(Annotation)?)
-      name_location = @token.location
-
+    def parse_def_block_param(amp_location, extra_assigns, annotations : Array(Annotation)?)
       if @token.type.op_rparen? || @token.type.newline? || @token.type.op_colon?
         param_name = ""
+        name_location = name_end_location = amp_location
       else
+        name_location = @token.location
         param_name, _external_name, found_space, uses_param, param_name_location, name_end_location = parse_param_name(name_location, extra_assigns, allow_external_name: false)
         @uses_block_arg = true if uses_param
       end
