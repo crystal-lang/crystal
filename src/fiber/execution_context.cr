@@ -107,6 +107,7 @@ module Fiber::ExecutionContext
   # `::spawn` from main code starts fibers in the default `Parallel` context.
   macro isolate_main_thread!
     {% unless ::Fiber::ExecutionContext.has_constant?(:ISOLATE_MAIN_THREAD) %}
+      # :nodoc:
       ::Fiber::ExecutionContext::ISOLATE_MAIN_THREAD = true
     {% end %}
   end
