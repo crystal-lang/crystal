@@ -79,11 +79,10 @@ module Fiber::ExecutionContext
 
     # :nodoc:
     #
-    # Starts the default execution context. There can be only one for the whole
-    # process. Must be called from the main thread's main fiber; associates the
-    # current thread and fiber to the created execution context.
+    # Call on the main thread. It joins the default context unless main thread
+    # isolation is enabled.
     protected def self.default(maximum : Int32) : self
-      Fiber.current.execution_context = new("DEFAULT", maximum, hijack: true)
+      new("DEFAULT", maximum, hijack: {{ !ExecutionContext.has_constant?(:ISOLATE_MAIN_THREAD) }})
     end
 
     # Starts a `Parallel` context with a *maximum* parallelism. The context

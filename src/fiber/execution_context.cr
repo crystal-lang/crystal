@@ -65,8 +65,8 @@ require "./execution_context/*"
 #
 # ## The default execution context
 #
-# The Crystal runtime starts a default execution context exposed as
-# `Fiber::ExecutionContext.default`. This is where the main fiber is running.
+# Main code runs in `Fiber::ExecutionContext.default` unless
+# `Fiber::ExecutionContext.isolate_main_thread!` is enabled.
 #
 # Its parallelism is set to 1 for backwards compatibility reasons; Crystal used
 # to be single-threaded and concurrent only. You can increase the parallelism at
@@ -101,6 +101,16 @@ module Fiber::ExecutionContext
   @@thread_pool = uninitialized ThreadPool
   @@default : ExecutionContext::Parallel?
 
+  # Call `Fiber::ExecutionContext.isolate_main_thread!` at the top level to pin
+  # the application's main code to the initial OS thread in an `Isolated` context.
+  #
+  # `::spawn` from main code starts fibers in the default `Parallel` context.
+  macro isolate_main_thread!
+    {% unless ::Fiber::ExecutionContext.has_constant?(:ISOLATE_MAIN_THREAD) %}
+      ::Fiber::ExecutionContext::ISOLATE_MAIN_THREAD = true
+    {% end %}
+  end
+
   # :nodoc:
   def self.thread_pool : ThreadPool
     @@thread_pool
@@ -131,7 +141,13 @@ module Fiber::ExecutionContext
   # :nodoc:
   def self.init_default_context : Nil
     @@monitor = Monitor.new
-    @@default = Parallel.default(1)
+    @@default = default_context = Parallel.default(1)
+
+    {% if ExecutionContext.has_constant?(:ISOLATE_MAIN_THREAD) %}
+      Fiber.current.execution_context = Isolated.attach_current_thread(default_context)
+    {% else %}
+      Fiber.current.execution_context = default_context
+    {% end %}
   end
 
   # Returns the default maximum parallelism. Can be used to resize the default
