@@ -621,6 +621,7 @@ module Crystal
 
             # Go back to the +/-, advance one char and continue from there
             self.current_pos = @token.start + 1
+            incr_column_number(@token.column_number + 1 - @column_number)
             next_token
 
             right = parse_mul_or_div

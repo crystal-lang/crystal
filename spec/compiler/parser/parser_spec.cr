@@ -4828,6 +4828,15 @@ module Crystal
       node.suffix.should be_false
     end
 
+    it "tracks columns when reparsing a signed number as a binary operation" do
+      source = "1+23; 4-5"
+      nodes = Parser.parse(source).as(Expressions).expressions
+      node_source(source, nodes[0]).should eq("1+23")
+      node_source(source, nodes[0].as(Call).args.first).should eq("23")
+      node_source(source, nodes[1]).should eq("4-5")
+      node_source(source, nodes[1].as(Call).args.first).should eq("5")
+    end
+
     it "sets correct location of short block" do
       source = "foo &.bar.baz"
       node = Parser.parse(source).as(Call).block.should_not be_nil
