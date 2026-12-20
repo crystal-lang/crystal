@@ -1708,16 +1708,16 @@ module Crystal
             next_token_skip_space
             exp = parse_op_assign
             check :OP_RPAREN
-            next_token_skip_space
             call.make_setter(exp)
+            call.at_end(token_end_location)
+            next_token_skip_space
             call = parse_atomic_method_suffix call, location
           else
             skip_space
             exp = parse_op_assign
             call.make_setter(exp)
+            call.at_end(exp)
           end
-
-          call.at_end(exp)
         else
           call = parse_atomic_method_suffix call, location
 

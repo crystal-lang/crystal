@@ -2908,6 +2908,7 @@ module Crystal
       assert_end_location "1.as Int32"
       assert_end_location "1.as? Int32 | String"
       assert_end_location "puts obj.foo"
+      assert_end_location "foo &.x=(1)"
       assert_end_location "a, b = 1, 2 if 3"
       assert_end_location "abstract def foo(x)"
       assert_end_location "::foo"
@@ -4879,6 +4880,17 @@ module Crystal
       source = "foo(&.as(Int32))"
       node = Parser.parse(source).as(Call).block.should_not be_nil
       node_source(source, node).should eq("&.as(Int32)")
+    end
+
+    it "includes the closing parenthesis and chained calls in a short block setter" do
+      source = "foo &.x=(1).bar"
+      call = Parser.parse(source).as(Call)
+      node_source(source, call).should eq(source)
+      block = call.block.should_not be_nil
+      node_source(source, block).should eq("&.x=(1).bar")
+      body = block.body.as(Call)
+      node_source(source, body).should eq("x=(1).bar")
+      node_source(source, body.obj.should_not be_nil).should eq("x=(1)")
     end
 
     it "sets args_in_brackets to false for `a.b`" do
