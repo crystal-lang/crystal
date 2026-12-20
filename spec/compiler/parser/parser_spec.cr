@@ -2898,6 +2898,8 @@ module Crystal
       assert_end_location "include Foo"
       assert_end_location "extend Foo"
       assert_end_location "1.as(Int32)"
+      assert_end_location "1.as Int32"
+      assert_end_location "1.as? Int32 | String"
       assert_end_location "puts obj.foo"
       assert_end_location "a, b = 1, 2 if 3"
       assert_end_location "abstract def foo(x)"
