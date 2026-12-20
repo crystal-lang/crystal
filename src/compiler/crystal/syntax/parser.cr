@@ -4935,11 +4935,10 @@ module Crystal
         CallArgs.new args, nil, nil, nil, false, end_location, has_parentheses: true
       when .space?
         slash_is_not_regex!
-        end_location = token_end_location
         next_token
 
         if stop_on_do_after_space && @token.keyword?(:do)
-          return CallArgs.new nil, nil, nil, nil, true, end_location, has_parentheses: false
+          return CallArgs.new nil, nil, nil, nil, true, nil, has_parentheses: false
         end
 
         if control && @token.keyword?(:do)

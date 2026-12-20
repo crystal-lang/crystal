@@ -4850,6 +4850,16 @@ module Crystal
       node_source(source, nodes[1].as(Call).args.first).should eq("5")
     end
 
+    it "excludes whitespace before the outer call's block from its arguments" do
+      source = "foo bar   do; end"
+      call = Parser.parse(source).as(Call)
+      node_source(source, call.args.first).should eq("bar")
+
+      source = "x = 1; foo x do; end"
+      call = Parser.parse(source).as(Expressions).expressions.last.as(Call)
+      node_source(source, call.args.first).should eq("x")
+    end
+
     it "sets correct location of short block" do
       source = "foo &.bar.baz"
       node = Parser.parse(source).as(Call).block.should_not be_nil
