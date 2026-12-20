@@ -6,10 +6,6 @@ require "crystal/tracing"
   {% raise "The legacy 'preview_mt' runtime is no longer available. Resize the default execution context, or start additional contexts instead." %}
 {% end %}
 
-{% if flag?(:isolated_main) && flag?(:without_mt) %}
-  {% raise "The 'isolated_main' compilation flag requires execution contexts and is incompatible with 'without_mt'." %}
-{% end %}
-
 {% if !flag?(:without_mt) %}
   require "fiber/execution_context"
 {% else %}
