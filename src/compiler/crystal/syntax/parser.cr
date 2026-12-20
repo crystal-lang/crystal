@@ -5901,7 +5901,7 @@ module Crystal
 
       if call_args
         args = call_args.args
-        end_location = nil
+        end_location = call_args.has_parentheses ? call_args.end_location : nil
       end
 
       block_arity = (@block_arity ||= 0)
