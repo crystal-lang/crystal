@@ -1183,7 +1183,7 @@ class Crystal::CodeGenVisitor
     null_args = [] of LLVM::Value
     abi_info = abi_info(target_def)
 
-    if abi_info.return_type.attr == LLVM::Attribute::StructRet
+    if abi_info.sret?
       sret_value = @sret_value = alloca abi_info.return_type.type
       null_args << sret_value
       null_fun_types << abi_info.return_type.type.pointer
