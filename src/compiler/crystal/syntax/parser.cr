@@ -5943,6 +5943,7 @@ module Crystal
         node = klass.new.at_end(end_location)
       end
 
+      node.at_end(call_args.end_location) if call_args && call_args.has_parentheses
       node
     end
 
