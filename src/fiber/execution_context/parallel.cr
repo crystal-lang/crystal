@@ -79,8 +79,8 @@ module Fiber::ExecutionContext
 
     # :nodoc:
     #
-    # Call on the main thread. It joins the default context unless main thread
-    # isolation is enabled.
+    # Creates the process-wide default context. Call once on the main thread
+    # at startup. The thread joins unless main thread isolation is enabled.
     protected def self.default(maximum : Int32) : self
       new("DEFAULT", maximum, hijack: {{ !ExecutionContext.has_constant?(:ISOLATE_MAIN_THREAD) }})
     end
