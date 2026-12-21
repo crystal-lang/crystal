@@ -433,12 +433,10 @@ struct Pointer(T)
       Intrinsics.memset(self.as(Void*), value, count, false)
       self
     {% else %}
-      {% if Number::Primitive.union_types.includes?(T) %}
-        if value == 0
-          clear(count)
-          return self
-        end
-      {% end %}
+      if Pointer(T).all_zeros?(pointerof(value))
+        clear(count)
+        return self
+      end
 
       fill(count) { value }
     {% end %}
@@ -572,13 +570,30 @@ struct Pointer(T)
   def self.malloc(size : Int, value : T) : Pointer(T)
     ptr = Pointer(T).malloc(size)
 
-    {% if Number::Primitive.union_types.includes?(T) %}
-      return ptr if value.zero?
-    {% elsif T < Pointer %}
-      return ptr if value.null?
-    {% end %}
+    if all_zeros?(pointerof(value))
+      return ptr
+    end
 
     ptr.fill(size, value)
+  end
+
+  # :nodoc:
+  def self.all_zeros?(ref : T*) : Bool
+    {% if Int::Primitive.union_types.includes?(T) %}
+      ref.value == 0
+    {% elsif T == Float32 %}
+      ref.value.unsafe_as(UInt32) == 0
+    {% elsif T == Float64 %}
+      ref.value.unsafe_as(UInt64) == 0
+    {% elsif T < Enum && T.union_types.size == 1 %}
+      ref.value.value == 0
+    {% elsif T < Pointer && T.union_types.size == 1 %}
+      ref.value.null?
+    {% elsif T >= Nil %}
+      ref.value.nil?
+    {% else %}
+      false
+    {% end %}
   end
 
   # Allocates `size * sizeof(T)` bytes from the system's heap initialized
