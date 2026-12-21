@@ -192,14 +192,14 @@ describe "Codegen: fun" do
           {% if flag?(:msvc) %}
             basename = File.basename(filename, ".cr")
             {
-              ".7E.procProc.28.Int32.29..40.#{basename}.2E.cr.3A.11",
-              ".7E.p2rocProc.28.Int32.29..40.#{basename}.2E.cr.3A.11",
+              ".7E.procProc.28.Int32.29..7E.#{basename}.2E.cr.3A.11",
+              ".7E.p2rocProc.28.Int32.29..7E.#{basename}.2E.cr.3A.11",
               ".2A.Factory.3A..3A.make.3C.Int32.3E..3A.Tuple.28.Proc.28.Int32.29..2C..20.Proc.28.Int32.29..29.",
             }
           {% else %}
             {
-              "~procProc(Int32)@#{filename}:11",
-              "~proc2Proc(Int32)@#{filename}:11",
+              "~procProc(Int32)~#{filename}:11",
+              "~proc2Proc(Int32)~#{filename}:11",
               "*Factory::make<Int32>:Tuple(Proc(Int32), Proc(Int32))",
             }
           {% end %}
