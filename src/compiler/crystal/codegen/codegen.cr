@@ -57,7 +57,7 @@ module Crystal
         builder.position_at_end block
 
         argc = llvm_context.int32.const_int(0)
-        argv = llvm_context.void_pointer.pointer.null
+        argv = llvm_context.pointer.null
         ret = builder.call(main.type, main.func, [argc, argv])
         (node.type.void? || node.type.nil_type?) ? builder.ret : builder.ret(ret)
       end
@@ -111,13 +111,13 @@ module Crystal
       main = visitor.typed_fun?(llvm_mod, MAIN_NAME).not_nil!
 
       # void (*__evaluate_wrapper)(void*)
-      wrapper_type = LLVM::Type.function([llvm_context.void_pointer], llvm_context.void)
+      wrapper_type = LLVM::Type.function([llvm_context.pointer], llvm_context.void)
       wrapper = llvm_mod.functions.add("__evaluate_wrapper", wrapper_type) do |func|
         block = func.basic_blocks.append "entry"
         builder.position_at_end block
 
         argc = llvm_context.int32.const_int(0)
-        argv = llvm_context.void_pointer.pointer.null
+        argv = llvm_context.pointer.null
         ret = builder.call(main.type, main.func, [argc, argv])
         unless node.type.void? || node.type.nil_type?
           out_ptr = func.params[0]
@@ -302,7 +302,7 @@ module Crystal
         @main_ret_type = node_type
       end
       ret_type = @llvm_typer.llvm_return_type(@main_ret_type)
-      main_type = LLVM::Type.function([llvm_context.int32, llvm_context.void_pointer.pointer], ret_type)
+      main_type = LLVM::Type.function([llvm_context.int32, llvm_context.pointer], ret_type)
       @main = @llvm_mod.functions.add(MAIN_NAME, main_type)
       @main.linkage = LLVM::Linkage::Internal if @single_module
       @fun_types = { {@llvm_mod, MAIN_NAME} => main_type }
@@ -821,7 +821,7 @@ module Crystal
       if is_closure
         ctx_ptr = context.closure_ptr.not_nil!
       else
-        ctx_ptr = llvm_context.void_pointer.null
+        ctx_ptr = llvm_context.pointer.null
       end
       @last = make_fun node.type, fun_ptr, ctx_ptr
 
@@ -884,7 +884,7 @@ module Crystal
       if call_self && !owner.metaclass? && !owner.is_a?(LibType)
         ctx_ptr = call_self
       else
-        ctx_ptr = llvm_context.void_pointer.null
+        ctx_ptr = llvm_context.pointer.null
       end
       @last = make_fun node.type, fun_ptr, ctx_ptr
 
@@ -1417,7 +1417,7 @@ module Crystal
       thread_local_fun = typed_fun?(@main_mod, fun_name)
       unless thread_local_fun
         thread_local_fun = in_main do
-          define_main_function(fun_name, [llvm_type(type).pointer.pointer], llvm_context.void) do |func|
+          define_main_function(fun_name, [llvm_context.pointer], llvm_context.void) do |func|
             func.add_attribute_at(LLVM::AttributeIndex::FunctionIndex, enum_attribute(:no_inline))
             set_internal_fun_debug_location(func, fun_name, real_var.location)
             builder.store get_global_var(name, type, real_var), func.params[0]
@@ -1426,7 +1426,7 @@ module Crystal
         end
       end
       thread_local_fun = check_main_fun(fun_name, thread_local_fun)
-      pointer_type = llvm_type(type).pointer
+      pointer_type = llvm_context.pointer
       indirection_ptr = alloca pointer_type
       call thread_local_fun, indirection_ptr
       load pointer_type, indirection_ptr
@@ -1681,7 +1681,7 @@ module Crystal
         call_args = [
           type_id_to_class_name(type_id),
           build_string_constant(to_type.to_s),
-          location ? build_string_constant(location.expanded_location.to_s) : llvm_context.void_pointer.null,
+          location ? build_string_constant(location.expanded_location.to_s) : llvm_context.pointer.null,
         ] of LLVM::Value
 
         if (rescue_block = @rescue_block)
@@ -1705,7 +1705,7 @@ module Crystal
     def type_id_to_class_name(type_id)
       @needs_type_id_to_class_name = true
 
-      type_id_map = load llvm_type(@program.string).pointer, define_type_id_to_class_name_ptr
+      type_id_map = load llvm_context.pointer, define_type_id_to_class_name_ptr
       str_ptr = gep llvm_type(@program.string), type_id_map, type_id
       load llvm_type(@program.string), str_ptr
     end
@@ -1745,7 +1745,7 @@ module Crystal
 
     private def define_type_id_to_class_name_ptr(*, llvm_mod = @llvm_mod, llvm_typer = @llvm_typer)
       llvm_mod.globals[TYPE_ID_TO_CLASS_NAME_PTR]? || begin
-        llvm_type = llvm_typer.llvm_type(@program.string).pointer
+        llvm_type = llvm_context.pointer
         global = llvm_mod.globals.add(llvm_type, TYPE_ID_TO_CLASS_NAME_PTR)
         global.linkage = @single_module ? LLVM::Linkage::Internal : LLVM::Linkage::External
         global.global_constant = true
@@ -1972,7 +1972,7 @@ module Crystal
 
     def create_check_proc_is_not_closure_fun(fun_name)
       in_main do
-        define_main_function(fun_name, [llvm_typer.proc_type], llvm_context.void_pointer) do |func|
+        define_main_function(fun_name, [llvm_typer.proc_type], llvm_context.pointer) do |func|
           set_internal_fun_debug_location(func, fun_name)
 
           param = func.params.first
@@ -1983,7 +1983,7 @@ module Crystal
           ctx_is_null_block = new_block "ctx_is_null"
           ctx_is_not_null_block = new_block "ctx_is_not_null"
 
-          ctx_is_null = equal? ctx_ptr, llvm_context.void_pointer.null
+          ctx_is_null = equal? ctx_ptr, llvm_context.pointer.null
           cond ctx_is_null, ctx_is_null_block, ctx_is_not_null_block
 
           position_at_end ctx_is_null_block
@@ -2033,7 +2033,7 @@ module Crystal
     end
 
     def make_nilable_fun(type)
-      null = llvm_context.void_pointer.null
+      null = llvm_context.pointer.null
       make_fun type, null, null
     end
 
@@ -2544,7 +2544,7 @@ module Crystal
 
     def c_malloc_fun
       malloc_fun = @c_malloc_fun = fetch_typed_fun(@main_mod, "malloc") do
-        LLVM::Type.function([main_llvm_context_size_t], @main_llvm_context.void_pointer)
+        LLVM::Type.function([main_llvm_context_size_t], @main_llvm_context.pointer)
       end
 
       check_main_fun "malloc", malloc_fun
@@ -2552,7 +2552,7 @@ module Crystal
 
     def c_realloc_fun
       realloc_fun = @c_realloc_fun = fetch_typed_fun(@main_mod, "realloc") do
-        LLVM::Type.function([@main_llvm_context.void_pointer, main_llvm_context_size_t], @main_llvm_context.void_pointer)
+        LLVM::Type.function([@main_llvm_context.pointer, main_llvm_context_size_t], @main_llvm_context.pointer)
       end
 
       check_main_fun "realloc", realloc_fun
@@ -2588,7 +2588,7 @@ module Crystal
 
     private def c_printf_fun
       fetch_typed_fun(@llvm_mod, "printf") do
-        LLVM::Type.function([@llvm_context.void_pointer], @llvm_context.int32, true)
+        LLVM::Type.function([@llvm_context.pointer], @llvm_context.int32, true)
       end
     end
 
@@ -2596,7 +2596,7 @@ module Crystal
       name = "llvm.memset.p0.i#{@program.size_bit_width}"
 
       fetch_typed_fun(@llvm_mod, name) do
-        arg_types = [@llvm_context.void_pointer, @llvm_context.int8, size_t, @llvm_context.int1]
+        arg_types = [@llvm_context.pointer, @llvm_context.int8, size_t, @llvm_context.int1]
         LLVM::Type.function(arg_types, @llvm_context.void)
       end
     end
@@ -2605,7 +2605,7 @@ module Crystal
       name = "llvm.memcpy.p0.p0.i#{@program.size_bit_width}"
 
       fetch_typed_fun(@llvm_mod, name) do
-        arg_types = [@llvm_context.void_pointer, @llvm_context.void_pointer, size_t, @llvm_context.int1]
+        arg_types = [@llvm_context.pointer, @llvm_context.pointer, size_t, @llvm_context.int1]
         LLVM::Type.function(arg_types, @llvm_context.void)
       end
     end
