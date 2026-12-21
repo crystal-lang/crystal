@@ -862,7 +862,7 @@ module Crystal
         block: nil,
       )
       matches = obj_type.lookup_matches(signature).matches
-      return nil unless matches
+      return nil if matches.empty?
 
       return_types = matches.compact_map do |match|
         return_type = match.def.return_type

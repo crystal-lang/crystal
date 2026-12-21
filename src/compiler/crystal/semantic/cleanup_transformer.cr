@@ -759,7 +759,7 @@ module Crystal
     # That is, the def returns its captured block and does nothing else. An
     # example is Proc.new(&block).
     def target_def_is_captured_block?(arg : Call)
-      a_def = arg.target_defs.try &.first
+      a_def = arg.target_defs.first?
       return false unless a_def
 
       block_arg = a_def.block_arg
