@@ -96,7 +96,15 @@ describe Crystal::Repl::Interpreter do
     end
 
     it "doesn't incorrectly consider a non-closure as closure" do
-      interpret(<<-CRYSTAL, prelude: "prelude").should eq("false")
+      interpret(<<-CRYSTAL).should be_false
+        struct Proc
+          def closure? : Bool
+            func = self
+            ptr = pointerof(func).as({Void*, Void*}*).value[1]
+            ptr.address != 0
+          end
+        end
+
         c = 0
         ->{
           c
@@ -130,8 +138,10 @@ describe Crystal::Repl::Interpreter do
     end
 
     it "does leading zeros" do
-      interpret(<<-CRYSTAL, prelude: "prelude").should eq("8")
-        0_i8.leading_zeros_count
+      interpret(<<-CRYSTAL).should eq(8_i8)
+        require "intrinsics"
+
+        Intrinsics.countleading8(0_i8, false)
       CRYSTAL
     end
 
@@ -212,9 +222,25 @@ describe Crystal::Repl::Interpreter do
     end
 
     it "handles self in inlined method with arguments (#16210)" do
-      interpret(<<-CRYSTAL, prelude: "prelude").should eq(%("hello"))
+      interpret(<<-CRYSTAL).should eq("hello")
+        #{def_raise}
+
+        class Object
+          def not_nil!(message)
+            self
+          end
+        end
+
+        struct Nil
+          def not_nil!(message) : NoReturn
+            raise Exception.new
+          end
+        end
+
         class Foo
-          property x : String?
+          def x : String?
+            @x
+          end
 
           def initialize(@x : String? = nil)
           end
@@ -226,7 +252,13 @@ describe Crystal::Repl::Interpreter do
     end
 
     it "returns concrete type with typeof (#16377)" do
-      interpret(<<-CRYSTAL, prelude: "prelude").should eq("true")
+      interpret(<<-CRYSTAL).should be_true
+        class Class
+          def ==(other : Class) : Bool
+            crystal_type_id == other.crystal_type_id
+          end
+        end
+
         class Foo
         end
 

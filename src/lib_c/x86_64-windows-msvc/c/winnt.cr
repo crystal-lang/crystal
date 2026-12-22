@@ -299,6 +299,9 @@ lib LibC
     contextRecord : CONTEXT*
   end
 
+  alias EXCEPTION_DISPOSITION = Int
+  alias DISPATCHER_CONTEXT = Void
+
   struct NT_TIB
     exceptionList : Void*
     stackBase : Void*

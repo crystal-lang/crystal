@@ -141,29 +141,6 @@ describe "BigInt" do
     typeof(Float64::INFINITY <=> 1.to_big_i).should eq(Int32?)
   end
 
-  it "divides and calculates the modulo" do
-    11.to_big_i.divmod(3.to_big_i).should eq({3, 2})
-    11.to_big_i.divmod(-3.to_big_i).should eq({-4, -1})
-
-    11.to_big_i.divmod(3_i32).should eq({3, 2})
-    11.to_big_i.divmod(-3_i32).should eq({-4, -1})
-
-    10.to_big_i.divmod(2).should eq({5, 0})
-    11.to_big_i.divmod(2).should eq({5, 1})
-
-    10.to_big_i.divmod(2.to_big_i).should eq({5, 0})
-    11.to_big_i.divmod(2.to_big_i).should eq({5, 1})
-
-    10.to_big_i.divmod(-2).should eq({-5, 0})
-    11.to_big_i.divmod(-2).should eq({-6, -1})
-
-    -10.to_big_i.divmod(2).should eq({-5, 0})
-    -11.to_big_i.divmod(2).should eq({-6, 1})
-
-    -10.to_big_i.divmod(-2).should eq({5, 0})
-    -11.to_big_i.divmod(-2).should eq({5, -1})
-  end
-
   it "adds" do
     (1.to_big_i + 2.to_big_i).should eq(3.to_big_i)
     (1.to_big_i + 2).should eq(3.to_big_i)
@@ -259,13 +236,6 @@ describe "BigInt" do
     ((Int64::MAX.to_big_i * 2.to_big_i) / Int64::MAX).should eq(2.to_big_i)
   end
 
-  it "divides" do
-    (10.to_big_i // 3.to_big_i).should eq(3.to_big_i)
-    (10.to_big_i // 3).should eq(3.to_big_i)
-    (10 // 3.to_big_i).should eq(3.to_big_i)
-    ((Int64::MAX.to_big_i * 2.to_big_i) // Int64::MAX).should eq(2.to_big_i)
-  end
-
   it "divides with negative numbers" do
     (7.to_big_i / 2).should eq(3.5.to_big_f)
     (7.to_big_i / 2.to_big_i).should eq(3.5.to_big_f)
@@ -281,56 +251,169 @@ describe "BigInt" do
     (-6.to_big_i / -2).should eq(3.to_big_f)
   end
 
-  it "divides with negative numbers" do
-    (7.to_big_i // 2).should eq(3.to_big_i)
-    (7.to_big_i // 2.to_big_i).should eq(3.to_big_i)
-    (7.to_big_i // -2).should eq(-4.to_big_i)
-    (7.to_big_i // -2.to_big_i).should eq(-4.to_big_i)
-    (-7.to_big_i // 2).should eq(-4.to_big_i)
-    (-7.to_big_i // 2.to_big_i).should eq(-4.to_big_i)
-    (-7.to_big_i // -2).should eq(3.to_big_i)
-    (-7.to_big_i // -2.to_big_i).should eq(3.to_big_i)
+  describe "integer division" do
+    describe "#//" do
+      it { (123.to_big_i // 10.to_big_i).should(be_a(BigInt)).should eq(12) }
+      it { (123.to_big_i // -10.to_big_i).should(be_a(BigInt)).should eq(-13) }
+      it { (-123.to_big_i // 10.to_big_i).should(be_a(BigInt)).should eq(-13) }
+      it { (-123.to_big_i // -10.to_big_i).should(be_a(BigInt)).should eq(12) }
 
-    (-6.to_big_i // 2).should eq(-3.to_big_i)
-    (6.to_big_i // -2).should eq(-3.to_big_i)
-    (-6.to_big_i // -2).should eq(3.to_big_i)
+      it { (123.to_big_i // 10).should(be_a(BigInt)).should eq(12) }
+      it { (123.to_big_i // -10).should(be_a(BigInt)).should eq(-13) }
+      it { (-123.to_big_i // 10).should(be_a(BigInt)).should eq(-13) }
+      it { (-123.to_big_i // -10).should(be_a(BigInt)).should eq(12) }
+
+      it { (123 // 10.to_big_i).should(be_a(Int32)).should eq(12) }
+      it { (123 // -10.to_big_i).should(be_a(Int32)).should eq(-13) }
+      it { (-123 // 10.to_big_i).should(be_a(Int32)).should eq(-13) }
+      it { (-123 // -10.to_big_i).should(be_a(Int32)).should eq(12) }
+
+      it { expect_raises(OverflowError) { Int32::MIN // -1.to_big_i } }
+    end
+
+    describe "#%" do
+      it { (123.to_big_i % 10.to_big_i).should(be_a(BigInt)).should eq(3) }
+      it { (123.to_big_i % -10.to_big_i).should(be_a(BigInt)).should eq(-7) }
+      it { (-123.to_big_i % 10.to_big_i).should(be_a(BigInt)).should eq(7) }
+      it { (-123.to_big_i % -10.to_big_i).should(be_a(BigInt)).should eq(-3) }
+
+      it { (123.to_big_i % 10).should(be_a(BigInt)).should eq(3) }
+      it { (123.to_big_i % -10).should(be_a(BigInt)).should eq(-7) }
+      it { (-123.to_big_i % 10).should(be_a(BigInt)).should eq(7) }
+      it { (-123.to_big_i % -10).should(be_a(BigInt)).should eq(-3) }
+
+      it { (123 % 10.to_big_i).should(be_a(BigInt)).should eq(3) }
+      it { (123 % -10.to_big_i).should(be_a(BigInt)).should eq(-7) }
+      it { (-123 % 10.to_big_i).should(be_a(BigInt)).should eq(7) }
+      it { (-123 % -10.to_big_i).should(be_a(BigInt)).should eq(-3) }
+
+      it { (Int32::MIN % -1.to_big_i).should(be_a(BigInt)).should eq(0) }
+    end
+
+    describe "#divmod" do
+      it { 123.to_big_i.divmod(10.to_big_i).should(be_a(Tuple(BigInt, BigInt))).should eq({12, 3}) }
+      it { 123.to_big_i.divmod(-10.to_big_i).should(be_a(Tuple(BigInt, BigInt))).should eq({-13, -7}) }
+      it { -123.to_big_i.divmod(10.to_big_i).should(be_a(Tuple(BigInt, BigInt))).should eq({-13, 7}) }
+      it { -123.to_big_i.divmod(-10.to_big_i).should(be_a(Tuple(BigInt, BigInt))).should eq({12, -3}) }
+
+      it { 123.to_big_i.divmod(10).should(be_a(Tuple(BigInt, BigInt))).should eq({12, 3}) }
+      it { 123.to_big_i.divmod(-10).should(be_a(Tuple(BigInt, BigInt))).should eq({-13, -7}) }
+      it { -123.to_big_i.divmod(10).should(be_a(Tuple(BigInt, BigInt))).should eq({-13, 7}) }
+      it { -123.to_big_i.divmod(-10).should(be_a(Tuple(BigInt, BigInt))).should eq({12, -3}) }
+
+      it { 123.divmod(10.to_big_i).should(be_a(Tuple(Int32, BigInt))).should eq({12, 3}) }
+      it { 123.divmod(-10.to_big_i).should(be_a(Tuple(Int32, BigInt))).should eq({-13, -7}) }
+      it { -123.divmod(10.to_big_i).should(be_a(Tuple(Int32, BigInt))).should eq({-13, 7}) }
+      it { -123.divmod(-10.to_big_i).should(be_a(Tuple(Int32, BigInt))).should eq({12, -3}) }
+
+      it { expect_raises(OverflowError) { Int32::MIN.divmod(-1.to_big_i) } }
+    end
+
+    describe "#tdiv" do
+      it { 123.to_big_i.tdiv(10.to_big_i).should(be_a(BigInt)).should eq(12) }
+      it { 123.to_big_i.tdiv(-10.to_big_i).should(be_a(BigInt)).should eq(-12) }
+      it { -123.to_big_i.tdiv(10.to_big_i).should(be_a(BigInt)).should eq(-12) }
+      it { -123.to_big_i.tdiv(-10.to_big_i).should(be_a(BigInt)).should eq(12) }
+
+      it { 123.to_big_i.tdiv(10).should(be_a(BigInt)).should eq(12) }
+      it { 123.to_big_i.tdiv(-10).should(be_a(BigInt)).should eq(-12) }
+      it { -123.to_big_i.tdiv(10).should(be_a(BigInt)).should eq(-12) }
+      it { -123.to_big_i.tdiv(-10).should(be_a(BigInt)).should eq(12) }
+
+      it { 123.tdiv(10.to_big_i).should(be_a(Int32)).should eq(12) }
+      it { 123.tdiv(-10.to_big_i).should(be_a(Int32)).should eq(-12) }
+      it { -123.tdiv(10.to_big_i).should(be_a(Int32)).should eq(-12) }
+      it { -123.tdiv(-10.to_big_i).should(be_a(Int32)).should eq(12) }
+
+      it { expect_raises(OverflowError) { -Int32::MIN.tdiv(-1.to_big_i) } }
+    end
+
+    describe "#remainder" do
+      it { 123.to_big_i.remainder(10.to_big_i).should(be_a(BigInt)).should eq(3) }
+      it { 123.to_big_i.remainder(-10.to_big_i).should(be_a(BigInt)).should eq(3) }
+      it { -123.to_big_i.remainder(10.to_big_i).should(be_a(BigInt)).should eq(-3) }
+      it { -123.to_big_i.remainder(-10.to_big_i).should(be_a(BigInt)).should eq(-3) }
+
+      it { 123.to_big_i.remainder(10).should(be_a(BigInt)).should eq(3) }
+      it { 123.to_big_i.remainder(-10).should(be_a(BigInt)).should eq(3) }
+      it { -123.to_big_i.remainder(10).should(be_a(BigInt)).should eq(-3) }
+      it { -123.to_big_i.remainder(-10).should(be_a(BigInt)).should eq(-3) }
+
+      it { 123.remainder(10.to_big_i).should(be_a(BigInt)).should eq(3) }
+      it { 123.remainder(-10.to_big_i).should(be_a(BigInt)).should eq(3) }
+      it { -123.remainder(10.to_big_i).should(be_a(BigInt)).should eq(-3) }
+      it { -123.remainder(-10.to_big_i).should(be_a(BigInt)).should eq(-3) }
+
+      it { Int32::MIN.remainder(-1.to_big_i).should(be_a(BigInt)).should eq(0) }
+    end
+
+    describe "#tdivmod" do
+      it { 123.to_big_i.tdivmod(10.to_big_i).should(be_a(Tuple(BigInt, BigInt))).should eq({12, 3}) }
+      it { 123.to_big_i.tdivmod(-10.to_big_i).should(be_a(Tuple(BigInt, BigInt))).should eq({-12, 3}) }
+      it { -123.to_big_i.tdivmod(10.to_big_i).should(be_a(Tuple(BigInt, BigInt))).should eq({-12, -3}) }
+      it { -123.to_big_i.tdivmod(-10.to_big_i).should(be_a(Tuple(BigInt, BigInt))).should eq({12, -3}) }
+
+      it { 123.to_big_i.tdivmod(10).should(be_a(Tuple(BigInt, BigInt))).should eq({12, 3}) }
+      it { 123.to_big_i.tdivmod(-10).should(be_a(Tuple(BigInt, BigInt))).should eq({-12, 3}) }
+      it { -123.to_big_i.tdivmod(10).should(be_a(Tuple(BigInt, BigInt))).should eq({-12, -3}) }
+      it { -123.to_big_i.tdivmod(-10).should(be_a(Tuple(BigInt, BigInt))).should eq({12, -3}) }
+
+      it { 123.tdivmod(10.to_big_i).should(be_a(Tuple(Int32, BigInt))).should eq({12, 3}) }
+      it { 123.tdivmod(-10.to_big_i).should(be_a(Tuple(Int32, BigInt))).should eq({-12, 3}) }
+      it { -123.tdivmod(10.to_big_i).should(be_a(Tuple(Int32, BigInt))).should eq({-12, -3}) }
+      it { -123.tdivmod(-10.to_big_i).should(be_a(Tuple(Int32, BigInt))).should eq({12, -3}) }
+
+      it { expect_raises(OverflowError) { Int32::MIN.divmod(-1.to_big_i) } }
+    end
+
+    it "raises on division by zero" do
+      {% for op in %w(// % divmod tdiv remainder tdivmod) %}
+        expect_raises(DivisionByZeroError) { 123.to_big_i.{{ op.id }}(0.to_big_i) }
+        expect_raises(DivisionByZeroError) { 123.to_big_i.{{ op.id }}(0) }
+        expect_raises(DivisionByZeroError) { 123.{{ op.id }}(0.to_big_i) }
+      {% end %}
+    end
   end
 
-  it "tdivs" do
-    5.to_big_i.tdiv(3).should eq(1)
-    -5.to_big_i.tdiv(3).should eq(-1)
-    5.to_big_i.tdiv(-3).should eq(-1)
-    -5.to_big_i.tdiv(-3).should eq(1)
-  end
+  describe "#round" do
+    it "returns self for non-negative digits" do
+      x = 10.to_big_i ** 30 + 1
+      x.round(0).should eq(x)
+      x.round(2).should eq(x)
+      x.round(2, base: 2).should eq(x)
+    end
 
-  it "does modulo" do
-    (10.to_big_i % 3.to_big_i).should eq(1.to_big_i)
-    (10.to_big_i % 3).should eq(1.to_big_i)
-    (10.to_big_i % 3u8).should eq(1.to_big_i)
-    (10 % 3.to_big_i).should eq(1.to_big_i)
-  end
+    it "rounds to negative digits" do
+      123_456_789.to_big_i.round(-3).should eq(123_457_000)
+      -123_456_789.to_big_i.round(-3).should eq(-123_457_000)
+      (10.to_big_i ** 30 + 1).round(-2).should eq(10.to_big_i ** 30)
+      0.to_big_i.round(-5).should eq(0)
+      123.to_big_i.round(-5).should eq(0)
+    end
 
-  it "does modulo with negative numbers" do
-    (7.to_big_i % 2).should eq(1.to_big_i)
-    (7.to_big_i % 2.to_big_i).should eq(1.to_big_i)
-    (7.to_big_i % -2).should eq(-1.to_big_i)
-    (7.to_big_i % -2.to_big_i).should eq(-1.to_big_i)
-    (-7.to_big_i % 2).should eq(1.to_big_i)
-    (-7.to_big_i % 2.to_big_i).should eq(1.to_big_i)
-    (-7.to_big_i % -2).should eq(-1.to_big_i)
-    (-7.to_big_i % -2.to_big_i).should eq(-1.to_big_i)
+    it "rounds with base" do
+      0b1011.to_big_i.round(-2, base: 2).should eq(0b1100)
+      0o777.to_big_i.round(-1, base: 8).should eq(0o1000)
+      0b1010.to_big_i.round(-2, base: 2).should eq(0b1000)
+      0b1010.to_big_i.round(-2, base: 2, mode: :ties_away).should eq(0b1100)
+    end
 
-    (6.to_big_i % 2).should eq(0.to_big_i)
-    (6.to_big_i % -2).should eq(0.to_big_i)
-    (-6.to_big_i % 2).should eq(0.to_big_i)
-    (-6.to_big_i % -2).should eq(0.to_big_i)
-  end
-
-  it "does remainder with negative numbers" do
-    5.to_big_i.remainder(3).should eq(2)
-    -5.to_big_i.remainder(3).should eq(-2)
-    5.to_big_i.remainder(-3).should eq(2)
-    -5.to_big_i.remainder(-3).should eq(-2)
+    it "rounds with mode" do
+      2_500.to_big_i.round(-3).should eq(2_000)
+      3_500.to_big_i.round(-3).should eq(4_000)
+      -2_500.to_big_i.round(-3).should eq(-2_000)
+      -3_500.to_big_i.round(-3).should eq(-4_000)
+      2_500.to_big_i.round(-3, mode: :ties_even).should eq(2_000)
+      2_500.to_big_i.round(-3, mode: :ties_away).should eq(3_000)
+      -2_500.to_big_i.round(-3, mode: :ties_away).should eq(-3_000)
+      2_001.to_big_i.round(-3, mode: :to_zero).should eq(2_000)
+      -2_999.to_big_i.round(-3, mode: :to_zero).should eq(-2_000)
+      2_001.to_big_i.round(-3, mode: :to_positive).should eq(3_000)
+      -2_999.to_big_i.round(-3, mode: :to_positive).should eq(-2_000)
+      2_999.to_big_i.round(-3, mode: :to_negative).should eq(2_000)
+      -2_001.to_big_i.round(-3, mode: :to_negative).should eq(-3_000)
+      (10.to_big_i ** 30 + 1).round(-30, mode: :to_positive).should eq(2.to_big_i * 10.to_big_i ** 30)
+    end
   end
 
   it "#bit" do
@@ -405,34 +488,6 @@ describe "BigInt" do
 
     expect_raises DivisionByZeroError do
       10 / 0.to_big_i
-    end
-  end
-
-  it "raises if divides by zero" do
-    expect_raises DivisionByZeroError do
-      10.to_big_i // 0.to_big_i
-    end
-
-    expect_raises DivisionByZeroError do
-      10.to_big_i // 0
-    end
-
-    expect_raises DivisionByZeroError do
-      10 // 0.to_big_i
-    end
-  end
-
-  it "raises if mods by zero" do
-    expect_raises DivisionByZeroError do
-      10.to_big_i % 0.to_big_i
-    end
-
-    expect_raises DivisionByZeroError do
-      10.to_big_i % 0
-    end
-
-    expect_raises DivisionByZeroError do
-      10 % 0.to_big_i
     end
   end
 

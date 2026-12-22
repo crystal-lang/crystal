@@ -1055,19 +1055,71 @@ module Crystal
     end
   end
 
-  # Temporary type to recompute calls when a subclass is added to a type
-  # hierarchy. This shouldn't be needed, because the type hierarchy is
-  # now computed in a first pass, but for generic types, instantiations
-  # are considered as kind of subclasses, and calls must be recomputed
-  # to take them into account (but this should change in the future).
-  module SubclassObservable
-    def add_subclass_observer(observer)
-      observers = (@subclass_observers ||= [] of Call)
-      observers << observer
+  module SubclassObserver
+    abstract def on_new_subclass
+  end
+
+  # Type identity does not change when a hierarchy gains concrete members.
+  # Consumers of its membership must subscribe separately from AST type bindings.
+  module HierarchyObserver
+    include SubclassObserver
+
+    @observed_hierarchies : Type | Array(Type) | Nil
+
+    # Subscribes to hierarchy dependencies through aliases and structural wrappers.
+    # Tuple members participate in argument matching; arbitrary generic arguments do not.
+    private def observe_hierarchy(type : Type, expanded_aliases : Array(AliasType)? = nil)
+      case type
+      when AliasType
+        expanded = type.remove_alias
+        # Resolving an alias can discover recursion and mark it non-simple.
+        # Expand each recursive alias once, including its non-recursive branches.
+        unless type.simple?
+          expanded_aliases ||= [] of AliasType
+          return if expanded_aliases.includes?(type)
+          expanded_aliases << type
+        end
+        observe_hierarchy(expanded, expanded_aliases)
+      when UnionType
+        type.union_types.each { |member| observe_hierarchy(member, expanded_aliases) }
+      when TupleInstanceType
+        type.tuple_types.each { |member| observe_hierarchy(member, expanded_aliases) }
+      when NamedTupleInstanceType
+        type.entries.each { |entry| observe_hierarchy(entry.type, expanded_aliases) }
+      when VirtualType
+        subscribe_to_hierarchy(type.base_type)
+      when GenericType, NonGenericModuleType, GenericModuleInstanceType
+        subscribe_to_hierarchy(type)
+      end
     end
 
-    def remove_subclass_observer(observer)
-      @subclass_observers.try &.reject! &.same?(observer)
+    # Deduplicates notification sources. Subscriptions persist across lookups
+    # because receivers and arguments can depend on the same hierarchy.
+    # A call whose receiver narrows must still observe the wider hierarchy so
+    # new sibling subtypes cannot leave its dispatch table stale (#16947).
+    private def subscribe_to_hierarchy(type : Type)
+      return unless type.is_a?(SubclassObservable)
+      case observed = @observed_hierarchies
+      when Nil
+        @observed_hierarchies = type
+      when Type
+        return if observed == type
+        @observed_hierarchies = [observed, type] of Type
+      when Array(Type)
+        return if observed.includes?(type)
+        observed << type
+      end
+      type.add_subclass_observer(self)
+    end
+  end
+
+  # Recompute dependent calls, casts and filters when a hierarchy grows. Ordinary
+  # subclasses are known after the first pass, but generic instantiations can
+  # introduce new concrete members later during type inference.
+  module SubclassObservable
+    def add_subclass_observer(observer : SubclassObserver)
+      observers = (@subclass_observers ||= [] of SubclassObserver)
+      observers << observer
     end
 
     def notify_subclass_added
@@ -2282,7 +2334,7 @@ module Crystal
   # The non-instantiated Pointer(T) type.
   class PointerType < GenericClassType
     def new_generic_instance(program, generic_type, type_vars)
-      PointerInstanceType.new program, generic_type, program.struct, type_vars
+      PointerInstanceType.new program, generic_type, program.value, type_vars
     end
 
     def type_desc
@@ -2325,7 +2377,7 @@ module Crystal
         end
       end
 
-      StaticArrayInstanceType.new program, generic_type, program.struct, type_vars
+      StaticArrayInstanceType.new program, generic_type, program.value, type_vars
     end
   end
 
@@ -2399,7 +2451,7 @@ module Crystal
       r_var = Var.new("R", @return_type)
       r_var.bind_to r_var
 
-      super(program, program.proc, program.struct, {"T" => t_var, "R" => r_var} of String => ASTNode)
+      super(program, program.proc, program.value, {"T" => t_var, "R" => r_var} of String => ASTNode)
     end
 
     def struct?
@@ -2471,7 +2523,7 @@ module Crystal
       generic_nest = 1 + (@tuple_types.empty? ? 0 : @tuple_types.max_of(&.generic_nest))
       var = Var.new("T", self)
       var.bind_to var
-      super(program, program.tuple, program.struct,
+      super(program, program.tuple, program.value,
         {"T" => var} of String => ASTNode, generic_nest)
     end
 
@@ -2591,7 +2643,7 @@ module Crystal
       generic_nest = 1 + (@entries.empty? ? 0 : @entries.max_of(&.type.generic_nest))
       var = Var.new("T", self)
       var.bind_to var
-      super(program, program.named_tuple, program.struct,
+      super(program, program.named_tuple, program.value,
         {"T" => var} of String => ASTNode, generic_nest)
     end
 
@@ -2861,11 +2913,11 @@ module Crystal
     getter base_type : IntegerType
     property? flags = false
 
-    def initialize(program, namespace, name, @base_type)
+    def initialize(program, namespace, name, @base_type, location : Location? = nil)
       super(program, namespace, name)
 
-      add_def Def.new("value", [] of Arg, Primitive.new("enum_value", @base_type))
-      metaclass.as(ModuleType).add_def Def.new("new", [Arg.new("value", restriction: Path.global(@base_type.to_s))], Primitive.new("enum_new", self))
+      add_def Def.new("value", [] of Arg, Primitive.new("enum_value", @base_type).at(location)).at(location)
+      metaclass.as(ModuleType).add_def Def.new("new", [Arg.new("value", restriction: Path.global(@base_type.to_s))], Primitive.new("enum_new", self).at(location)).at(location)
       program.enum.add_subclass self
     end
 

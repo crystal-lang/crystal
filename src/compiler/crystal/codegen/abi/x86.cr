@@ -2,7 +2,12 @@ require "../abi"
 
 # Based on https://github.com/rust-lang/rust/blob/29ac04402d53d358a1f6200bea45a301ff05b2d1/src/librustc_trans/trans/cabi_x86.rs
 class Crystal::ABI::X86 < Crystal::ABI
-  def abi_info(atys : Array(LLVM::Type), rty : LLVM::Type, ret_def : Bool, context : LLVM::Context)
+  def abi_info(args_types : Array(Type), return_type : Type, llvm_typer : LLVMTyper) : FunctionType
+    atys = args_types.map { |aty| llvm_typer.llvm_c_type(aty) }
+    rty = llvm_typer.llvm_c_return_type(return_type)
+    ret_def = !rty.void?
+    context = llvm_typer.llvm_context
+
     ret_ty = compute_return_type(rty, ret_def, context)
     arg_tys = compute_arg_types(atys, context)
     FunctionType.new arg_tys, ret_ty
@@ -34,10 +39,10 @@ class Crystal::ABI::X86 < Crystal::ABI
         when 2 then ret_value(rty, context.int16)
         when 4 then ret_value(rty, context.int32)
         when 8 then ret_value(rty, context.int64)
-        else        ret_pointer(rty)
+        else        ret_pointer(rty, context)
         end
       else
-        ret_pointer(rty)
+        ret_pointer(rty, context)
       end
     else
       non_struct(rty, context)
@@ -52,7 +57,7 @@ class Crystal::ABI::X86 < Crystal::ABI
         if size == 0
           ArgType.ignore(t)
         else
-          ArgType.indirect(t, LLVM::Attribute::ByVal)
+          ArgType.indirect(t, context.type_attribute(:by_val, t))
         end
       else
         non_struct(t, context)
@@ -64,12 +69,12 @@ class Crystal::ABI::X86 < Crystal::ABI
     ArgType.direct(type, cast)
   end
 
-  private def ret_pointer(type)
-    ArgType.indirect(type, LLVM::Attribute::StructRet)
+  private def ret_pointer(type, context)
+    ArgType.indirect(type, context.type_attribute(:struct_ret, type))
   end
 
   private def non_struct(type, context)
-    attr = type == context.int1 ? LLVM::Attribute::ZExt : nil
+    attr = type == context.int1 ? context.enum_attribute(:z_ext) : nil
     ArgType.direct(type, attr: attr)
   end
 end

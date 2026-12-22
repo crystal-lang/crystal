@@ -7,6 +7,9 @@ require "random"
 # It is implemented under the hood with [GMP](https://gmplib.org/).
 #
 # NOTE: To use `BigInt`, you must explicitly import it with `require "big"`
+#
+# NOTE: Deserializing a `BigInt` from JSON or YAML requires `require "big/json"`
+# or `require "big/yaml"`, respectively.
 struct BigInt < Int
   include Comparable(Int::Signed)
   include Comparable(Int::Unsigned)
@@ -349,6 +352,12 @@ struct BigInt < Int
     unsafe_floored_divmod(number)
   end
 
+  def tdivmod(number : Int) : {BigInt, BigInt}
+    check_division_by_zero number
+
+    unsafe_truncated_divmod(number)
+  end
+
   def unsafe_floored_mod(other : BigInt) : BigInt
     BigInt.new { |mpz| LibGMP.fdiv_r(mpz, self, other) }
   end
@@ -357,7 +366,7 @@ struct BigInt < Int
     Int.primitive_ui_check(other) do |ui, neg_ui, big_i|
       {
         ui:     BigInt.new { |mpz| LibGMP.fdiv_r_ui(mpz, self, {{ ui }}) },
-        neg_ui: BigInt.new { |mpz| LibGMP.fdiv_r_ui(mpz, self, {{ neg_ui }}); LibGMP.neg(mpz, mpz) },
+        neg_ui: BigInt.new { |mpz| LibGMP.fdiv_r_ui(mpz, -self, {{ neg_ui }}); LibGMP.neg(mpz, mpz) },
         big_i:  unsafe_floored_mod({{ big_i }}),
       }
     end
@@ -501,6 +510,32 @@ struct BigInt < Int
     else
       BigInt.new { |mpz| LibGMP.pow_ui(mpz, self, other) }
     end
+  end
+
+  # Rounds this number to a given precision.
+  #
+  # Rounds to the specified number of *digits* after the decimal place,
+  # (or before if negative), in base *base*. Since `self` has no fractional
+  # part, it is returned unchanged if *digits* is non-negative. Otherwise the
+  # rounding is exact, without converting to a floating-point number.
+  #
+  # The rounding *mode* controls the direction of the rounding. The default is
+  # `RoundingMode::TIES_EVEN` which rounds to the nearest integer, with ties
+  # (fractional value of `0.5`) being rounded to the even neighbor (Banker's rounding).
+  #
+  # ```
+  # require "big"
+  #
+  # 123_456_789.to_big_i.round(-3)                         # => 123457000
+  # 2_500.to_big_i.round(-3)                               # => 2000
+  # 2_500.to_big_i.round(-3, mode: :ties_away)             # => 3000
+  # (10.to_big_i ** 30 + 1).round(-30, mode: :to_positive) # => 2000000000000000000000000000000
+  # ```
+  def round(digits : Int, base : Int = 10, *, mode : RoundingMode = :ties_even) : BigInt
+    return self if digits >= 0
+
+    multiplier = BigInt.new(base) ** digits.abs
+    (to_big_r / multiplier).round(mode).to_big_i * multiplier
   end
 
   # Returns the greatest common divisor of `self` and *other*.
@@ -904,8 +939,30 @@ struct Int
     self * other
   end
 
+  def //(other : BigInt) : Int
+    self.class.new(to_big_i // other)
+  end
+
   def %(other : BigInt) : BigInt
     to_big_i % other
+  end
+
+  def divmod(other : BigInt)
+    q, r = to_big_i.divmod(other)
+    {self.class.new(q), r}
+  end
+
+  def tdiv(other : BigInt) : Int
+    self.class.new(to_big_i.tdiv(other))
+  end
+
+  def remainder(other : BigInt) : BigInt
+    to_big_i.remainder(other)
+  end
+
+  def tdivmod(other : BigInt)
+    q, r = to_big_i.tdivmod(other)
+    {self.class.new(q), r}
   end
 
   # Returns the greatest common divisor of `self` and *other*.

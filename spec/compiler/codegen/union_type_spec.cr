@@ -79,8 +79,6 @@ describe "Code gen: union type" do
 
   it "assigns union to union" do
     run(<<-CRYSTAL).to_i.should eq(97)
-      require "prelude"
-
       struct Nil; def to_i; 0; end; end
 
       struct Char
@@ -173,7 +171,6 @@ describe "Code gen: union type" do
 
   it "dispatch call to object method on nilable" do
     run(<<-CRYSTAL)
-      require "prelude"
       class Foo
       end
 
@@ -243,6 +240,18 @@ describe "Code gen: union type" do
       CRYSTAL
   end
 
+  it "codegens metaclasses using `Union` on types in the same hierarchy (#11891)" do
+    codegen(<<-CRYSTAL)
+      class Foo
+      end
+
+      class Bar < Foo
+      end
+
+      Union(Foo, Bar)
+      CRYSTAL
+  end
+
   it "respects union payload alignment when upcasting Bool (#14898)" do
     mod = codegen(<<-CRYSTAL)
       x = uninitialized Bool | UInt8[64]
@@ -250,11 +259,7 @@ describe "Code gen: union type" do
       CRYSTAL
 
     str = mod.to_s
-    {% if LibLLVM::IS_LT_150 %}
-      str.should match(/store i512 1, i512\* %\d+, align 8/)
-    {% else %}
-      str.should match(/store i512 1, ptr %\d+, align 8/)
-    {% end %}
+    str.should match(/store i512 1, ptr %\d+, align 8/)
 
     # an i512 store defaults to 16-byte alignment, which is undefined behavior
     # as it overestimates the actual alignment of `x`'s data field (x86 in

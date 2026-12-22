@@ -107,7 +107,7 @@ class Crystal::Repl::Compiler
         discard_value obj
         return unless @wants_value
 
-        put_type type, node: node
+        put_type type.metaclass, node: node
       end
     when "object_crystal_type_id"
       unless @wants_value
@@ -115,29 +115,39 @@ class Crystal::Repl::Compiler
         return
       end
 
-      if owner.is_a?(VirtualMetaclassType)
+      type = obj ? obj.type.remove_indirection : scope
+
+      case type
+      when VirtualType
+        request_obj_or_self_and_cast_if_needed(node, obj, owner)
+        put_class aligned_sizeof_type(type), false, node: node
+      when UnionType
+        request_obj_or_self_and_cast_if_needed(node, obj, owner)
+        put_class aligned_sizeof_type(type), true, node: node
+      when VirtualMetaclassType
         # For a virtual metaclass type, the value is already an int
         # that's exactly the crystal_type_id, so there's nothing else to do.
-        if obj
-          request_obj_and_cast_if_needed(obj, owner)
-        else
-          put_self node: node
-        end
+        request_obj_or_self_and_cast_if_needed(node, obj, owner)
       else
-        put_i32 type_id(owner), node: node
+        discard_value obj if obj
+        put_type type, node: node
       end
     when "class_crystal_instance_type_id"
-      type =
-        if obj
-          discard_value(obj)
-          obj.type
-        else
-          scope
-        end
+      unless @wants_value
+        discard_value obj if obj
+        return
+      end
 
-      return unless @wants_value
+      type = obj ? obj.type : scope
 
-      put_i32 type_id(type.instance_type), node: node
+      case type
+      when VirtualMetaclassType
+        request_obj_or_self_and_cast_if_needed(node, obj, owner)
+        put_instance_type node: node
+      else
+        discard_value obj if obj
+        put_type type.instance_type, node: node
+      end
     when "allocate"
       type =
         if obj

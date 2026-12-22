@@ -5,6 +5,13 @@ require "../../../crystal/syntax_highlighter/colorize"
 
 # The ones that understands Crystal bytecode.
 class Crystal::Repl::Interpreter
+  private class FiberExit < Exception
+    getter next_fiber : Fiber
+
+    def initialize(@next_fiber)
+    end
+  end
+
   record CallFrame,
     # The CompiledDef related to this call frame
     compiled_def : CompiledDef,
@@ -394,8 +401,8 @@ class Crystal::Repl::Interpreter
                     call(@context.crystal_raise_overflow_compiled_def, overflow_offset: overflow_offset)
                   {{ "end".id }}
                 {% end %}
-              rescue escaping_exception : EscapingException
-                raise escaping_exception
+              rescue exception : EscapingException | FiberExit
+                raise exception
               rescue exception : Exception
                 {% for operand in operands %}
                   ip -= sizeof({{operand.type}})
@@ -551,7 +558,7 @@ class Crystal::Repl::Interpreter
       raise "OH NO, size to clear DEF is: #{ %size_to_clear }"
     end
 
-    stack.clear(%size_to_clear)
+    stack_clear(%size_to_clear)
 
     @call_stack[-1] = @call_stack.last.copy_with(
       ip: ip,
@@ -712,8 +719,9 @@ class Crystal::Repl::Interpreter
       stack_bottom = %call_frame.stack_bottom
       stack = %call_frame.stack
 
-      # Ccopy the return value
-      stack_move_from(%old_stack - {{size}}, {{size}})
+      # Copy the return value
+      %size = {{size}}
+      stack_move_from(%old_stack - %size, %size) unless %size == 0
 
       # TODO: clean up stack
     end
@@ -987,7 +995,7 @@ class Crystal::Repl::Interpreter
   end
 
   private macro next_instruction(t)
-    value = ip.as({{t}}*).value
+    value = CompiledInstructions.read(ip, {{t}})
     ip += sizeof({{t}})
     value
   end
@@ -1018,20 +1026,43 @@ class Crystal::Repl::Interpreter
     (stack - {{size}}).copy_to({{pointer}}, {{size}})
   end
 
-  private macro stack_move_to(pointer, size)
+  # Specialize scalar copies so LLVM can inline the copy and stack clearing.
+  private macro stack_move_to(pointer, size, specialize = true)
     %size = {{size}}
-    %aligned_size = align(%size)
-    (stack - %aligned_size).copy_to({{pointer}}, %size)
-    stack_shrink_by(%aligned_size)
+    {% if specialize && !size.is_a?(NumberLiteral) %}
+      case %size
+      {% for bytes in [1, 2, 4, 8] %}
+      when {{bytes}}
+        stack_move_to({{pointer}}, {{bytes}})
+      {% end %}
+      else
+        stack_move_to({{pointer}}, %size, specialize: false)
+      end
+    {% else %}
+      %aligned_size = align(%size)
+      (stack - %aligned_size).copy_to({{pointer}}, %size)
+      stack_shrink_by(%aligned_size)
+    {% end %}
   end
 
-  private macro stack_move_from(pointer, size)
+  # Specialize scalar copies so LLVM can inline the copy and stack clearing.
+  private macro stack_move_from(pointer, size, specialize = true)
     %size = {{size}}
-    %aligned_size = align(%size)
-
-    stack.copy_from({{pointer}}, %size)
-    stack += %size
-    stack_grow_by(%aligned_size - %size)
+    {% if specialize && !size.is_a?(NumberLiteral) %}
+      case %size
+      {% for bytes in [1, 2, 4, 8] %}
+      when {{bytes}}
+        stack_move_from({{pointer}}, {{bytes}})
+      {% end %}
+      else
+        stack_move_from({{pointer}}, %size, specialize: false)
+      end
+    {% else %}
+      %aligned_size = align(%size)
+      stack.copy_from({{pointer}}, %size)
+      stack += %size
+      stack_grow_by(%aligned_size - %size)
+    {% end %}
   end
 
   private macro stack_grow_by(size)
@@ -1045,8 +1076,8 @@ class Crystal::Repl::Interpreter
   end
 
   private macro stack_clear(size)
-    # TODO: clearing the stack after every step is very slow!
-    stack.clear({{size}})
+    %clear_size = {{size}}
+    stack.clear(%clear_size) unless %clear_size == 0
   end
 
   def aligned_sizeof_type(type : Type) : Int32
@@ -1153,14 +1184,25 @@ class Crystal::Repl::Interpreter
 
         nil
       end
+    rescue ex : FiberExit
+      # enqueue the interpreted-fiber selected by the interpreted scheduler,
+      # and let the host-fiber stack terminate normally
+      ex.next_fiber.enqueue
     end
     spawned_fiber.@context.resumable = 1
     spawned_fiber.as(Void*)
   end
 
-  private def swapcontext(current_context : Void*, new_context : Void*)
+  private def swapcontext(current_context : Void*, new_context : Void*, dead : Bool)
     # current_fiber = current_context.as(Fiber*).value
     new_fiber = new_context.as(Fiber*).value
+
+    if dead
+      # do not suspend a dead fiber as it will never be resumed, leaking the
+      # fiber (and its stack); instead unwind the host-fiber so it can finish
+      # normally
+      raise FiberExit.new(new_fiber)
+    end
 
     # delegates the context switch to the interpreter's scheduler, so we update
     # the current fiber reference, set the GC stack bottom, and so on (aka

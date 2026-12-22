@@ -415,7 +415,7 @@ describe Channel do
         end
       end
 
-      {% if !flag?(:without_mt) && !flag?(:preview_mt) || flag?(:execution_context) %}
+      {% unless flag?(:without_mt) %}
         it "thread safety" do
           ctx = Fiber::ExecutionContext::Parallel.new("workers", 4)
 
@@ -775,7 +775,7 @@ describe "unbuffered" do
     Sync::CONCURRENT.spawn do
       state = :ready
       ch.send 1
-    rescue ex
+    rescue
       state = :raised
     else
       state = :done
@@ -904,7 +904,7 @@ describe "buffered" do
       ch.send 1
       state = :ready
       ch.send 2
-    rescue ex
+    rescue
       state = :raised
     else
       state = :done

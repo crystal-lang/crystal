@@ -20,6 +20,24 @@ def interpret_with_context(code)
   {repl.context, value}
 end
 
+def def_raise
+  <<-CRYSTAL
+  @[Primitive(:interpreter_raise_without_backtrace)]
+  def raise(exception : Exception) : NoReturn
+  end
+  CRYSTAL
+end
+
+def def_class_name
+  <<-CRYSTAL
+  class Class
+    def name : String
+      {{ @type.name.stringify }}
+    end
+  end
+  CRYSTAL
+end
+
 # FIXME: The following is a dirty hack to work around GC issues in interpreted programs. https://github.com/crystal-lang/crystal/issues/11602
 # In a nutshell, `interpret_in_separate_process` below calls this same process with an extra option that causes
 # the interpretation of the code from stdin, reading the output from stdout. That string is used as the result of

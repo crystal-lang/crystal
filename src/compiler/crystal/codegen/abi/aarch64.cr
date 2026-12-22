@@ -3,7 +3,12 @@ require "../abi"
 # Based on
 # https://github.com/rust-lang/rust/blob/master/src/librustc_trans/cabi_aarch64.rs
 class Crystal::ABI::AArch64 < Crystal::ABI
-  def abi_info(atys : Array(LLVM::Type), rty : LLVM::Type, ret_def : Bool, context : LLVM::Context) : Crystal::ABI::FunctionType
+  def abi_info(args_types : Array(Type), return_type : Type, llvm_typer : LLVMTyper) : FunctionType
+    atys = args_types.map { |aty| llvm_typer.llvm_c_type(aty) }
+    rty = llvm_typer.llvm_c_return_type(return_type)
+    ret_def = !rty.void?
+    context = llvm_typer.llvm_context
+
     ret_ty = compute_return_type(rty, ret_def, context)
     arg_tys = atys.map { |aty| compute_arg_type(aty, context) }
     FunctionType.new(arg_tys, ret_ty)
@@ -105,7 +110,7 @@ class Crystal::ABI::AArch64 < Crystal::ABI
                end
         ArgType.direct(rty, cast)
       else
-        ArgType.indirect(rty, LLVM::Attribute::StructRet)
+        ArgType.indirect(rty, context.type_attribute(:struct_ret, rty))
       end
     end
   end
@@ -152,7 +157,7 @@ class Crystal::ABI::AArch64 < Crystal::ABI
   end
 
   private def non_struct(type, context)
-    attr = type == context.int1 ? LLVM::Attribute::ZExt : nil
+    attr = type == context.int1 ? context.enum_attribute(:z_ext) : nil
     ArgType.direct(type, attr: attr)
   end
 end
