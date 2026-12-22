@@ -64,7 +64,7 @@ struct BigInt < Int
         big_i: begin
           negative = num < 0
           num = num.abs_unsigned
-          capacity = (num.bit_length - 1) // (sizeof(LibGMP::MpLimb) * 8) + 1
+          capacity = num.bit_length.cdiv(sizeof(LibGMP::MpLimb) * 8)
 
           # This assumes GMP wasn't built with its experimental nails support:
           # https://gmplib.org/manual/Low_002dlevel-Functions

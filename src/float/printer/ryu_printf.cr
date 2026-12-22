@@ -144,7 +144,7 @@ module Float::Printer::RyuPrintf
   end
 
   private def self.index_for_exponent(e : UInt32)
-    (e &+ 15) // 16
+    e.cdiv(16)
   end
 
   private ADDITIONAL_BITS_2 = 120

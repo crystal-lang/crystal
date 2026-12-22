@@ -39,7 +39,7 @@ module Crystal
           end
         end
 
-        value_size = {(max_size + (max_alignment - 1)) // max_alignment, 1_u64}.max
+        value_size = {max_size.cdiv(max_alignment), 1_u64}.max
         llvm_value_type = @llvm_context.int(max_alignment * 8).array(value_size)
 
         [@llvm_context.int32, llvm_value_type]

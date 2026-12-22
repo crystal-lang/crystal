@@ -9,7 +9,7 @@ private TOTAL_SIZE    = TOTAL_SIZE_GB * 1024 * 1024 * 1024
 describe Digest::SHA1 do
   it "does digest for large file" do
     Digest::SHA1.digest do |ctx|
-      (TOTAL_SIZE / DATA.size).ceil.to_i.times do
+      TOTAL_SIZE.cdiv(DATA.size).times do
         ctx.update DATA
       end
     end
@@ -19,7 +19,7 @@ end
 describe Digest::MD5 do
   it "does digest for large file" do
     Digest::MD5.digest do |ctx|
-      (TOTAL_SIZE / DATA.size).ceil.to_i.times do
+      TOTAL_SIZE.cdiv(DATA.size).times do
         ctx.update DATA
       end
     end

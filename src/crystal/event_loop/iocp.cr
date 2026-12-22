@@ -206,7 +206,7 @@ class Crystal::EventLoop::IOCP < Crystal::EventLoop
         # convert absolute time to relative time, expressed in milliseconds,
         # rounded up; cannot use `::Time.instant` that could be mocked
         relative = time.duration_since(Crystal::System::Time.instant)
-        milliseconds = (relative.to_nanoseconds + 999_999) // 1_000_000
+        milliseconds = relative.to_nanoseconds.cdiv(1_000_000)
         milliseconds > UInt32::MAX ? LibC::INFINITE : milliseconds.to_u32
       else
         LibC::INFINITE

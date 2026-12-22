@@ -26,7 +26,7 @@ module Crystal::System
       size = LibC::SizeT.new(sizeof(Int32))
 
       if LibC.sysctlbyname("kern.smp.maxcpus", pointerof(maxcpus), pointerof(size), nil, 0) == 0
-        len = ((maxcpus + 7) // 8).clamp(..buffer.size)
+        len = maxcpus.cdiv(8).clamp(..buffer.size)
         set = buffer.to_slice[0, len]
 
         if LibC.cpuset_getaffinity(LibC::CPU_LEVEL_WHICH, LibC::CPU_WHICH_PID, -1, len, set) == 0

@@ -16,7 +16,7 @@ class Crystal::System::WaitableTimer
     # convert absolute time to relative time, expressed in 100ns interval,
     # rounded up; cannot use `::Time.instant` that could be mocked
     relative = time.duration_since(Crystal::System::Time.instant)
-    ticks = (relative.to_i * 10_000_000 + (relative.nanoseconds + 99) // 100)
+    ticks = relative.to_i * 10_000_000 + relative.nanoseconds.cdiv(100)
 
     # negative duration means relative time (positive would mean absolute
     # realtime clock)
