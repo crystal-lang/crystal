@@ -445,6 +445,8 @@ class Crystal::EventLoop::IoUring < Crystal::EventLoop
 
     # Resolve timers under the lock so delete_timer cannot return while a
     # dequeued event is still being accessed.
+    # Resolve a bounded number of timers so we don't process an unbounded
+    # number of timers while holding the lock.
     fibers = uninitialized Fiber[32]
     size = 0
     dequeued = 0
