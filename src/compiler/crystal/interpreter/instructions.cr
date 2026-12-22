@@ -751,6 +751,11 @@ require "./repl"
         push:       true,
         code:       a / b,
       },
+      neg_f32: {
+        pop_values: [a : Float32],
+        push:       true,
+        code:       -a,
+      },
       add_f64: {
         pop_values: [a : Float64, b : Float64],
         push:       true,
@@ -770,6 +775,11 @@ require "./repl"
         pop_values: [a : Float64, b : Float64],
         push:       true,
         code:       a / b,
+      },
+      neg_f64: {
+        pop_values: [a : Float64],
+        push:       true,
+        code:       -a,
       },
       add_u64_i64: {
         pop_values: [a : UInt64, b : Int64],

@@ -21,6 +21,8 @@ class Crystal::CodeGenVisitor
     @last = case node.name
             when "binary"
               codegen_primitive_binary node, target_def, call_args
+            when "unary"
+              codegen_primitive_unary node, target_def, call_args
             when "convert"
               codegen_primitive_convert node, target_def, call_args, checked: true
             when "unchecked_convert"
@@ -88,6 +90,23 @@ class Crystal::CodeGenVisitor
             end
 
     @call_location = nil
+  end
+
+  def codegen_primitive_unary(node, target_def, call_args)
+    p1 = call_args[0]
+    t1 = target_def.owner
+    codegen_unary_op target_def.name, t1, p1
+  end
+
+  def codegen_unary_op(op, t1 : FloatType, p1)
+    case op
+    when "-" then builder.fneg p1
+    else          raise "BUG: trying to codegen #{op} #{t1}"
+    end
+  end
+
+  def codegen_unary_op(op, t1, p1)
+    raise "BUG: codegen_unary_op called with #{op} #{t1}"
   end
 
   def codegen_primitive_binary(node, target_def, call_args)

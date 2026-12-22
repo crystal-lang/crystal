@@ -17,6 +17,8 @@ class Crystal::Repl::Compiler
       primitive_convert(node, body, owner, checked: true)
     when "binary"
       primitive_binary(node, body, owner)
+    when "unary"
+      primitive_unary(node, body, owner)
     when "pointer_new"
       accept_call_members(node)
       return false unless @wants_value
@@ -892,6 +894,39 @@ class Crystal::Repl::Compiler
     in {.f64?, .u128?}  then checked ? f64_to_u128(node: node) : f64_to_i128_bang(node: node)
     in {.f64?, .f32?}   then checked ? f64_to_f32(node: node) : f64_to_f32_bang(node: node)
     in {.f64?, .f64?}   then nop
+    end
+  end
+
+  private def primitive_unary(node, body, owner)
+    unless @wants_value
+      accept_call_members(node)
+      return
+    end
+
+    case node.name
+    when "-"
+      primitive_unary_float_neg(node, body, owner)
+    else
+      node.raise "BUG: missing handling of binary op #{node.name}"
+    end
+  end
+
+  private def primitive_unary_float_neg(node : ASTNode, body, owner : Type)
+    obj = node.obj.not_nil!
+
+    obj_type = owner
+
+    obj_kind = integer_or_float_kind(obj_type).not_nil!
+
+    obj.accept self
+
+    case obj_kind
+    when .f32?
+      neg_f32(node: node)
+    when .f64?
+      neg_f64(node: node)
+    else
+      node.raise "BUG: missing handling of unary float neg with type #{obj_type}"
     end
   end
 

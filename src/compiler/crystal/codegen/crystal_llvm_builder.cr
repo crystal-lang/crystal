@@ -61,7 +61,7 @@ module Crystal
 
     {% for name in %w(add add_handler alloca and ashr atomicrmw bit_cast build_catch_ret call
                      catch_pad catch_switch clear_current_debug_location cmpxchg cond
-                     current_debug_location exact_sdiv extract_value fadd fcmp fdiv fence fmul
+                     current_debug_location exact_sdiv extract_value fadd fcmp fdiv fence fmul fneg
                      fp2si fp2ui fpext fptrunc fsub global_string_pointer icmp inbounds_gep int2ptr
                      invoke landing_pad load lshr mul not or phi ptr2int sdiv select
                      set_current_debug_location sext shl si2fp srem store store_volatile sub switch
