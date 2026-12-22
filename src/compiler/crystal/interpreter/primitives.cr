@@ -600,6 +600,12 @@ class Crystal::Repl::Compiler
     when "interpreter_libm_exp2_f64"
       accept_call_args(node)
       libm_exp2_f64 node: node
+    when "interpreter_libm_fabs_f32"
+      accept_call_args(node)
+      libm_fabs_f32 node: node
+    when "interpreter_libm_fabs_f64"
+      accept_call_args(node)
+      libm_fabs_f64 node: node
     when "interpreter_libm_floor_f32"
       accept_call_args(node)
       libm_floor_f32 node: node

@@ -228,7 +228,7 @@ struct Float32
   end
 
   def abs : Float32
-    Math.copysign(self, 1.0_f32)
+    LibM.fabs_f32(self)
   end
 
   # Returns `-1` if the sign bit of this float is set, `1` otherwise.
@@ -449,7 +449,7 @@ struct Float64
   end
 
   def abs : Float64
-    Math.copysign(self, 1.0)
+    LibM.fabs_f64(self)
   end
 
   # Returns `-1` if the sign bit of this float is set, `1` otherwise.
