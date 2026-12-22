@@ -775,8 +775,48 @@ describe "Int" do
       end
     end
 
+    describe "#cdiv" do
+      it { 123.cdiv(10).should(be_a(Int32)).should eq(13) }
+      it { 123.cdiv(-10).should(be_a(Int32)).should eq(-12) }
+      it { -123.cdiv(10).should(be_a(Int32)).should eq(-12) }
+      it { -123.cdiv(-10).should(be_a(Int32)).should eq(13) }
+
+      it { Int32::MAX.cdiv(1).should(be_a(Int32)).should eq(Int32::MAX) }
+      it { Int32::MAX.cdiv(-1).should(be_a(Int32)).should eq(-Int32::MAX) }
+      it { (-Int32::MAX).cdiv(1).should(be_a(Int32)).should eq(-Int32::MAX) }
+      it { (-Int32::MAX).cdiv(-1).should(be_a(Int32)).should eq(Int32::MAX) }
+
+      it "raises on signed MIN / -1" do
+        {% for type in Int::Signed.union_types %}
+          expect_raises(OverflowError) { {{type}}::MIN.cdiv(-1) }
+        {% end %}
+      end
+
+      it "doesn't wrap on signed / (unsigned > MAX)" do
+        Int32::MIN.cdiv(Int32::MAX.to_u32 + 1).should eq(-1)
+        Int32::MIN.cdiv(Int32::MAX.to_u32 + 2).should eq(0)
+        Int32::MIN.cdiv(UInt32::MAX).should eq(0)
+        1.cdiv(Int32::MAX.to_u32 + 1).should eq(1)
+        1.cdiv(Int32::MAX.to_u32 + 2).should eq(1)
+        1.cdiv(UInt32::MAX).should eq(1)
+      end
+
+      it "doesn't wrap on unsigned / negative" do
+        1_u32.cdiv(-2).should eq(0)
+        1_u32.cdiv(Int32::MIN).should eq(0)
+        Int32::MAX.to_u32.cdiv(Int32::MIN).should eq(0)
+      end
+
+      it "raises on unsigned / negative" do
+        {% for type in Int::Signed.union_types %}
+          expect_raises(OverflowError) { {{type}}.new(1).to_unsigned.cdiv(-1) }
+          expect_raises(OverflowError) { ({{type}}::MAX.to_unsigned + 1).cdiv({{type}}::MIN) }
+        {% end %}
+      end
+    end
+
     it "raises on division by zero" do
-      {% for op in %w(// % divmod tdiv remainder tdivmod) %}
+      {% for op in %w(// % divmod tdiv remainder tdivmod cdiv) %}
         expect_raises(DivisionByZeroError) { 123.{{ op.id }}(0) }
       {% end %}
     end

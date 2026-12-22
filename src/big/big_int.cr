@@ -306,6 +306,12 @@ struct BigInt < Int
     unsafe_truncated_div(other)
   end
 
+  def cdiv(other : Int) : BigInt
+    check_division_by_zero other
+
+    unsafe_ceiling_div(other)
+  end
+
   def unsafe_floored_div(other : BigInt) : BigInt
     BigInt.new { |mpz| LibGMP.fdiv_q(mpz, self, other) }
   end
@@ -330,6 +336,20 @@ struct BigInt < Int
         ui:     BigInt.new { |mpz| LibGMP.tdiv_q_ui(mpz, self, {{ ui }}) },
         neg_ui: BigInt.new { |mpz| LibGMP.tdiv_q_ui(mpz, self, {{ neg_ui }}); LibGMP.neg(mpz, mpz) },
         big_i:  unsafe_truncated_div({{ big_i }}),
+      }
+    end
+  end
+
+  def unsafe_ceiling_div(other : BigInt) : BigInt
+    BigInt.new { |mpz| LibGMP.cdiv_q(mpz, self, other) }
+  end
+
+  def unsafe_ceiling_div(other : Int) : BigInt
+    Int.primitive_ui_check(other) do |ui, neg_ui, big_i|
+      {
+        ui:     BigInt.new { |mpz| LibGMP.cdiv_q_ui(mpz, self, {{ ui }}) },
+        neg_ui: BigInt.new { |mpz| LibGMP.cdiv_q_ui(mpz, -self, {{ neg_ui }}) },
+        big_i:  unsafe_ceiling_div({{ big_i }}),
       }
     end
   end
@@ -963,6 +983,10 @@ struct Int
   def tdivmod(other : BigInt)
     q, r = to_big_i.tdivmod(other)
     {self.class.new(q), r}
+  end
+
+  def cdiv(other : BigInt) : Int
+    self.class.new(to_big_i.cdiv(other))
   end
 
   # Returns the greatest common divisor of `self` and *other*.

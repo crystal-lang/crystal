@@ -366,8 +366,27 @@ describe "BigInt" do
       it { expect_raises(OverflowError) { Int32::MIN.divmod(-1.to_big_i) } }
     end
 
+    describe "#cdiv" do
+      it { 123.to_big_i.cdiv(10.to_big_i).should(be_a(BigInt)).should eq(13) }
+      it { 123.to_big_i.cdiv(-10.to_big_i).should(be_a(BigInt)).should eq(-12) }
+      it { -123.to_big_i.cdiv(10.to_big_i).should(be_a(BigInt)).should eq(-12) }
+      it { -123.to_big_i.cdiv(-10.to_big_i).should(be_a(BigInt)).should eq(13) }
+
+      it { 123.to_big_i.cdiv(10).should(be_a(BigInt)).should eq(13) }
+      it { 123.to_big_i.cdiv(-10).should(be_a(BigInt)).should eq(-12) }
+      it { -123.to_big_i.cdiv(10).should(be_a(BigInt)).should eq(-12) }
+      it { -123.to_big_i.cdiv(-10).should(be_a(BigInt)).should eq(13) }
+
+      it { 123.cdiv(10.to_big_i).should(be_a(Int32)).should eq(13) }
+      it { 123.cdiv(-10.to_big_i).should(be_a(Int32)).should eq(-12) }
+      it { -123.cdiv(10.to_big_i).should(be_a(Int32)).should eq(-12) }
+      it { -123.cdiv(-10.to_big_i).should(be_a(Int32)).should eq(13) }
+
+      it { expect_raises(OverflowError) { -Int32::MIN.cdiv(-1.to_big_i) } }
+    end
+
     it "raises on division by zero" do
-      {% for op in %w(// % divmod tdiv remainder tdivmod) %}
+      {% for op in %w(// % divmod tdiv remainder tdivmod cdiv) %}
         expect_raises(DivisionByZeroError) { 123.to_big_i.{{ op.id }}(0.to_big_i) }
         expect_raises(DivisionByZeroError) { 123.to_big_i.{{ op.id }}(0) }
         expect_raises(DivisionByZeroError) { 123.{{ op.id }}(0.to_big_i) }
