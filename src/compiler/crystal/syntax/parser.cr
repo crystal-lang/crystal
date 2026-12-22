@@ -462,7 +462,6 @@ module Crystal
 
             atomic = Assign.new(atomic, atomic_value).at(location)
             atomic.doc = doc
-            atomic
           end
         when .assignment_operator?
           unexpected_token unless allow_ops
@@ -810,7 +809,6 @@ module Crystal
             atomic.name_location = name_location
             atomic.end_location = call_end_location(block, call_args, end_location)
             atomic.at(location)
-            atomic
           end
         when .op_lsquare_rsquare?, .op_lsquare_rsquare_question?
           check_void_value atomic, location
@@ -824,7 +822,6 @@ module Crystal
           atomic.name_location = name_location
           atomic.end_location = end_location
           atomic.name_size = 0 if atomic.is_a?(Call)
-          atomic
         when .op_lsquare?
           check_void_value atomic, location
 
@@ -868,7 +865,6 @@ module Crystal
           atomic.end_location = end_location
           atomic.name_size = 0
           atomic.args_in_brackets = true
-          atomic
         else
           break
         end
@@ -3248,6 +3244,38 @@ module Crystal
       @is_macro_def = false
     end
 
+    # Checks the parameters of setter methods:
+    #
+    # * A regular setter (`foo=`) must have exactly one positional parameter,
+    #   without a default value, and no block.
+    # * `[]=` must have at least one positional parameter (a splat counts,
+    #   as it's used for forwarding), none of them with a default value.
+    #   The last positional argument is always the assigned value, so in
+    #   `def []=(a, b = 0)` the call `x[] = 1` would assign `1` to `a`.
+    def check_setter_params(name, location, params, splat_index, double_splat, found_block)
+      if Lexer.setter?(name)
+        if params.size != 1 || splat_index || double_splat || params.first.default_value || found_block
+          raise "setter method '#{name}' must have exactly one required positional parameter and no block", location
+        end
+      elsif name == "[]="
+        positional_params =
+          if splat_index
+            # A bare `*` only separates named parameters
+            params[splat_index].name.empty? ? params[0...splat_index] : params[0..splat_index]
+          else
+            params
+          end
+
+        if positional_params.empty?
+          raise "setter method '[]=' must have at least one positional parameter", location
+        end
+
+        if param = positional_params.find(&.default_value)
+          raise "setter method '[]=' cannot have default values for positional parameters", param.location || location
+        end
+      end
+    end
+
     def parse_macro
       doc = @token.doc
 
@@ -3577,16 +3605,24 @@ module Crystal
         end
         next_token_skip_space
         check :OP_PERCENT_RCURLY
+        source_start = current_pos
 
         macro_state.control_nest += 1
         body, end_location = parse_macro_body(start_location, macro_state)
         macro_state.control_nest -= 1
 
         check_ident :end
+        # The source so far ends with the `{% end` that closes the block
+        source = string_range(source_start, current_pos).sub(/\{%\s*end\z/, "")
         next_token_skip_space
         check :OP_PERCENT_RCURLY
 
-        return MacroVerbatim.new(body).at(location).at_end(token_end_location)
+        # Like the lexer, skip the whitespace after `%}\`
+        if source.starts_with?('\\') && source[1]?.try(&.ascii_whitespace?)
+          source = source.lchop.lstrip
+        end
+
+        return MacroVerbatim.new(body, source).at(location).at_end(token_end_location)
       else
         # will be parsed as a normal expression
       end
@@ -3718,8 +3754,6 @@ module Crystal
       # not to calls that might have this def as a macro argument.
       @stop_on_do = false
 
-      next_token
-
       consume_def_or_macro_name
 
       receiver = nil
@@ -3840,14 +3874,6 @@ module Crystal
 
         end_location = token_end_location
 
-        if Lexer.setter?(name)
-          if params.size > 1 || found_splat || found_double_splat
-            raise "setter method '#{name}' cannot have more than one parameter"
-          elsif found_block
-            raise "setter method '#{name}' cannot have a block"
-          end
-        end
-
         if splat_index == params.size - 1 && params.last.name.empty?
           raise "named parameters must follow bare *", params.last.location.not_nil!
         end
@@ -3879,6 +3905,8 @@ module Crystal
           unexpected_token
         end
       end
+
+      check_setter_params name, name_location, params, splat_index, found_double_splat, found_block
 
       if @token.type.op_colon?
         unless last_was_space
@@ -5072,9 +5100,8 @@ module Crystal
         slash_is_regex!
         next_token_skip_space_or_newline
 
-        if @token.keyword?(:out)
-          value = parse_out
-        else
+        value = parse_out?
+        unless value
           @call_args_start_locations << @token.location
           value =
             begin
@@ -5106,14 +5133,15 @@ module Crystal
     def parse_call_arg(found_double_splat = false)
       @call_args_start_locations.push @token.location
 
-      if @token.keyword?(:out)
+      location = @token.location
+
+      if out = parse_out?
         if found_double_splat
-          raise "out argument not allowed after double splat"
+          raise "out argument not allowed after double splat", location
         end
 
-        parse_out
+        out
       else
-        location = @token.location
         splat = nil
         case @token.type
         when .op_star?
@@ -5155,22 +5183,29 @@ module Crystal
       @call_args_start_locations.pop
     end
 
-    def parse_out
-      location = @token.location
-      next_token_skip_space_or_newline
-      name = @token.value.to_s
+    # Parses an out argument (like `out x`, `out @x` or `out _`) if the current
+    # token is the `out` keyword followed by a variable, an instance variable
+    # or an underscore. Otherwise returns `nil` and leaves the parser state
+    # untouched, so `out` can be parsed as a regular identifier (like in
+    # `property out : Int32` or `foo(out)`).
+    def parse_out? : Out?
+      return unless @token.keyword?(:out)
 
-      case @token.type
-      when .ident?
-        var = Var.new(name)
-        push_var var
-      when .instance_var?
-        var = InstanceVar.new(name)
-      when .underscore?
-        var = Underscore.new
-      else
-        raise "expecting variable or instance variable after out"
+      location = @token.location
+      var = lookahead(preserve_token_on_fail: true) do
+        next_token_skip_space_or_newline
+
+        case @token.type
+        when .ident?
+          Var.new(@token.value.to_s).tap { |var| push_var var }
+        when .instance_var?
+          InstanceVar.new(@token.value.to_s)
+        when .underscore?
+          Underscore.new
+        end
       end
+      return unless var
+
       var.at(@token.location).at_end(token_end_location)
       next_token
       Out.new(var).at(location).at_end(var)

@@ -15,6 +15,7 @@ module LLVM::ValueMethods
     LibLLVM.get_value_kind(self)
   end
 
+  @[Deprecated("Use `#add_call_site_attribute_at` instead")]
   def add_instruction_attribute(index : Int, attribute : LLVM::Attribute, context : LLVM::Context, type : LLVM::Type? = nil)
     return if attribute.value == 0
 
@@ -23,17 +24,14 @@ module LLVM::ValueMethods
     end
   end
 
-  def set_instruction_param_alignment(index : Int, alignment : Int)
-    LibLLVM.set_instr_param_alignment(self, index, alignment)
+  @[Experimental("LLVM attributes do not have a wrapper type yet (#15772)")]
+  def add_call_site_attribute_at(index, attribute) : Nil
+    LibLLVM.add_call_site_attribute(self, index, attribute)
   end
 
   private def attribute_ref(context, kind, type)
     if type.is_a?(Type) && Attribute.requires_type?(kind)
-      {% if LibLLVM::IS_LT_120 %}
-        raise "Type arguments are only supported on LLVM 12.0 or above"
-      {% else %}
-        LibLLVM.create_type_attribute(context, kind, type)
-      {% end %}
+      LibLLVM.create_type_attribute(context, kind, type)
     else
       LibLLVM.create_enum_attribute(context, kind, 0)
     end

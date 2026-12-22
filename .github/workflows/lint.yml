@@ -15,10 +15,10 @@ jobs:
         with:
           persist-credentials: false
           fetch-depth: 0
-      - uses: cachix/install-nix-action@v31.11.5
+      - uses: cachix/install-nix-action@v32.1.0
         with:
           nix_path: nixpkgs=channel:nixos-26.05
-      - uses: cachix/cachix-action@v17
+      - uses: cachix/cachix-action@v18
         with:
           name: devenv
       - name: Install devenv.sh

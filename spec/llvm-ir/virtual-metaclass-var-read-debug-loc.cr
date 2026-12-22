@@ -1,7 +1,7 @@
 class Foo
   def self.foo
     @@x
-    # CHECK:      call i32* @"~Foo+.class::x:read"
+    # CHECK:      call ptr @"~Foo+.class::x:read"
     # CHECK-SAME: !dbg [[LOC3:![0-9]+]]
     # CHECK:      [[LOC3]] = !DILocation
     # CHECK-SAME: line: [[# @LINE - 4]]

@@ -89,7 +89,7 @@ module Crystal
     @doc_comments : Array(CommentInfo)
     @current_doc_comment : CommentInfo?
     @hash_in_same_line : Set(ASTNode)
-    @shebang : Bool
+    @shebang : String?
     @heredoc_fixes : Array(HeredocFix)
     @assign_length : Int32?
     @current_hash : ASTNode?
@@ -104,6 +104,8 @@ module Crystal
 
     def initialize(source, @flags : Array(String)? = nil)
       @lexer = Lexer.new(source)
+      @shebang = skip_shebang(source)
+
       @lexer.comments_enabled = true
       @lexer.count_whitespace = true
       @lexer.wants_raw = true
@@ -136,7 +138,6 @@ module Crystal
       @doc_comments = [] of CommentInfo
       @current_doc_comment = nil
       @hash_in_same_line = Set(ASTNode).new.compare_by_identity
-      @shebang = @token.type.comment? && @token.value.to_s.starts_with?("#!")
       @heredoc_fixes = [] of HeredocFix
       @last_is_heredoc = false
       @last_arg_is_skip = false
@@ -149,6 +150,24 @@ module Crystal
 
       # Variables for when we format macro code without interpolation
       @vars = [Set(String).new]
+    end
+
+    private def skip_shebang(source)
+      return unless source.starts_with?("#!")
+
+      String.build do |shebang|
+        io = IO::Memory.new(source)
+        while true
+          line = io.gets(chomp: false) || break
+          break unless line.starts_with?("#!")
+          shebang << line
+          @lexer.reader.pos = @lexer.reader.pos + line.bytesize
+        end
+        if @lexer.reader.current_char == '\n'
+          @lexer.reader.next_char
+          shebang << "\n"
+        end
+      end
     end
 
     def flag?(flag)
@@ -1732,7 +1751,7 @@ module Crystal
       write_indent
       write "end"
       next_token
-    rescue ex : Crystal::SyntaxException
+    rescue Crystal::SyntaxException
       format_macro_body node
     end
 
@@ -4573,8 +4592,8 @@ module Crystal
     end
 
     # Heredoc bodies are written along with the newline that precedes them
-    # (see `write_line`) rather than when that newline is read, so that a comma
-    # can still be written after the heredoc's start.
+    # (see `write_line`) rather than when that newline is read, so tokens after
+    # the heredoc start, such as a comma, can still be written on the same line.
     private def heredocs_pending_at_newline?
       @token.type.newline? && !@lexer.heredocs.empty? && !@consuming_heredocs
     end
@@ -4981,11 +5000,12 @@ module Crystal
           line.rstrip
         end
       end
-      result = lines.join('\n') + '\n'
-      result = "" if result == "\n"
-      if @shebang
-        result = result[0] + result[2..-1]
+      result = String.build do |io|
+        io << @shebang
+        lines.join(io, '\n')
+        io.puts
       end
+      result = "" if result == "\n"
       result
     end
 

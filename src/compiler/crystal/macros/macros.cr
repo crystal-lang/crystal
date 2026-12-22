@@ -60,51 +60,59 @@ class Crystal::Program
     normalize(generated_node, inside_exp: inside_exp, current_def: current_def)
   end
 
-  record MacroRunResult, stdout : String, stderr : String, status : Process::Status
+  def macro_run(filename, args) : Process::Result
+    # We store the executable relative to the cache directory for 'filename',
+    # that way if it's already there from a previous compilation, and no file
+    # that this program uses changes, we can simply avoid recompiling it again.
+    #
+    # NOTE: it could happen that a macro run program runs macros that could
+    # change the program behaviour even if files don't change, but this is
+    # discouraged (and we should strongly document it) because it prevents
+    # incremental compiles.
+    cache = CacheDir.instance
+    started = Time.instant
 
-  def macro_run(filename, args)
-    compiled_macro_run = @compiled_macros_cache[filename] ||= macro_compile(filename)
-    compiled_file = compiled_macro_run.filename
+    loop do
+      cache.lock(filename, shared: true) do |dir|
+        executable, recorded_requires, requires = macro_cache_paths(dir)
 
-    out_io = IO::Memory.new
-    err_io = IO::Memory.new
-    Process.run(compiled_file, args: args, output: out_io, error: err_io)
-    MacroRunResult.new(out_io.to_s, err_io.to_s, $?)
+        if can_reuse_previous_compilation?(filename, executable, recorded_requires, requires)
+          @compiled_macros_cache[filename] ||= CompiledMacroRun.new(executable, started.elapsed, true)
+          return Process.capture_result([executable].concat(args))
+        end
+      end
+
+      acquired = cache.try_lock?(filename) do |dir|
+        executable, recorded_requires, requires = macro_cache_paths(dir)
+
+        unless can_reuse_previous_compilation?(filename, executable, recorded_requires, requires)
+          @compiled_macros_cache[filename] = macro_compile(filename, executable, recorded_requires, requires)
+
+          # A fresh build is runnable even if its dependencies no longer match
+          # (for example, when a file is added to a wildcard require mid-build).
+          unless can_reuse_previous_compilation?(filename, executable, recorded_requires, requires)
+            return Process.capture_result([executable].concat(args))
+          end
+        end
+      end
+
+      sleep 100.milliseconds unless acquired
+    end
   end
 
   record RequireWithTimestamp, filename : String, epoch : Int64 do
     include JSON::Serializable
   end
 
-  def macro_compile(filename)
+  private def macro_cache_paths(dir)
+    {File.join(dir, "macro_run"), File.join(dir, "recorded_requires"), File.join(dir, "requires")}
+  end
+
+  private def macro_compile(filename, executable_path, recorded_requires_path, requires_path)
     time = Time.instant
-
+    # Invalidate the previous build before replacing any of its artifacts.
+    File.delete?(requires_path)
     source = File.read(filename)
-
-    # We store the executable relative to the cache directory for 'filename',
-    # that way if it's already there from a previous compilation, and no file
-    # that this program uses changes, we can simply avoid recompiling it again
-    #
-    # NOTE: it could happen that a macro run program runs macros that could
-    # change the program behaviour even if files don't change, but this is
-    # discouraged (and we should strongly document it) because it prevents
-    # incremental compiles.
-    program_dir = CacheDir.instance.directory_for(filename)
-    executable_path = File.join(program_dir, "macro_run")
-    recorded_requires_path = File.join(program_dir, "recorded_requires")
-    requires_path = File.join(program_dir, "requires")
-
-    {% unless flag?(:win32) %}
-      # First, update times for the program dir, so it remains in the cache longer
-      # (this is specially useful if a macro run program is used by multiple programs)
-      now = Time.utc
-      File.utime(now, now, program_dir)
-    {% end %}
-
-    if can_reuse_previous_compilation?(filename, executable_path, recorded_requires_path, requires_path)
-      return CompiledMacroRun.new(executable_path, time.elapsed, true)
-    end
-
     result = host_compiler.compile Compiler::Source.new(filename, source), executable_path
 
     # Write the new files from which 'filename' depends into the cache dir
@@ -121,9 +129,11 @@ class Crystal::Program
       RequireWithTimestamp.new(required_file, epoch)
     end
 
-    File.open(requires_path, "w") do |file|
+    temporary_requires_path = "#{requires_path}.tmp"
+    File.open(temporary_requires_path, "w") do |file|
       requires_with_timestamps.to_json(file)
     end
+    File.rename(temporary_requires_path, requires_path)
 
     CompiledMacroRun.new(executable_path, time.elapsed, false)
   end

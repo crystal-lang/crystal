@@ -183,7 +183,7 @@ module Crystal
           type = parser.parse_bare_proc_type
           parser.check :EOF
           @last = type
-        rescue ex : Crystal::SyntaxException
+        rescue Crystal::SyntaxException
           arg.raise "Invalid type name: #{type_name.inspect}"
         end
       end
@@ -324,24 +324,24 @@ module Crystal
 
       result = @program.macro_run(filename, run_args)
       if result.status.success?
-        @last = MacroId.new(result.stdout)
+        @last = MacroId.new(result.output)
       else
         command = "#{Process.quote(original_filename)} #{Process.quote(run_args)}"
 
         message = IO::Memory.new
         message << "Error executing run (exit code: #{result.status}): #{command}\n"
 
-        if result.stdout.empty? && result.stderr.empty?
+        if result.output.empty? && result.error.empty?
           message << "\nGot no output."
         else
           Colorize.reset(message)
 
-          unless result.stdout.empty?
+          unless result.output.empty?
             message.puts
             message << "stdout:".colorize.mode(:bold)
             message.puts
             message.puts
-            result.stdout.each_line do |line|
+            result.output.each_line do |line|
               message << "    "
               message << line
               message << '\n'
@@ -349,12 +349,12 @@ module Crystal
             message << '\n'
           end
 
-          unless result.stderr.empty?
+          unless result.error.empty?
             message.puts
             message << "stderr:".colorize.mode(:bold)
             message.puts
             message.puts
-            result.stderr.each_line do |line|
+            result.error.each_line do |line|
               message << "    "
               message << line
               message << '\n'
@@ -2808,7 +2808,11 @@ module Crystal
     def interpret(method : String, args : Array(ASTNode), named_args : Hash(String, ASTNode)?, block : Crystal::Block?, interpreter : Crystal::MacroInterpreter, name_loc : Location?)
       case method
       when "name"
-        interpret_check_args { name }
+        interpret_check_args(named_params: ["generic_args"]) do
+          # parse the argument, but ignore it otherwise
+          parse_generic_args_argument(self, method, named_args, default: true)
+          name
+        end
       when "type_vars"
         interpret_check_args { ArrayLiteral.map(type_vars, &.itself) }
       when "named_args"

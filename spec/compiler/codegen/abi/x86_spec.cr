@@ -41,7 +41,7 @@ class Crystal::ABI
         end
 
         test "for pointer" do |abi, ctx|
-          abi.align(ctx.int8.pointer).should eq(4)
+          abi.align(ctx.pointer).should eq(4)
         end
 
         test "for float" do |abi, ctx|
@@ -77,7 +77,7 @@ class Crystal::ABI
         end
 
         test "for pointer" do |abi, ctx|
-          abi.size(ctx.int8.pointer).should eq(4)
+          abi.size(ctx.pointer).should eq(4)
         end
 
         test "for float" do |abi, ctx|
@@ -124,8 +124,8 @@ class Crystal::ABI
           info.arg_types.size.should eq(1)
 
           llvm_str = program.llvm_typer.llvm_type(str)
-          info.arg_types[0].should eq(ArgType.indirect(llvm_str, attr: LLVM::Attribute::ByVal))
-          info.return_type.should eq(ArgType.indirect(llvm_str, attr: LLVM::Attribute::StructRet))
+          info.arg_types[0].should eq(ArgType.indirect(llvm_str, ctx.type_attribute(:by_val, llvm_str)))
+          info.return_type.should eq(ArgType.indirect(llvm_str, ctx.type_attribute(:struct_ret, llvm_str)))
         end
 
         test "does with structs between 64 and 128 bits" do |abi, ctx, program|
@@ -137,8 +137,8 @@ class Crystal::ABI
           info.arg_types.size.should eq(1)
 
           llvm_str = program.llvm_typer.llvm_type(str)
-          info.arg_types[0].should eq(ArgType.indirect(llvm_str, attr: LLVM::Attribute::ByVal))
-          info.return_type.should eq(ArgType.indirect(llvm_str, attr: LLVM::Attribute::StructRet))
+          info.arg_types[0].should eq(ArgType.indirect(llvm_str, ctx.type_attribute(:by_val, llvm_str)))
+          info.return_type.should eq(ArgType.indirect(llvm_str, ctx.type_attribute(:struct_ret, llvm_str)))
         end
 
         test "does with structs between 64 and 128 bits" do |abi, ctx, program|
@@ -150,8 +150,8 @@ class Crystal::ABI
           info.arg_types.size.should eq(1)
 
           llvm_str = program.llvm_typer.llvm_type(str)
-          info.arg_types[0].should eq(ArgType.indirect(llvm_str, LLVM::Attribute::ByVal))
-          info.return_type.should eq(ArgType.indirect(llvm_str, LLVM::Attribute::StructRet))
+          info.arg_types[0].should eq(ArgType.indirect(llvm_str, ctx.type_attribute(:by_val, llvm_str)))
+          info.return_type.should eq(ArgType.indirect(llvm_str, ctx.type_attribute(:struct_ret, llvm_str)))
         end
       end
     {% end %}

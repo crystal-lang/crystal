@@ -161,6 +161,13 @@ module Crystal
     it_parses %({% begin %}\n%(%t{)\n{% end %}), MacroIf.new(true.bool, Expressions.from(["\n%(%t".macro_literal, "{)\n".macro_literal] of ASTNode))
     it_parses %({% begin %}\n%(\#{%foo})\n{% end %}), MacroIf.new(true.bool, Expressions.from(["\n%(\#{".macro_literal, MacroVar.new("foo"), "})\n".macro_literal] of ASTNode))
 
+    # #17933
+    it_parses %(macro foo\n%q(\\)\nend), Macro.new("foo", body: MacroLiteral.new(%(%q(\\)\n)))
+    it_parses "macro foo\n%w(\\))\nend", Macro.new("foo", body: MacroLiteral.new("%w(\\))\n"))
+    it_parses "macro foo\n%i(\\))\nend", Macro.new("foo", body: MacroLiteral.new("%i(\\))\n"))
+    it_parses "macro foo\n%Q(\\))\nend", Macro.new("foo", body: MacroLiteral.new("%Q(\\))\n"))
+    it_parses %({% begin %}\n%q(\\)\n{% end %}), MacroIf.new(true.bool, MacroLiteral.new(%(\n%q(\\)\n)))
+
     it_parses ":foo", "foo".symbol
     it_parses ":foo!", "foo!".symbol
     it_parses ":foo?", "foo?".symbol
@@ -426,11 +433,30 @@ module Crystal
     assert_syntax_error "def foo?=(x); end", %(unexpected token: "?")
 
     # #5856
-    assert_syntax_error "def foo=(a,b); end", "setter method 'foo=' cannot have more than one parameter"
-    assert_syntax_error "def foo=(a = 1, b = 2); end", "setter method 'foo=' cannot have more than one parameter"
-    assert_syntax_error "def foo=(*args); end", "setter method 'foo=' cannot have more than one parameter"
-    assert_syntax_error "def foo=(**kwargs); end", "setter method 'foo=' cannot have more than one parameter"
-    assert_syntax_error "def foo=(&block); end", "setter method 'foo=' cannot have a block"
+    assert_syntax_error "def foo=(a, b); end", "setter method 'foo=' must have exactly one required positional parameter and no block"
+    assert_syntax_error "def foo=(a = 1, b = 2); end", "setter method 'foo=' must have exactly one required positional parameter and no block"
+    assert_syntax_error "def foo=(*args); end", "setter method 'foo=' must have exactly one required positional parameter and no block"
+    assert_syntax_error "def foo=(**kwargs); end", "setter method 'foo=' must have exactly one required positional parameter and no block"
+    assert_syntax_error "def foo=(*, a); end", "setter method 'foo=' must have exactly one required positional parameter and no block"
+    assert_syntax_error "def foo=(&block); end", "setter method 'foo=' must have exactly one required positional parameter and no block"
+
+    # #10023
+    assert_syntax_error "def foo=(x, &); end", "setter method 'foo=' must have exactly one required positional parameter and no block", 1, 5
+    assert_syntax_error "def foo=(); end", "setter method 'foo=' must have exactly one required positional parameter and no block", 1, 5
+    assert_syntax_error "def foo=(x = 1); end", "setter method 'foo=' must have exactly one required positional parameter and no block", 1, 5
+    assert_syntax_error "def []=(); end", "setter method '[]=' must have at least one positional parameter", 1, 5
+    assert_syntax_error "def []=(&); end", "setter method '[]=' must have at least one positional parameter", 1, 5
+    assert_syntax_error "def []=(*, x); end", "setter method '[]=' must have at least one positional parameter", 1, 5
+    assert_syntax_error "def []=(**opts); end", "setter method '[]=' must have at least one positional parameter", 1, 5
+    assert_syntax_error "def []=(a, b = 0); end", "setter method '[]=' cannot have default values for positional parameters", 1, 12
+    assert_syntax_error "def []=(a = 0, b = 1); end", "setter method '[]=' cannot have default values for positional parameters", 1, 9
+    it_parses "def foo=(x); end", Def.new("foo=", ["x".arg])
+    it_parses "def []=(b); end", Def.new("[]=", ["b".arg])
+    it_parses "def []=(a, b); end", Def.new("[]=", ["a".arg, "b".arg])
+    it_parses "def []=(*args); end", Def.new("[]=", ["args".arg], splat_index: 0)
+    it_parses "def []=(*args, value); end", Def.new("[]=", ["args".arg, "value".arg], splat_index: 0)
+    it_parses "def []=(*args, foo = 1); end", Def.new("[]=", ["args".arg, Arg.new("foo", 1.int32)], splat_index: 0)
+    it_parses "def []=(a, *, foo = 1); end", Def.new("[]=", ["a".arg, Arg.new(""), Arg.new("foo", 1.int32)], splat_index: 1)
 
     # #10397
     describe "multiple parameters and blocks for operators ending in `=`" do
@@ -438,7 +464,7 @@ module Crystal
       it_parses "def >=(other, file = 1); end", Def.new(">=", ["other".arg, Arg.new("file", 1.int32)])
       it_parses "def ==(other, file = 1); end", Def.new("==", ["other".arg, Arg.new("file", 1.int32)])
       it_parses "def !=(other, file = 1); end", Def.new("!=", ["other".arg, Arg.new("file", 1.int32)])
-      it_parses "def []=(other, file = 1); end", Def.new("[]=", ["other".arg, Arg.new("file", 1.int32)])
+      it_parses "def []=(other, file); end", Def.new("[]=", ["other".arg, "file".arg])
       it_parses "def ===(other, file = 1); end", Def.new("===", ["other".arg, Arg.new("file", 1.int32)])
 
       it_parses "def <=(*args, **opts); end", Def.new("<=", ["args".arg], splat_index: 0, double_splat: "opts".arg)
@@ -501,8 +527,8 @@ module Crystal
 
     it_parses "def self.foo\n1\nend", Def.new("foo", body: 1.int32, receiver: "self".var)
     it_parses "def self.foo()\n1\nend", Def.new("foo", body: 1.int32, receiver: "self".var)
-    it_parses "def self.foo=\n1\nend", Def.new("foo=", body: 1.int32, receiver: "self".var)
-    it_parses "def self.foo=()\n1\nend", Def.new("foo=", body: 1.int32, receiver: "self".var)
+    it_parses "def self.foo=(x)\n1\nend", Def.new("foo=", ["x".arg], body: 1.int32, receiver: "self".var)
+    it_parses "def self.foo= (x)\n1\nend", Def.new("foo=", ["x".arg], body: 1.int32, receiver: "self".var)
     it_parses "def self. foo\n1\nend", Def.new("foo", body: 1.int32, receiver: "self".var)
 
     assert_syntax_error "def self.\nfoo\nend", "expecting any of these tokens"
@@ -1320,6 +1346,11 @@ module Crystal
     it_parses "def []=(value); end", Def.new("[]=", ["value".arg])
     it_parses "def self.[]; end", Def.new("[]", receiver: "self".var)
     it_parses "def self.[]?; end", Def.new("[]?", receiver: "self".var)
+    it_parses "def#<loc:push>foo(a)\nend", Def.new("foo", ["a".arg])
+    it_parses "def#<loc:push>self.foo; end", Def.new("foo", receiver: "self".var)
+    it_parses "def/(x); end", Def.new("/", ["x".arg])
+
+    assert_syntax_error "def#<loc:push>foo bar(a)\nend", "parentheses are mandatory for def parameters"
 
     it_parses "Int[8]", Call.new("Int".path, "[]", 8.int32)
     it_parses "Int[8, 4]", Call.new("Int".path, "[]", 8.int32, 4.int32)
@@ -1512,7 +1543,7 @@ module Crystal
 
     it_parses "macro foo(\na = 0\n)\nend", Macro.new("foo", [Arg.new("a", default_value: 0.int32)], Expressions.new)
 
-    it_parses "macro foo;{% verbatim do %}1{% foo %}2{% end %};end", Macro.new("foo", [] of Arg, Expressions.from([MacroVerbatim.new(Expressions.from(["1".macro_literal, MacroExpression.new("foo".var, false), "2".macro_literal] of ASTNode)), ";".macro_literal] of ASTNode))
+    it_parses "macro foo;{% verbatim do %}1{% foo %}2{% end %};end", Macro.new("foo", [] of Arg, Expressions.from([MacroVerbatim.new(Expressions.from(["1".macro_literal, MacroExpression.new("foo".var, false), "2".macro_literal] of ASTNode), "1{% foo %}2"), ";".macro_literal] of ASTNode))
 
     it_parses "macro foo\n{%\nif 1\n2\nelse\n3\nend\n%}end", Macro.new("foo", body: MacroExpression.new(If.new(1.int32, 2.int32, 3.int32), output: false))
 
@@ -1609,6 +1640,11 @@ module Crystal
     it_parses "macro foo;%var{}end", Macro.new("foo", [] of Arg, Expressions.from([MacroVar.new("var", [] of ASTNode)] of ASTNode))
     it_parses "macro foo;%var{{1}}end", Macro.new("foo", [] of Arg, Expressions.from([MacroVar.new("var"), MacroExpression.new(1.int32)] of ASTNode))
     assert_syntax_error "macro foo;%var{{x}end", %q(expecting token '}', not 'end')
+
+    # #12731
+    it_parses "macro foo;%var{{{1}}}end", Macro.new("foo", [] of Arg, Expressions.from([MacroVar.new("var"), MacroExpression.new(TupleLiteral.new([1.int32] of ASTNode))] of ASTNode))
+    it_parses "macro foo;%var{1, {2}}end", Macro.new("foo", [] of Arg, Expressions.from([MacroVar.new("var", [1.int32, TupleLiteral.new([2.int32] of ASTNode)] of ASTNode)] of ASTNode))
+    assert_syntax_error "macro foo;%var{{{1}} = 1;end", %q(expecting token '}', not 'SPACE')
 
     # #4087
     describe "suffix `if`/`unless` in macros after macro var" do
@@ -1773,6 +1809,18 @@ module Crystal
     it_parses "foo(out @x); @x", [Call.new("foo", Out.new("@x".instance_var)), "@x".instance_var]
     it_parses "foo out _", Call.new("foo", Out.new(Underscore.new))
     it_parses "foo z: out x; x", [Call.new("foo", named_args: [NamedArgument.new("z", Out.new("x".var))]), "x".var]
+    it_parses "property out : Int32", Call.new("property", TypeDeclaration.new("out".var, "Int32".path))
+    it_parses "property out : Int32 = 1", Call.new("property", TypeDeclaration.new("out".var, "Int32".path, 1.int32))
+    it_parses "foo(out)", Call.new("foo", "out".call)
+    it_parses "foo out", Call.new("foo", "out".call)
+    it_parses "foo(out, 1)", Call.new("foo", "out".call, 1.int32)
+    it_parses "foo(out.bar)", Call.new("foo", Call.new("out".call, "bar"))
+    it_parses "foo(z: out)", Call.new("foo", named_args: [NamedArgument.new("z", "out".call)])
+    it_parses "foo(out\n)", Call.new("foo", "out".call)
+    it_parses "foo(out # comment\n)", Call.new("foo", "out".call)
+    it_parses "foo(out\nx); x", [Call.new("foo", Out.new("x".var)), "x".var]
+    it_parses "foo(out # comment\nx); x", [Call.new("foo", Out.new("x".var)), "x".var]
+    it_parses "foo(z: out\n)", Call.new("foo", named_args: [NamedArgument.new("z", "out".call)])
 
     it_parses "{1 => 2, 3 => 4}", HashLiteral.new([HashLiteral::Entry.new(1.int32, 2.int32), HashLiteral::Entry.new(3.int32, 4.int32)])
     it_parses "{1 =>\n2, 3 =>\n4}", HashLiteral.new([HashLiteral::Entry.new(1.int32, 2.int32), HashLiteral::Entry.new(3.int32, 4.int32)])
@@ -3895,6 +3943,34 @@ module Crystal
       location.line_number.should eq 2
       location = node.end_location.should_not be_nil
       location.line_number.should eq 5
+    end
+
+    it "keeps the source of a macro verbatim block" do
+      parser = Parser.new(<<-CRYSTAL)
+        macro finished
+          {% verbatim do %}
+            # comment
+            {% x = "a
+              b" %}
+            {{ x }}
+          {% end %}
+        end
+        CRYSTAL
+
+      node = parser.parse.should be_a Macro
+      node = node.body.should be_a Expressions
+      node = node.expressions[1].should be_a MacroVerbatim
+      node.source.should eq(%(\n    # comment\n    {% x = "a\n      b" %}\n    {{ x }}\n  ))
+    end
+
+    it "skips the whitespace after `%}\\` in the source of a macro verbatim block" do
+      parser = Parser.new("macro finished\n  {% verbatim do %}\\\n    1\n  {%end%}\nend")
+
+      node = parser.parse.should be_a Macro
+      node = node.body.should be_a Expressions
+      node = node.expressions[1].should be_a MacroVerbatim
+      node.exp.should eq(MacroLiteral.new("1\n  "))
+      node.source.should eq("1\n  ")
     end
 
     it "sets correct location for single node within another node" do

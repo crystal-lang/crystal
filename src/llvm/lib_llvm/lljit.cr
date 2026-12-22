@@ -1,5 +1,3 @@
-{% skip_file if LibLLVM::IS_LT_110 %}
-
 lib LibLLVM
   alias OrcLLJITBuilderRef = Void*
   alias OrcLLJITRef = Void*

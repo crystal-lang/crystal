@@ -80,7 +80,7 @@ class Crystal::CodeGenVisitor
             when "store_atomic"
               codegen_primitive_store_atomic call, node, target_def, call_args
             when "throw_info"
-              cast_to_void_pointer void_ptr_throwinfo
+              void_ptr_throwinfo
             when "va_arg"
               codegen_va_arg call, node, target_def, call_args
             else
@@ -836,7 +836,7 @@ class Crystal::CodeGenVisitor
     ptr = call_args[target_def.owner.passed_as_self? ? 1 : 0]
     pre_initialize_aggregate base_type, llvm_struct_type(base_type), ptr
 
-    @last = type.struct? ? llvm_nil : cast_to ptr, type
+    @last = type.struct? ? llvm_nil : ptr
   end
 
   def codegen_primitive_pointer_malloc(node, target_def, call_args)
@@ -888,10 +888,8 @@ class Crystal::CodeGenVisitor
   def codegen_primitive_pointer_realloc(node, target_def, call_args)
     type = context.type.remove_typedef.as(PointerInstanceType)
 
-    casted_ptr = cast_to_void_pointer(call_args[0])
     size = builder.mul call_args[1], int64(@llvm_typer.size_of(@llvm_typer.llvm_type(type.element_type)))
-    reallocated_ptr = realloc casted_ptr, size
-    cast_to_pointer reallocated_ptr, type.element_type
+    realloc call_args[0], size
   end
 
   def codegen_primitive_pointer_add(node, target_def, call_args)
@@ -937,7 +935,7 @@ class Crystal::CodeGenVisitor
 
     # Check assigning nil to a field of type pointer or Proc
     if node.type.nil_type? && (field_type.pointer? || field_type.proc?)
-      call_arg = llvm_c_type(field_type).null
+      call_arg = llvm_context.pointer.null
     elsif field_type.proc?
       call_arg = check_proc_is_not_closure(call_arg, field_type)
     end
@@ -949,12 +947,7 @@ class Crystal::CodeGenVisitor
   end
 
   def union_field_ptr(union_type, field_type, pointer)
-    ptr = aggregate_index llvm_type(union_type), pointer, 0
-    if field_type.is_a?(ProcInstanceType)
-      pointer_cast ptr, @llvm_typer.proc_type(field_type).pointer.pointer
-    else
-      cast_to_pointer ptr, field_type
-    end
+    aggregate_index llvm_type(union_type), pointer, 0
   end
 
   def codegen_primitive_external_var_set(node, target_def, call_args)
@@ -1140,13 +1133,13 @@ class Crystal::CodeGenVisitor
     ctx_is_null_block = new_block "ctx_is_null"
     ctx_is_not_null_block = new_block "ctx_is_not_null"
 
-    ctx_is_null = equal? ctx_ptr, llvm_context.void_pointer.null
+    ctx_is_null = equal? ctx_ptr, llvm_context.pointer.null
     cond ctx_is_null, ctx_is_null_block, ctx_is_not_null_block
 
     Phi.open(self, node, @needs_value) do |phi|
       position_at_end ctx_is_null_block
       real_fun_llvm_type = llvm_proc_type(context.type)
-      real_fun_ptr = pointer_cast fun_ptr, real_fun_llvm_type.pointer
+      real_fun_ptr = fun_ptr
 
       # When invoking a Proc that has extern structs as arguments or return type, it's tricky:
       # closures are never generated with C ABI because C doesn't support closures.
@@ -1173,7 +1166,7 @@ class Crystal::CodeGenVisitor
 
       position_at_end ctx_is_not_null_block
       real_fun_llvm_type = llvm_closure_type(context.type)
-      real_fun_ptr = pointer_cast fun_ptr, real_fun_llvm_type.pointer
+      real_fun_ptr = fun_ptr
       real_fun = LLVMTypedFunction.new(real_fun_llvm_type, LLVM::Function.from_value(real_fun_ptr))
       closure_args.insert(0, ctx_ptr)
       value = codegen_call_or_invoke(node, target_def, nil, real_fun, closure_args, true, target_def.type, true, proc_type)
@@ -1190,10 +1183,10 @@ class Crystal::CodeGenVisitor
     null_args = [] of LLVM::Value
     abi_info = abi_info(target_def)
 
-    if abi_info.return_type.attr == LLVM::Attribute::StructRet
+    if abi_info.sret?
       sret_value = @sret_value = alloca abi_info.return_type.type
       null_args << sret_value
-      null_fun_types << abi_info.return_type.type.pointer
+      null_fun_types << llvm_context.pointer
       null_fun_return_type = llvm_context.void
     else
       if cast = abi_info.return_type.cast
@@ -1219,14 +1212,14 @@ class Crystal::CodeGenVisitor
       in .indirect?
         # Pass argument as is (will be passed byval)
         null_args << call_arg
-        null_fun_types << abi_arg_type.type.pointer
+        null_fun_types << llvm_context.pointer
       in .ignore?
         # Ignore
       end
     end
 
     null_fun_llvm_type = LLVM::Type.function(null_fun_types, null_fun_return_type)
-    null_fun_ptr = pointer_cast fun_ptr, null_fun_llvm_type.pointer
+    null_fun_ptr = fun_ptr
     target_def.c_calling_convention = true
 
     {null_fun_ptr, null_fun_llvm_type, null_args}
@@ -1291,7 +1284,7 @@ class Crystal::CodeGenVisitor
 
   def check_c_fun(type, value)
     if type.proc?
-      make_fun(type, cast_to_void_pointer(value), llvm_context.void_pointer.null)
+      make_fun(type, value, llvm_context.pointer.null)
     else
       value
     end
@@ -1379,23 +1372,21 @@ class Crystal::CodeGenVisitor
       # Based on Clang's implementation that circumvents LLVM's `va_arg` instruction:
       # https://github.com/llvm/llvm-project/blob/49bc45ccc8063a79016beefe72a7127fe63bef9c/clang/lib/CodeGen/Targets/X86.cpp#L3789
 
-      # Reinterpret `VaList*` as a `UInt8**` for convenience (it should point to
-      # `VaList#@to_unsafe`)
-      casted_ptr = pointer_cast ptr, @llvm_context.int8.pointer.pointer
-      cur_ptr = load @llvm_context.int8.pointer, casted_ptr
+      # `ptr`should point to `VaList#@to_unsafe`
+      cur_ptr = load @llvm_context.pointer, ptr
 
       if @llvm_typer.size_of(type).in?(1, 2, 4, 8)
         # `value = @to_unsafe.as(T*).value`
-        value = load type, pointer_cast(cur_ptr, type.pointer)
+        value = load type, cur_ptr
       else
         # `value = @to_unsafe.as(T**).value.value`
         # (the caller has made a copy, and this will be passed by reference)
-        value = load type.pointer, pointer_cast(cur_ptr, type.pointer.pointer)
+        value = load @llvm_context.pointer, cur_ptr
       end
 
       # `@to_unsafe += sizeof(Void*)`
       next_ptr = gep @llvm_context.int8, cur_ptr, int32(@llvm_typer.pointer_size)
-      store next_ptr, casted_ptr
+      store next_ptr, ptr
 
       value
     else
@@ -1466,14 +1457,6 @@ class Crystal::CodeGenVisitor
     failure_node.raise "must be atomic" if failure_ordering.not_atomic?
     failure_node.raise "cannot be unordered" if failure_ordering.unordered?
     failure_node.raise "cannot include release semantics" if failure_ordering.release? || failure_ordering.acquire_release?
-
-    {% if LibLLVM::IS_LT_130 %}
-      # Atomic(T) macros enforce this rule to provide a consistent public API
-      # regardless of which LLVM version crystal was compiled with. The compiler,
-      # however, only needs to make sure that the codegen is correct for the LLVM
-      # version
-      failure_node.raise "shall be no stronger than success ordering" if failure_ordering > success_ordering
-    {% end %}
   end
 
   def bool_from_bool_literal(node)
@@ -1492,20 +1475,20 @@ class Crystal::CodeGenVisitor
     end
 
     type_descriptor = llvm_context.struct([
-      llvm_context.void_pointer.pointer,
-      llvm_context.void_pointer,
+      llvm_context.pointer,
+      llvm_context.pointer,
       llvm_context.int8.array(6),
     ])
 
     if !@main_mod.globals[void_ptr_type_descriptor_name]?
-      base_type_descriptor = external_constant(llvm_context.void_pointer, "\u{1}??_7type_info@@6B@")
+      base_type_descriptor = external_constant(llvm_context.pointer, "\u{1}??_7type_info@@6B@")
 
       # .PEAX is void*
       void_ptr_type_descriptor = @main_mod.globals.add(
         type_descriptor, void_ptr_type_descriptor_name)
       void_ptr_type_descriptor.initializer = llvm_context.const_struct [
         base_type_descriptor,
-        llvm_context.void_pointer.null,
+        llvm_context.pointer.null,
         llvm_context.const_string(".PEAX"),
       ]
     end

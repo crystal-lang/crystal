@@ -83,6 +83,18 @@ describe "MacroExpander" do
     assert_macro "{{ \"hello\#{1 == 1}world\" }}", %("hellotrueworld")
   end
 
+  it "expands macro expression after escaped hash inside string (#17935)" do
+    assert_macro %q("\#{{ x }}"), %q("\#1"), {x: 1.int32}
+  end
+
+  it "expands macro expression after escaped hash inside string in begin body (#17935)" do
+    assert_macro %q({% begin %}"\#{{ 1 }}"{% end %}), %q("\#1")
+  end
+
+  it "expands macro with escaped hash and curly brace inside string (#17932)" do
+    assert_macro %q("\#{"), %q("\#{")
+  end
+
   it "expands macro with var substitution" do
     assert_macro "{{x}}", "hello", {x: "hello".var}
   end
