@@ -30,6 +30,8 @@
   {% end %}
 
   {% llvm_version ||= Crystal::DESCRIPTION.gsub(/.*LLVM: ([^\n]*).*/m, "\\1") %}
+  {% llvm_version = llvm_version.strip.gsub(/git/, "").gsub(/-?rc.*/, "") %}
+  {% llvm_version_parts = llvm_version.split(".") %}
 
   {% unless llvm_targets %}
     {% if flag?(:i386) || flag?(:x86_64) %}
@@ -49,28 +51,21 @@
     @[Link(ldflags: {{ llvm_ldflags }})]
   {% end %}
   lib LibLLVM
-    VERSION = {{ llvm_version.strip.gsub(/git/, "").gsub(/-?rc.*/, "") }}
+    VERSION       = {{ llvm_version }}
+    VERSION_MAJOR = {{ llvm_version_parts[0].to_i }}
+    VERSION_MINOR = {{ llvm_version_parts[1].to_i }}
+    VERSION_PATCH = {{ llvm_version_parts[2].to_i }}
     BUILT_TARGETS = {{ llvm_targets.strip.downcase.gsub(/;|,/, " ").split(' ').map(&.id.symbolize) }}
   end
 {% end %}
 
 # Supported library versions:
 #
-# * LLVM (8-23; aarch64 requires 13+)
+# * LLVM (20-24)
 #
 # See https://crystal-lang.org/reference/man/required_libraries.html#other-stdlib-libraries
 {% begin %}
   lib LibLLVM
-    IS_LT_90 = {{compare_versions(LibLLVM::VERSION, "9.0.0") < 0}}
-    IS_LT_100 = {{compare_versions(LibLLVM::VERSION, "10.0.0") < 0}}
-    IS_LT_110 = {{compare_versions(LibLLVM::VERSION, "11.0.0") < 0}}
-    IS_LT_120 = {{compare_versions(LibLLVM::VERSION, "12.0.0") < 0}}
-    IS_LT_130 = {{compare_versions(LibLLVM::VERSION, "13.0.0") < 0}}
-    IS_LT_140 = {{compare_versions(LibLLVM::VERSION, "14.0.0") < 0}}
-    IS_LT_150 = {{compare_versions(LibLLVM::VERSION, "15.0.0") < 0}}
-    IS_LT_160 = {{compare_versions(LibLLVM::VERSION, "16.0.0") < 0}}
-    IS_LT_170 = {{compare_versions(LibLLVM::VERSION, "17.0.0") < 0}}
-    IS_LT_180 = {{compare_versions(LibLLVM::VERSION, "18.0.0") < 0}}
     IS_LT_190 = {{compare_versions(LibLLVM::VERSION, "19.0.0") < 0}}
     IS_LT_200 = {{compare_versions(LibLLVM::VERSION, "20.0.0") < 0}}
     IS_LT_210 = {{compare_versions(LibLLVM::VERSION, "21.0.0") < 0}}

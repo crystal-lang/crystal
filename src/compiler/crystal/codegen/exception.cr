@@ -113,6 +113,9 @@ class Crystal::CodeGenVisitor
       # If no rescue block is entered, the ensure block is ran then the exception is re-raised.
       position_at_end rescue_block
 
+      # Catching the exception belongs to no single line; each `rescue` clause sets its own location below
+      set_artificial_debug_location if @debug.line_numbers?
+
       old_catch_pad = @catch_pad
 
       if funclet_eh
@@ -146,7 +149,7 @@ class Crystal::CodeGenVisitor
           caught_exception = load exception_llvm_type, caught_exception_ptr
         else # wasm
           unwind_ex_obj = wasm_catch_exception catch_switch, "catch_target"
-          caught_exception = pointer_cast unwind_ex_obj, llvm_typer.type_id_pointer
+          caught_exception = unwind_ex_obj
 
           @catch_pad = old_catch_pad
         end
@@ -165,10 +168,8 @@ class Crystal::CodeGenVisitor
 
         # We call __crystal_get_exception to get the actual crystal `Exception` object.
         get_exception_fun = main_fun(GET_EXCEPTION_NAME)
-        get_exception_arg_type = get_exception_fun.type.params_types.first # Void* or LibUnwind::Exception*
-        get_exception_arg = pointer_cast(unwind_ex_obj, get_exception_arg_type)
+        get_exception_arg = unwind_ex_obj
 
-        set_current_debug_location node if @debug.line_numbers?
         caught_exception_ptr = call get_exception_fun, [get_exception_arg]
         caught_exception = int2ptr caught_exception_ptr, llvm_typer.type_id_pointer
       end
@@ -189,6 +190,7 @@ class Crystal::CodeGenVisitor
           # `this_rescue_block` if the exception type is covered by the type restriction, or
           # branches to `next_rescue_block` if the restriction doesn't match.
           this_rescue_block, next_rescue_block = new_blocks "this_rescue", "next_rescue"
+          set_current_debug_location a_rescue if @debug.line_numbers?
           if a_rescue_types = a_rescue.types
             cond = nil
             a_rescue_types.each do |type|
@@ -223,12 +225,17 @@ class Crystal::CodeGenVisitor
             if a_rescue_name = a_rescue.name
               context.vars = context.vars.dup
 
-              # Cast the caught exception to the type restriction, then assign it
-              cast_caught_exception = cast_to caught_exception, a_rescue.type
               var = context.vars[a_rescue_name]
-              assign var.pointer, var.type, a_rescue.type, cast_caught_exception
+              assign var.pointer, var.type, a_rescue.type, caught_exception
             end
 
+            if @debug.line_numbers?
+              if a_rescue.body.location
+                set_current_debug_location a_rescue.body
+              else
+                set_artificial_debug_location
+              end
+            end
             accept a_rescue.body
           end
           phi.add @last, a_rescue.body.type?
@@ -255,12 +262,13 @@ class Crystal::CodeGenVisitor
       accept node_ensure if node_ensure
 
       # ensure finished, re-raise the current exception.
-      codegen_re_raise(node, unwind_ex_obj)
+      codegen_re_raise(unwind_ex_obj)
 
       # This is the block in which all exceptions raised in any `rescue` block end up.
       # We want to run the ensure and re-raise.
       if node_ensure && rescue_ensure_block
         position_at_end rescue_ensure_block
+        set_artificial_debug_location if @debug.line_numbers?
 
         # Codegen catchswitch+pad or landing pad as described above.
         # This code is simpler because we never need to extract the exception type
@@ -272,7 +280,7 @@ class Crystal::CodeGenVisitor
           position_at_end rescue_ensure_body
 
           if msvc
-            @catch_pad = builder.catch_pad catch_switch, [void_ptr_type_descriptor, int32(0), llvm_context.void_pointer.null]
+            @catch_pad = builder.catch_pad catch_switch, [void_ptr_type_descriptor, int32(0), llvm_context.pointer.null]
           else # wasm
             unwind_ex_obj = wasm_catch_exception catch_switch, "rescue_ensure_target"
             @catch_pad = old_catch_pad
@@ -285,7 +293,7 @@ class Crystal::CodeGenVisitor
 
         # Codegen ensure, then make sure we re-raise the exception.
         accept node_ensure
-        codegen_re_raise(node, unwind_ex_obj)
+        codegen_re_raise(unwind_ex_obj)
       end
 
       # We are no longer inside the catch pad
@@ -303,18 +311,29 @@ class Crystal::CodeGenVisitor
     false
   end
 
-  def codegen_re_raise(node, unwind_ex_obj)
+  def codegen_re_raise(unwind_ex_obj)
+    # The re-raise belongs to no single line
+    set_artificial_debug_location if @debug.line_numbers?
+
     if @program.codegen_target.msvc?
       # On the MSVC C++ ABI we can re-raise by calling _CxxThrowException with two null arguments
-      call windows_throw_fun, [llvm_context.void_pointer.null, llvm_context.void_pointer.null]
+      call windows_throw_fun, [llvm_context.pointer.null, llvm_context.pointer.null]
       unreachable
     else
       # WASM also uses this path after leaving the catchpad: throwing the saved
       # object via invoke lets enclosing handlers in this function catch it.
       raise_fun = main_fun(RAISE_NAME)
-      raise_fun_arg_type = raise_fun.func.params.first.type # Void* or LibUnwind::Exception*
-      raise_fun_arg = pointer_cast(unwind_ex_obj.not_nil!, raise_fun_arg_type)
-      codegen_call_or_invoke(node, nil, nil, raise_fun, [raise_fun_arg], true, @program.no_return)
+      raise_fun_arg = unwind_ex_obj.not_nil!
+
+      if rescue_block = @rescue_block
+        invoke_out_block = new_block "invoke_out"
+        invoke raise_fun, [raise_fun_arg], invoke_out_block, rescue_block
+        position_at_end invoke_out_block
+      else
+        call raise_fun, [raise_fun_arg]
+      end
+
+      unreachable
     end
   end
 
@@ -341,7 +360,7 @@ class Crystal::CodeGenVisitor
 
   private def windows_throw_fun
     fetch_typed_fun(@llvm_mod, "_CxxThrowException") do
-      LLVM::Type.function([@llvm_context.void_pointer, @llvm_context.void_pointer], @llvm_context.void, false)
+      LLVM::Type.function([@llvm_context.pointer, @llvm_context.pointer], @llvm_context.void, false)
     end
   end
 
@@ -359,13 +378,13 @@ class Crystal::CodeGenVisitor
 
   private def wasm_get_exception_fun
     fetch_typed_fun(@llvm_mod, "llvm.wasm.get.exception") do
-      LLVM::Type.function([llvm_context.token], llvm_context.void_pointer, false)
+      LLVM::Type.function([llvm_context.token], llvm_context.pointer, false)
     end
   end
 
   private def wasm_catch_exception(catch_switch, catch_target_name)
     # A null type filter catches the tag used by llvm.wasm.throw.
-    catch_pad = builder.catch_pad catch_switch, [llvm_context.void_pointer.null]
+    catch_pad = builder.catch_pad catch_switch, [llvm_context.pointer.null]
     unwind_ex_obj = call wasm_get_exception_fun, [catch_pad]
 
     # Leave the funclet before generating Crystal code. In particular, an

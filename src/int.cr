@@ -105,16 +105,107 @@ struct Int
   # -5    -3       1        -2
   # ```
   #
-  # Raises if *other* is zero, or if *other* is -1 and
-  # `self` is signed and is the minimum value for that
-  # integer type.
+  # Raises `DivisionByZeroError` if *other* is zero, or `OverflowError` if the
+  # result does not fit into `self`'s type.
   def //(other : Int::Primitive)
-    check_div_argument other
+    check_division_by_zero other
+
+    {% if @type < Int::Signed %}
+      if self == {{@type}}::MIN && other == -1
+        # -128_i8 // -1 == -128
+        raise OverflowError.new "Overflow: {{@type}}::MIN / -1"
+      end
+
+      if other > {{@type}}::MAX
+        # -128_i8 // 128 == -1
+        # 127_i8 // 128 == 0
+        return self.class.new(self < 0 ? -1 : 0)
+      end
+    {% elsif @type < Int::Unsigned %}
+      if other < 0
+        if self > 0
+          # 1_u8 // -128 == -1
+          raise OverflowError.new "Overflow: unsigned / negative"
+        end
+        # 0_u8 // -128 == 0
+        return self.class.new(0)
+      end
+    {% end %}
 
     div = unsafe_div other
     mod = unsafe_mod other
-    div -= 1 if other > 0 ? mod < 0 : mod > 0
+    div &-= 1 if other > 0 ? mod < 0 : mod > 0
     div
+  end
+
+  # Returns `self` modulo *other*.
+  #
+  # This uses floored division.
+  #
+  # See `Int#//` for more details.
+  def %(other : Int)
+    check_division_by_zero other
+
+    {% if @type < Int::Signed %}
+      if self == {{@type}}::MIN && other == -1
+        # -128_i8 % -1 == 0
+        return self.class.new(0)
+      end
+
+      if other > {{@type}}::MAX
+        # -1_i8 % 128 == 127
+        # 1_i8 % 128 == 1
+        # (this addition may overflow, e.g. -1_i8 % 255 == 254)
+        return self < 0 ? self + other : self
+      end
+    {% elsif @type < Int::Unsigned %}
+      if other < 0
+        unless self.unsafe_mod(other.abs_unsigned) == 0
+          # 255_u8 % -2 = 1
+          raise OverflowError.new "Overflow: unsigned % negative"
+        end
+        # 255_u8 % -15 == 0
+        return self.class.new(0)
+      end
+    {% end %}
+
+    mod = self.unsafe_mod(other)
+    mod &+= other if other > 0 ? mod < 0 : mod > 0
+    mod
+  end
+
+  # :inherit:
+  def divmod(other : Int)
+    check_division_by_zero other
+
+    {% if @type < Int::Signed %}
+      if self == {{@type}}::MIN && other == -1
+        raise OverflowError.new "Overflow: {{@type}}::MIN / -1"
+      end
+
+      if other > {{@type}}::MAX
+        if self < 0
+          return {self.class.new(-1), self + other}
+        else
+          return {self.class.new(0), self}
+        end
+      end
+    {% elsif @type < Int::Unsigned %}
+      if other < 0
+        if self > 0
+          raise OverflowError.new "Overflow: unsigned / negative"
+        end
+        return {self.class.new(0), self.class.new(0)}
+      end
+    {% end %}
+
+    div = unsafe_div other
+    mod = unsafe_mod other
+    if other > 0 ? mod < 0 : mod > 0
+      div &-= 1
+      mod &+= other
+    end
+    {div, mod}
   end
 
   # Divides `self` by *other* using truncated division.
@@ -134,25 +225,67 @@ struct Int
   # -5    -3       1        -2
   # ```
   #
-  # Raises if *other* is `0`, or if *other* is `-1` and
-  # `self` is signed and is the minimum value for that
-  # integer type.
+  # Raises `DivisionByZeroError` if *other* is zero, or `OverflowError` if the
+  # result does not fit into `self`'s type.
   def tdiv(other : Int)
-    check_div_argument other
+    check_division_by_zero other
+
+    {% if @type < Int::Signed %}
+      if self == {{@type}}::MIN
+        if other == -1
+          # -128_i8 / -1 == 128
+          raise OverflowError.new "Overflow: {{@type}}::MIN / -1"
+        elsif other == {{@type}}::MIN.abs_unsigned
+          # -128_i8 / 128 == -1
+          return self.class.new(-1)
+        end
+      end
+
+      if other > {{@type}}::MAX
+        # 1_i8 / 128 == 0
+        return self.class.new(0)
+      end
+    {% elsif @type < Int::Unsigned %}
+      if other < 0
+        if self >= other.abs_unsigned
+          # 128_u8 / -128 == -1
+          raise OverflowError.new "Overflow: unsigned / negative"
+        end
+        # 1_u8 / -128 == 0
+        return self.class.new(0)
+      end
+    {% end %}
 
     unsafe_div other
   end
 
-  private def check_div_argument(other)
-    if other == 0
-      raise DivisionByZeroError.new
-    end
+  # Returns `self` remainder *other*.
+  #
+  # This uses truncated division.
+  #
+  # See `Int#tdiv` for more details.
+  def remainder(other : Int)
+    check_division_by_zero other
 
-    {% begin %}
-      if self < 0 && self == {{@type}}::MIN && other == -1
-        raise ArgumentError.new "Overflow: {{@type}}::MIN / -1"
+    {% if @type < Int::Signed %}
+      if self == {{@type}}::MIN
+        if other.in?(-1, {{@type}}::MIN.abs_unsigned)
+          # -128_i8 % -1 == 0
+          # -128_i8 % -1128 == 0
+          return self.class.new(0)
+        end
       end
+
+      if other > {{@type}}::MAX
+        # 1_i8 % 128 == 1
+        return self
+      end
+    {% elsif @type < Int::Unsigned %}
+      # 255_u8 % -128_i8 == 255 % 128
+      other = other.abs_unsigned
     {% end %}
+
+    unsafe_mod other
   end
 
   # Returns a `Tuple` of two elements containing the quotient
@@ -179,54 +312,46 @@ struct Int
   # -5    -3       1        -2
   # ```
   #
-  # Raises if *other* is `0`, or if *other* is `-1` and
-  # `self` is signed and is the minimum value for that
-  # integer type.
+  # Raises `DivisionByZeroError` if *other* is zero, or `OverflowError` if the
+  # result does not fit into `self`'s type.
   def tdivmod(other : Int)
-    check_div_argument other
+    check_division_by_zero other
+
+    {% if @type < Int::Signed %}
+      if self == {{@type}}::MIN
+        if other == -1
+          raise OverflowError.new "Overflow: {{@type}}::MIN / -1"
+        elsif other == {{@type}}::MIN.abs_unsigned
+          return {self.class.new(-1), self.class.new(0)}
+        end
+      end
+
+      if other > {{@type}}::MAX
+        return {self.class.new(0), self}
+      end
+    {% elsif @type < Int::Unsigned %}
+      if other < 0
+        other = other.abs_unsigned
+        if self >= other
+          raise OverflowError.new "Overflow: unsigned / negative"
+        end
+        return {self.class.new(0), unsafe_mod(other)}
+      end
+
+      other = other.abs_unsigned
+    {% end %}
 
     {unsafe_div(other), unsafe_mod(other)}
   end
 
+  private def check_division_by_zero(other)
+    if other == 0
+      raise DivisionByZeroError.new
+    end
+  end
+
   def fdiv(other) : Float64
     to_f / other
-  end
-
-  # Returns `self` modulo *other*.
-  #
-  # This uses floored division.
-  #
-  # See `Int#//` for more details.
-  def %(other : Int)
-    {% begin %}
-      if other == 0
-        raise DivisionByZeroError.new
-      elsif self < 0 && self == {{@type}}::MIN && other == -1
-        self.class.new(0)
-      elsif (self < 0) == (other < 0)
-        self.unsafe_mod(other)
-      else
-        me = self.unsafe_mod(other)
-        me == 0 ? me : me + other
-      end
-    {% end %}
-  end
-
-  # Returns `self` remainder *other*.
-  #
-  # This uses truncated division.
-  #
-  # See `Int#tdiv` for more details.
-  def remainder(other : Int)
-    {% begin %}
-      if other == 0
-        raise DivisionByZeroError.new
-      elsif self < 0 && self == {{@type}}::MIN && other == -1
-        self.class.new(0)
-      else
-        unsafe_mod other
-      end
-    {% end %}
   end
 
   # :nodoc:
@@ -258,7 +383,8 @@ struct Int
   # Returns the result of shifting this number's bits *count* positions to the right.
   # Also known as arithmetic right shift.
   #
-  # * If *count* is greater than the number of bits of this integer, returns 0
+  # * If *count* is greater than or equal to the number of bits of this integer,
+  #   returns -1 if this integer is negative, and 0 otherwise
   # * If *count* is negative, a left shift is performed
   #
   # ```
@@ -267,13 +393,16 @@ struct Int
   # 8000 >> 32 # => 0
   # 8000 >> -1 # => 16000
   #
-  # -8000 >> 1 # => -4000
+  # -8000 >> 1  # => -4000
+  # -8000 >> 32 # => -1
   # ```
   def >>(count : Int)
     if count < 0
       self << count.abs
     elsif count < sizeof(self) * 8
       self.unsafe_shr(count)
+    elsif self < 0
+      self.class.new(-1)
     else
       self.class.zero
     end
@@ -281,7 +410,7 @@ struct Int
 
   # Returns the result of shifting this number's bits *count* positions to the left.
   #
-  # * If *count* is greater than the number of bits of this integer, returns 0
+  # * If *count* is greater than or equal to the number of bits of this integer, returns 0
   # * If *count* is negative, a right shift is performed
   #
   # ```
@@ -1059,7 +1188,7 @@ struct Int8
   # 0b1100100001100111_u16.bit_reverse # => 0b1110011000010011
   # ```
   def bit_reverse : self
-    Intrinsics.bitreverse8(self).to_i8!
+    Intrinsics.bitreverse8(to_u8!).to_i8!
   end
 
   # Swaps the bytes of `self`; a little-endian value becomes a big-endian value,
@@ -1093,7 +1222,7 @@ struct Int8
   # 0b01001101_u8.rotate_left(-1) # => 0b10100110
   # ```
   def rotate_left(n : Int) : self
-    Intrinsics.fshl8(self, self, n.to_i8!).to_i8!
+    Intrinsics.fshl8(to_u8!, to_u8!, n.to_u8!).to_i8!
   end
 
   # Returns the bitwise rotation of `self` *n* times in the least significant
@@ -1106,7 +1235,7 @@ struct Int8
   # 0b01001101_u8.rotate_right(-1) # => 0b10011010
   # ```
   def rotate_right(n : Int) : self
-    Intrinsics.fshr8(self, self, n.to_i8!).to_i8!
+    Intrinsics.fshr8(to_u8!, to_u8!, n.to_u8!).to_i8!
   end
 
   def clone
@@ -1245,7 +1374,7 @@ struct Int16
   # 0b1100100001100111_u16.bit_reverse # => 0b1110011000010011
   # ```
   def bit_reverse : self
-    Intrinsics.bitreverse16(self).to_i16!
+    Intrinsics.bitreverse16(to_u16!).to_i16!
   end
 
   # Swaps the bytes of `self`; a little-endian value becomes a big-endian value,
@@ -1257,7 +1386,7 @@ struct Int16
   # 0x1234_i16.byte_swap # => 0x3412
   # ```
   def byte_swap : self
-    Intrinsics.bswap16(self).to_i16!
+    Intrinsics.bswap16(to_u16!).to_i16!
   end
 
   # Returns the number of leading `0`-bits.
@@ -1279,7 +1408,7 @@ struct Int16
   # 0b01001101_u8.rotate_left(-1) # => 0b10100110
   # ```
   def rotate_left(n : Int) : self
-    Intrinsics.fshl16(self, self, n.to_i16!).to_i16!
+    Intrinsics.fshl16(to_u16!, to_u16!, n.to_u16!).to_i16!
   end
 
   # Returns the bitwise rotation of `self` *n* times in the least significant
@@ -1292,7 +1421,7 @@ struct Int16
   # 0b01001101_u8.rotate_right(-1) # => 0b10011010
   # ```
   def rotate_right(n : Int) : self
-    Intrinsics.fshr16(self, self, n.to_i16!).to_i16!
+    Intrinsics.fshr16(to_u16!, to_u16!, n.to_u16!).to_i16!
   end
 
   def clone
@@ -1431,7 +1560,7 @@ struct Int32
   # 0b1100100001100111_u16.bit_reverse # => 0b1110011000010011
   # ```
   def bit_reverse : self
-    Intrinsics.bitreverse32(self).to_i32!
+    Intrinsics.bitreverse32(to_u32!).to_i32!
   end
 
   # Swaps the bytes of `self`; a little-endian value becomes a big-endian value,
@@ -1443,7 +1572,7 @@ struct Int32
   # 0x12345678_i32.byte_swap # => 0x78563412
   # ```
   def byte_swap : self
-    Intrinsics.bswap32(self).to_i32!
+    Intrinsics.bswap32(to_u32!).to_i32!
   end
 
   # Returns the number of leading `0`-bits.
@@ -1465,7 +1594,7 @@ struct Int32
   # 0b01001101_u8.rotate_left(-1) # => 0b10100110
   # ```
   def rotate_left(n : Int) : self
-    Intrinsics.fshl32(self, self, n.to_i32!).to_i32!
+    Intrinsics.fshl32(to_u32!, to_u32!, n.to_u32!).to_i32!
   end
 
   # Returns the bitwise rotation of `self` *n* times in the least significant
@@ -1478,7 +1607,7 @@ struct Int32
   # 0b01001101_u8.rotate_right(-1) # => 0b10011010
   # ```
   def rotate_right(n : Int) : self
-    Intrinsics.fshr32(self, self, n.to_i32!).to_i32!
+    Intrinsics.fshr32(to_u32!, to_u32!, n.to_u32!).to_i32!
   end
 
   def clone
@@ -1617,7 +1746,7 @@ struct Int64
   # 0b1100100001100111_u16.bit_reverse # => 0b1110011000010011
   # ```
   def bit_reverse : self
-    Intrinsics.bitreverse64(self).to_i64!
+    Intrinsics.bitreverse64(to_u64!).to_i64!
   end
 
   # Swaps the bytes of `self`; a little-endian value becomes a big-endian value,
@@ -1630,7 +1759,7 @@ struct Int64
   # 0x123456789ABCDEF0_i64.byte_swap # => -0xf21436587a9cbee
   # ```
   def byte_swap : self
-    Intrinsics.bswap64(self).to_i64!
+    Intrinsics.bswap64(to_u64!).to_i64!
   end
 
   # Returns the number of leading `0`-bits.
@@ -1652,7 +1781,7 @@ struct Int64
   # 0b01001101_u8.rotate_left(-1) # => 0b10100110
   # ```
   def rotate_left(n : Int) : self
-    Intrinsics.fshl64(self, self, n.to_i64!).to_i64!
+    Intrinsics.fshl64(to_u64!, to_u64!, n.to_u64!).to_i64!
   end
 
   # Returns the bitwise rotation of `self` *n* times in the least significant
@@ -1665,7 +1794,7 @@ struct Int64
   # 0b01001101_u8.rotate_right(-1) # => 0b10011010
   # ```
   def rotate_right(n : Int) : self
-    Intrinsics.fshr64(self, self, n.to_i64!).to_i64!
+    Intrinsics.fshr64(to_u64!, to_u64!, n.to_u64!).to_i64!
   end
 
   def clone
@@ -1804,7 +1933,7 @@ struct Int128
   # 0b1100100001100111_u16.bit_reverse # => 0b1110011000010011
   # ```
   def bit_reverse : self
-    Intrinsics.bitreverse128(self).to_i128!
+    Intrinsics.bitreverse128(to_u128!).to_i128!
   end
 
   # Swaps the bytes of `self`; a little-endian value becomes a big-endian value,
@@ -1816,7 +1945,7 @@ struct Int128
   # 0x123456789_i128.byte_swap # ＝> -0x7698badcff0000000000000000000000
   # ```
   def byte_swap : self
-    Intrinsics.bswap128(self).to_i128!
+    Intrinsics.bswap128(to_u128!).to_i128!
   end
 
   # Returns the number of leading `0`-bits.
@@ -1838,7 +1967,7 @@ struct Int128
   # 0b01001101_u8.rotate_left(-1) # => 0b10100110
   # ```
   def rotate_left(n : Int) : self
-    Intrinsics.fshl128(self, self, n.to_i128!).to_i128!
+    Intrinsics.fshl128(to_u128!, to_u128!, n.to_u128!).to_i128!
   end
 
   # Returns the bitwise rotation of `self` *n* times in the least significant
@@ -1851,7 +1980,7 @@ struct Int128
   # 0b01001101_u8.rotate_right(-1) # => 0b10011010
   # ```
   def rotate_right(n : Int) : self
-    Intrinsics.fshr128(self, self, n.to_i128!).to_i128!
+    Intrinsics.fshr128(to_u128!, to_u128!, n.to_u128!).to_i128!
   end
 
   def clone
@@ -1983,7 +2112,7 @@ struct UInt8
   end
 
   def popcount : Int8
-    Intrinsics.popcount8(self)
+    Intrinsics.popcount8(to_i8!)
   end
 
   # Reverses the bits of `self`; the least significant bit becomes the most
@@ -2011,11 +2140,11 @@ struct UInt8
 
   # Returns the number of leading `0`-bits.
   def leading_zeros_count
-    Intrinsics.countleading8(self, false)
+    Intrinsics.countleading8(to_i8!, false)
   end
 
   def trailing_zeros_count
-    Intrinsics.counttrailing8(self, false)
+    Intrinsics.counttrailing8(to_i8!, false)
   end
 
   # Returns the bitwise rotation of `self` *n* times in the most significant
@@ -2173,7 +2302,7 @@ struct UInt16
   end
 
   def popcount : Int16
-    Intrinsics.popcount16(self)
+    Intrinsics.popcount16(to_i16!)
   end
 
   # Reverses the bits of `self`; the least significant bit becomes the most
@@ -2201,11 +2330,11 @@ struct UInt16
 
   # Returns the number of leading `0`-bits.
   def leading_zeros_count
-    Intrinsics.countleading16(self, false)
+    Intrinsics.countleading16(to_i16!, false)
   end
 
   def trailing_zeros_count
-    Intrinsics.counttrailing16(self, false)
+    Intrinsics.counttrailing16(to_i16!, false)
   end
 
   # Returns the bitwise rotation of `self` *n* times in the most significant
@@ -2363,7 +2492,7 @@ struct UInt32
   end
 
   def popcount : Int32
-    Intrinsics.popcount32(self)
+    Intrinsics.popcount32(to_i32!)
   end
 
   # Reverses the bits of `self`; the least significant bit becomes the most
@@ -2391,11 +2520,11 @@ struct UInt32
 
   # Returns the number of leading `0`-bits.
   def leading_zeros_count
-    Intrinsics.countleading32(self, false)
+    Intrinsics.countleading32(to_i32!, false)
   end
 
   def trailing_zeros_count
-    Intrinsics.counttrailing32(self, false)
+    Intrinsics.counttrailing32(to_i32!, false)
   end
 
   # Returns the bitwise rotation of `self` *n* times in the most significant
@@ -2553,7 +2682,7 @@ struct UInt64
   end
 
   def popcount : Int64
-    Intrinsics.popcount64(self)
+    Intrinsics.popcount64(to_i64!)
   end
 
   # Reverses the bits of `self`; the least significant bit becomes the most
@@ -2581,11 +2710,11 @@ struct UInt64
 
   # Returns the number of leading `0`-bits.
   def leading_zeros_count
-    Intrinsics.countleading64(self, false)
+    Intrinsics.countleading64(to_i64!, false)
   end
 
   def trailing_zeros_count
-    Intrinsics.counttrailing64(self, false)
+    Intrinsics.counttrailing64(to_i64!, false)
   end
 
   # Returns the bitwise rotation of `self` *n* times in the most significant
@@ -2743,7 +2872,7 @@ struct UInt128
   end
 
   def popcount
-    Intrinsics.popcount128(self)
+    Intrinsics.popcount128(to_i128!)
   end
 
   # Reverses the bits of `self`; the least significant bit becomes the most
@@ -2771,11 +2900,11 @@ struct UInt128
 
   # Returns the number of leading `0`-bits.
   def leading_zeros_count
-    Intrinsics.countleading128(self, false)
+    Intrinsics.countleading128(to_i128!, false)
   end
 
   def trailing_zeros_count
-    Intrinsics.counttrailing128(self, false)
+    Intrinsics.counttrailing128(to_i128!, false)
   end
 
   # Returns the bitwise rotation of `self` *n* times in the most significant

@@ -20,22 +20,17 @@ require "crystal/tracing"
   @[Link("pthread")]
 {% end %}
 
-{% if flag?(:freebsd) || flag?(:dragonfly) %}
-  {% if flag?(:interpreted) %}
-    # FIXME: We're not using the pkg-config name here because that would resolve the
-    # lib flags for libgc including `-lpthread` which the interpreter is not able
-    # to load on systems with modern libc where libpthread is only available as an
-    # (empty) static library.
-    @[Link("gc-threaded")]
-  {% else %}
-    @[Link("gc-threaded", pkg_config: "bdw-gc-threaded")]
-  {% end %}
-{% elsif flag?(:interpreted) %}
-  # FIXME: We're not using the pkg-config name here because that would resolve the
-  # lib flags for libgc including `-lpthread` which the interpreter is not able
-  # to load on systems with modern libc where libpthread is only available as an
-  # (empty) static library.
-  @[Link("gc")]
+{% if flag?(:interpreted) && !flag?(:windows) %}
+  # The interpreter is not able to load libgc on Unix systems with modern libc
+  # where libpthread is only available as an (empty) static library.
+  # We can skip linking libgc entirely as the symbols are already loaded in the
+  # interpreter process.
+  # See FIXME part 2 in `Crystal::Interpreter::Context#loader` for details.
+  #
+  # On Windows there's no link to libpthread, and the symbol space is not shared
+  # with the interpreter process, so we must link libgc.
+{% elsif flag?(:freebsd) || flag?(:dragonfly) %}
+  @[Link("gc-threaded", pkg_config: "bdw-gc-threaded")]
 {% else %}
   @[Link("gc", pkg_config: "bdw-gc")]
 {% end %}
@@ -51,7 +46,9 @@ require "crystal/tracing"
 lib LibGC
   {% unless flag?(:win32) %}
     {% pkg_config_name = ((ann = LibGC.annotations(Link).find(&.["pkg_config"])) && ann["pkg_config"]) || ((ann = LibGC.annotations(Link).find(&.[0])) && ann[0]) %}
-    VERSION = {{ `pkg-config #{pkg_config_name} --silence-errors --modversion || printf "0.0.0"`.chomp.stringify }}
+    # this has to be wrapped in `sh -c` since on a Windows host the compiler
+    # passes the command string to `LibC.CreateProcessW`
+    VERSION = {{ `sh -c 'pkg-config #{pkg_config_name} --silence-errors --modversion || printf "0.0.0"'`.chomp.stringify }}
   {% end %}
 
   alias Int = LibC::Int
@@ -542,13 +539,15 @@ module GC
   {% end %}
 
   # :nodoc:
-  def self.syscall(&proc : ->) : Nil
+  def self.syscall(*args : *T, &proc : *T ->) : Nil forall T
     # `GC_do_blocking` immediately calls the callback and the thread's stack
     # will be scanned up to the entry of `GC_do_blocking` so we don't need to
     # box the proc
+    locals = {proc, args}
     LibGC.do_blocking(->(data : Void*) {
-      data.as(Proc(Nil)*).value.call
+      locals_proc, locals_args = data.as(typeof(locals)*).value
+      locals_proc.call(*locals_args)
       Pointer(Void).null
-    }, pointerof(proc))
+    }, pointerof(locals))
   end
 end

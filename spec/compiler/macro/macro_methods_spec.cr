@@ -2059,6 +2059,42 @@ module Crystal
         end
       end
 
+      it "executes superclass on instances of built-in generics (#17948)" do
+        assert_macro("{{x.superclass}}", %(Value)) do |program|
+          {x: TypeNode.new(program.pointer_of(program.int32))}
+        end
+        assert_macro("{{x.superclass}}", %(Value)) do |program|
+          {x: TypeNode.new(program.static_array_of(program.int32, 1))}
+        end
+        assert_macro("{{x.superclass}}", %(Value)) do |program|
+          {x: TypeNode.new(program.proc_of([program.int32, program.nil_type]))}
+        end
+        assert_macro("{{x.superclass}}", %(Value)) do |program|
+          {x: TypeNode.new(program.tuple_of([program.int32, program.string] of TypeVar))}
+        end
+        assert_macro("{{x.superclass}}", %(Value)) do |program|
+          {x: TypeNode.new(program.named_tuple_of({"a" => program.int32}))}
+        end
+      end
+
+      it "executes ancestors and <= on instances of built-in generics (#17948)" do
+        assert_macro("{{x.ancestors}}", %([Value, Object])) do |program|
+          {x: TypeNode.new(program.pointer_of(program.int32))}
+        end
+        assert_macro("{{x <= Value}}", %(true)) do |program|
+          {x: TypeNode.new(program.static_array_of(program.int32, 1))}
+        end
+        assert_macro("{{x <= Value}}", %(true)) do |program|
+          {x: TypeNode.new(program.proc_of([program.int32, program.nil_type]))}
+        end
+        assert_macro("{{x <= Struct}}", %(false)) do |program|
+          {x: TypeNode.new(program.tuple_of([program.int32, program.string] of TypeVar))}
+        end
+        assert_macro("{{x <= Struct}}", %(false)) do |program|
+          {x: TypeNode.new(program.named_tuple_of({"a" => program.int32}))}
+        end
+      end
+
       it "executes size of tuple" do
         assert_macro("{{x.size}}", "2") do |program|
           {x: TypeNode.new(program.tuple_of([program.int32, program.string] of TypeVar))}
@@ -2655,6 +2691,32 @@ module Crystal
 
           assert_macro("{{x.has_inner_pointers?}}", %(true)) do |program|
             {x: TypeNode.new(program.proc_of(program.void))}
+          end
+        end
+
+        it "works on metaclasses" do
+          assert_macro("{{x.has_inner_pointers?}}", %(false)) do |program|
+            {x: TypeNode.new(program.int32.metaclass)}
+          end
+
+          assert_macro("{{x.has_inner_pointers?}}", %(false)) do |program|
+            {x: TypeNode.new(program.string.metaclass)}
+          end
+
+          assert_macro("{{x.has_inner_pointers?}}", %(false)) do |program|
+            {x: TypeNode.new(program.proc.metaclass)}
+          end
+
+          assert_macro("{{x.has_inner_pointers?}}", %(false)) do |program|
+            {x: TypeNode.new(program.proc_of(program.void).metaclass)}
+          end
+
+          assert_macro("{{x.has_inner_pointers?}}", %(false)) do |program|
+            {x: TypeNode.new(program.enumerable.metaclass)}
+          end
+
+          assert_macro("{{x.has_inner_pointers?}}", %(false)) do |program|
+            {x: TypeNode.new(program.enumerable.instantiate([program.int32] of TypeVar).metaclass)}
           end
         end
 
@@ -3415,6 +3477,14 @@ module Crystal
     describe "generic methods" do
       it "executes name" do
         assert_macro %({{x.name}}), "Foo", {x: Generic.new("Foo".path, ["T".path] of ASTNode)}
+      end
+
+      it "executes name with generic_args" do
+        %w(true false).each do |generic_args|
+          assert_macro %({{x.name(generic_args: #{generic_args})}}), "Foo", {x: Generic.new("Foo".path, ["T".path] of ASTNode)}
+        end
+
+        assert_macro_error %({{x.name(generic_args: 99)}}), "named argument 'generic_args' to Generic#name must be a BoolLiteral, not NumberLiteral", {x: Generic.new("Foo".path, ["T".path] of ASTNode)}
       end
 
       it "executes type_vars" do

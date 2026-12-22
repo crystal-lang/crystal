@@ -42,10 +42,12 @@ describe Crystal::Repl::Interpreter do
     end
 
     it "doesn't crash if def body ends up with no type (#12219)" do
-      interpret(<<-CRYSTAL, prelude: "prelude").should eq("1")
+      interpret(<<-CRYSTAL).should eq(1)
+        #{def_raise}
+
         class Base
           def foo
-            raise "OH NO"
+            raise Exception.new
           end
         end
 

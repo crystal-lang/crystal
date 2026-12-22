@@ -57,7 +57,7 @@ class Crystal::ABI::AVR < Crystal::ABI
     if !ret_def
       ArgType.direct(context.void)
     elsif size(rty) > @rsize
-      ArgType.indirect(rty, LLVM::Attribute::StructRet)
+      ArgType.indirect(rty, context.type_attribute(:struct_ret, rty))
     else
       # let the LLVM AVR backend handle the pw2ceil padding of structs
       ArgType.direct(rty)
@@ -77,7 +77,7 @@ class Crystal::ABI::AVR < Crystal::ABI
       rn -= bytes
 
       if bytes == 0 || rn < @rmin
-        ArgType.indirect(aty, LLVM::Attribute::StructRet)
+        ArgType.indirect(aty, context.type_attribute(:struct_ret, aty))
       else
         # let the LLVM AVR backend handle the odd to next even number padding
         ArgType.direct(aty)

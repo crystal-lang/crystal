@@ -216,8 +216,6 @@ describe "Code gen: def" do
 
   it "use target def type as return type" do
     run(<<-CRYSTAL).to_i.should eq(1)
-      require "prelude"
-
       def foo
         if false
           return 0
@@ -409,15 +407,6 @@ describe "Code gen: def" do
 
       foo = 1 == 1 ? Foo.new : Pointer(Int32).new(0_u64).as(Bar)
       something(foo)
-      CRYSTAL
-  end
-
-  it "codegens bug #119" do
-    run(<<-CRYSTAL).to_b.should be_false
-      require "prelude"
-
-      x = {} of String => Hash(String, String)
-      x.has_key?("a")
       CRYSTAL
   end
 

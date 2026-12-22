@@ -43,7 +43,7 @@ class Crystal::CodeGenVisitor
       end
 
       if has_bool
-        value = load(llvm_context.int1, pointer_cast value_ptr, llvm_context.int1.pointer)
+        value = load(llvm_context.int1, value_ptr)
         is_bool = equal? type_id, type_id(@program.bool)
         cond = and cond, not(and(is_bool, not(value)))
       end
@@ -53,7 +53,7 @@ class Crystal::CodeGenVisitor
           next unless union_type.is_a?(PointerInstanceType)
 
           is_pointer = equal? type_id, type_id(union_type)
-          pointer_value = load(llvm_type(union_type), cast_to_pointer(value_ptr, union_type))
+          pointer_value = load(llvm_type(union_type), value_ptr)
           pointer_null = null_pointer?(pointer_value)
           cond = and cond, not(and(is_pointer, pointer_null))
         end

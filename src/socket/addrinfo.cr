@@ -92,11 +92,6 @@ class Socket
       when Socket::ConnectError
         raise Socket::ConnectError.from_os_error("Error connecting to '#{domain}:#{service}'", exception.os_error)
       when Exception
-        {% if flag?(:win32) && compare_versions(Crystal::LLVM_VERSION, "13.0.0") < 0 %}
-          # FIXME: Workaround for https://github.com/crystal-lang/crystal/issues/11047
-          array = StaticArray(UInt8, 0).new(0)
-        {% end %}
-
         raise exception
       end
     end

@@ -4,12 +4,8 @@
 # You can choose which llvm version use and, on Linux, choose to use musl.
 #
 # $ nix-shell --pure
-# $ nix-shell --pure --arg llvm 10
-# $ nix-shell --pure --arg llvm 10 --arg musl true
-# $ nix-shell --pure --arg llvm 9
-# $ nix-shell --pure --arg llvm 9 --argstr system i686-linux
-# ...
-# $ nix-shell --pure --arg llvm 6
+# $ nix-shell --pure --arg llvm 21
+# $ nix-shell --pure --arg llvm 21 --arg musl true
 #
 # If needed, you can use https://app.cachix.org/cache/crystal-ci to avoid building
 # packages that are not available in Nix directly. This is mostly useful for musl.
@@ -58,23 +54,23 @@ let
   # Hashes obtained using `nix-prefetch-url --unpack <url>`
   latestCrystalBinary = genericBinary ({
     x86_64-darwin = {
-      url = "https://github.com/crystal-lang/crystal/releases/download/1.22.2/crystal-1.22.2-1-darwin-universal.tar.gz";
-      sha256 = "sha256:0qvdz61vrbw511wdvbsdfrysbhcjllddl8k217n2877pj4q3s87h";
+      url = "https://github.com/crystal-lang/crystal/releases/download/1.22.3/crystal-1.22.3-1-darwin-universal.tar.gz";
+      sha256 = "sha256:1wa09cfcwn7wq8j0z3671m46mx8zidb4fjjbyvcbnjfj9jvs023b";
     };
 
     aarch64-darwin = {
-      url = "https://github.com/crystal-lang/crystal/releases/download/1.22.2/crystal-1.22.2-1-darwin-universal.tar.gz";
-      sha256 = "sha256:0qvdz61vrbw511wdvbsdfrysbhcjllddl8k217n2877pj4q3s87h";
+      url = "https://github.com/crystal-lang/crystal/releases/download/1.22.3/crystal-1.22.3-1-darwin-universal.tar.gz";
+      sha256 = "sha256:1wa09cfcwn7wq8j0z3671m46mx8zidb4fjjbyvcbnjfj9jvs023b";
     };
 
     x86_64-linux = {
-      url = "https://github.com/crystal-lang/crystal/releases/download/1.22.2/crystal-1.22.2-1-linux-x86_64.tar.gz";
-      sha256 = "sha256:0nxqaya329kjlmdsmh26lxkimb1pxw3smg6cn1q8v3997hsa8m89";
+      url = "https://github.com/crystal-lang/crystal/releases/download/1.22.3/crystal-1.22.3-1-linux-x86_64.tar.gz";
+      sha256 = "sha256:0a9gbxnnxk37603fbgwa64xbwa0rnx5p7wl9dryid0li6fpv0122";
     };
 
     aarch64-linux = {
-      url = "https://github.com/crystal-lang/crystal/releases/download/1.22.2/crystal-1.22.2-1-linux-aarch64.tar.gz";
-      sha256 = "sha256:1319hx5mirw9j30zkljcl4sr8sjlpb1zihqf85s4j4fb7wka0f0a";
+      url = "https://github.com/crystal-lang/crystal/releases/download/1.22.3/crystal-1.22.3-1-linux-aarch64.tar.gz";
+      sha256 = "sha256:1nyhi6fqqwal9gp3ylysacw63rnrra50ydq1pd7mv2qzbp7812pk";
     };
   }.${pkgs.stdenv.system});
 

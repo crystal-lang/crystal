@@ -621,12 +621,19 @@ module Float::Printer::RyuPrintf
   # * https://github.com/microsoft/STL/blob/a8888806c6960f1687590ffd4244794c753aa819/stl/inc/charconv#L2324
   # * https://github.com/llvm/llvm-project/blob/701f64790520790f75b1f948a752472d421ddaa3/libcxx/src/include/to_chars_floating_point.h#L836
   def self.d2gen_buffered_n(d : Float64, precision : UInt32, result : UInt8*, alternative : Bool = false)
+    precision = precision.clamp(1_u32, 1000000_u32)
+
     if d == 0
       result[0] = '0'.ord.to_u8!
+      # the alternative form always keeps the decimal point and `precision - 1`
+      # trailing zeros
+      if alternative
+        result[1] = '.'.ord.to_u8!
+        return {2, (precision &- 1).to_i32!}
+      end
       return {1, 0}
     end
 
-    precision = precision.clamp(1_u32, 1000000_u32)
     if precision <= MAX_SPECIAL_P
       table_begin = SPECIAL_X.to_unsafe + (precision &- 1) * (precision &+ 10) // 2
       table_length = precision.to_i32! &+ 5

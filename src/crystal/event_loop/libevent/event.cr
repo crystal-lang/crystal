@@ -6,14 +6,6 @@ require "./lib_event2"
 
 # :nodoc:
 class Crystal::EventLoop::LibEvent < Crystal::EventLoop
-  class TimeoutData
-    getter fiber : Fiber
-    property timeout_select_action : Channel::TimeoutAction?
-
-    def initialize(@fiber)
-    end
-  end
-
   class Event
     include Crystal::EventLoop::Event
 
@@ -23,12 +15,11 @@ class Crystal::EventLoop::LibEvent < Crystal::EventLoop
       block
     end
 
-    def initialize(@event : LibEvent2::Event, @timeout_data : TimeoutData?)
+    def initialize(@base : Base, @event : LibEvent2::Event)
       @freed = false
     end
 
-    def add(timeout : Time::Span, timeout_select_action : Channel::TimeoutAction? = nil) : Nil
-      @timeout_data.try &.timeout_select_action=(timeout_select_action)
+    def add(timeout : Time::Span) : Nil
       timeval = LibC::Timeval.new(
         tv_sec: LibC::TimeT.new(timeout.to_seconds),
         tv_usec: timeout.nanoseconds // 1_000
@@ -52,9 +43,19 @@ class Crystal::EventLoop::LibEvent < Crystal::EventLoop
     end
 
     # :nodoc:
-    struct Base
+    class Base
+      @freed = Atomic(Bool).new(false)
+
       def initialize
         @base = LibEvent2.event_base_new
+      end
+
+      def finalize
+        free
+      end
+
+      def free : Nil
+        LibEvent2.event_base_free(@base) unless @freed.swap(true)
       end
 
       def reinit : Nil
@@ -65,7 +66,7 @@ class Crystal::EventLoop::LibEvent < Crystal::EventLoop
 
       def new_event(s : Int32, flags : LibEvent2::EventFlags, data, &callback : LibEvent2::Callback)
         event = LibEvent2.event_new(@base, s, flags, callback, data.as(Void*))
-        LibEvent::Event.new(event, data.as?(LibEvent::TimeoutData))
+        LibEvent::Event.new(self, event)
       end
 
       # NOTE: may return `true` even if no event has been triggered (e.g.

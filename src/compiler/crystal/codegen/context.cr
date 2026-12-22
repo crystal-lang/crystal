@@ -4,7 +4,8 @@ class Crystal::CodeGenVisitor
   class Context
     property fun : LLVM::Function
     property fun_type : LLVM::Type
-    property fun_debug_params = [] of LibLLVM::MetadataRef
+    property fun_debug_params = [] of LLVM::Metadata
+    property proc_literal_counts : Hash(UInt64, Int32)?
     property type : Type
     property vars : Hash(String, LLVMVar)
     property return_type : Type?
@@ -39,6 +40,7 @@ class Crystal::CodeGenVisitor
 
     def clone
       context = Context.new @fun, @fun_type, @type, @vars
+      context.proc_literal_counts = @proc_literal_counts
       context.return_type = @return_type
       context.return_phi = @return_phi
       context.break_phi = @break_phi

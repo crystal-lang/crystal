@@ -156,9 +156,9 @@ module Enumerable(T)
     struct Accumulator(T, U)
       @data : Array(T)
       @reuse : Bool
+      @key : U | Nil = nil
 
       def initialize(reuse = false)
-        @key = uninitialized U
         @initialized = false
 
         if reuse
@@ -192,7 +192,12 @@ module Enumerable(T)
 
       def fetch
         if @initialized
-          {@key, @data}.tap { @initialized = false }
+          @initialized = false
+          key, @key = @key, nil
+          {% unless Nil < U %}
+            key = key.not_nil!
+          {% end %}
+          {key, @data}
         end
       end
 
@@ -1504,8 +1509,8 @@ module Enumerable(T)
   end
 
   # Returns a `Tuple` with two arrays. The first one contains the elements
-  # in the collection that are of the given *type*,
-  # and the second one that are **not** of the given *type*.
+  # in the collection that are of type `U`,
+  # and the second one that are **not** of type `U`.
   #
   # ```
   # ints, others = [1, true, nil, 3, false, "string", 'c'].partition(Int32)
@@ -1539,7 +1544,7 @@ module Enumerable(T)
   end
 
   # Returns an `Array` with all the elements in the collection
-  # that are **not** of the given *type*.
+  # that are **not** of type `U`.
   #
   # ```
   # ints = [1, true, 3, false].reject(Bool)
@@ -1666,7 +1671,7 @@ module Enumerable(T)
   end
 
   # Returns an `Array` with all the elements in the collection
-  # that are of the given *type*.
+  # that are of type `U`.
   #
   # ```
   # ints = [1, true, nil, 3, false].select(Int32)
