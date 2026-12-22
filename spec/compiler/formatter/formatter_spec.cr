@@ -487,6 +487,12 @@ describe Crystal::Formatter do
   assert_format "foo{|x|\n x}", "foo { |x|\n  x\n}"
   assert_format "foo   &.bar", "foo &.bar"
   assert_format "foo   &.bar( 1 , 2 )", "foo &.bar(1, 2)"
+  assert_format "foo 1,\n  &.bar", "foo 1, &.bar"
+  assert_format "foo 1, # bar\n  &.baz"
+  assert_format "foo 1, # bar\n  # baz\n  &.qux"
+  assert_format "foo 1,\n  # bar\n  &.baz", "foo 1, # bar\n  &.baz"
+  assert_format "if 1\n  foo 2, # bar\n    &.baz\nend"
+  assert_format "if 1\n  foo 2,\n    # bar\n    &.baz\nend", "if 1\n  foo 2, # bar\n    &.baz\nend"
   assert_format "foo.bar  &.baz( 1 , 2 )", "foo.bar &.baz(1, 2)"
   assert_format "foo   &.bar", "foo &.bar"
   assert_format "foo   &.==(2)", "foo &.==(2)"
@@ -527,6 +533,8 @@ describe Crystal::Formatter do
   assert_format "foo(1, 2,\n)", "foo(1, 2)"
   assert_format "foo(1,\n2,\n)", "foo(1,\n  2,\n)"
   assert_format "foo(out x)", "foo(out x)"
+  assert_format "property out : Int32 = 1"
+  assert_format "foo(out)"
   assert_format "foo(\n  1,\n  a: 1,\n  b: 2,\n)"
   assert_format "foo(1, ) { }", "foo(1) { }"
   assert_format "foo(1, ) do\nend", "foo(1) do\nend"
@@ -1073,6 +1081,27 @@ describe Crystal::Formatter do
   assert_format "+ 1", "+1"
   assert_format "&- 1", "&-1"
   assert_format "&+ 1", "&+1"
+
+  # #12913
+  assert_format "+ +1"
+  assert_format "- -1"
+  assert_format "+ +x"
+  assert_format "- -x"
+  assert_format "- ->{ }", "- -> { }"
+  assert_format "! ~x"
+  assert_format "+ -1"
+  assert_format "~ ~1"
+  assert_format "! !x"
+  assert_format "! -x"
+  assert_format "- !x"
+  assert_format "&- -1"
+  assert_format "- \n-1", "- -1"
+  assert_format "+-1"
+  assert_format "~~1"
+  assert_format "!!x"
+  assert_format "!-x"
+  assert_format "-!x"
+
   assert_format "a-1", "a - 1"
   assert_format "a+1", "a + 1"
   assert_format "a&-1", "a &- 1"
@@ -1089,6 +1118,9 @@ describe Crystal::Formatter do
   assert_format "foo(1 &- 2)"
 
   assert_format "foo[]", "foo[]"
+  assert_format "foo[]?", "foo[]?"
+  assert_format "foo[]?.bar", "foo[]?.bar"
+  assert_format "foo[]?[]?", "foo[]?[]?"
   assert_format "foo[ 1 , 2 ]", "foo[1, 2]"
   assert_format "foo[ 1,  2 ]?", "foo[1, 2]?"
   assert_format "foo[] =1", "foo[] = 1"
@@ -1446,6 +1478,18 @@ describe Crystal::Formatter do
   assert_format "macro foo\n  {{ 1 + 2 }}\\\n 1\n end", "macro foo\n  {{ 1 + 2 }}\\\n 1\n end"
   assert_format "macro foo\n  {%1 + 2%}\\\nend", "macro foo\n  {% 1 + 2 %}\\\nend"
   assert_format "macro foo\n  {% if 1 %} 2 {% end %}\nend"
+
+  it "validates the closing keyword of a macro conditional" do
+    # Parse valid source first so the parser does not reject the wrong keyword
+    # before the formatter's own validation can run.
+    nodes = Crystal::Parser.new("{% if true %}1{% end %}").parse
+    formatter = Crystal::Formatter.new("{% if true %}1{% foo %}")
+
+    expect_raises(Exception, "expecting keyword end, not `IDENT, foo`") do
+      nodes.accept formatter
+    end
+  end
+
   assert_format "macro foo\n  {% unless 1 %} 2 {% end %}\nend"
   assert_format "macro foo\n  {% if 1 %} 2 {% else %} 3 {% end %}\nend"
   assert_format "macro foo\n  {% if 1 %}\\ 2 {% else %}\\ 3 {% end %}\\\nend"
@@ -1455,6 +1499,8 @@ describe Crystal::Formatter do
   assert_format "macro foo\n  %foo{x.id+2}\nend", "macro foo\n  %foo{x.id + 2}\nend"
   assert_format "macro foo\n  %foo{x,y}\nend", "macro foo\n  %foo{x, y}\nend"
   assert_format "macro foo;%var{}end", "macro foo\n%var{}end"
+  assert_format "macro foo\n  %foo{{{1}}}\nend"
+  assert_format "macro foo\n  %foo{1, {2}}\nend"
   assert_format "def foo : Int32\n  1\nend"
   assert_format "class Foo\n  macro foo\n    1\n  end\nend"
   assert_format "   {{ 1 + 2 }}", "{{ 1 + 2 }}"
@@ -1596,6 +1642,8 @@ describe Crystal::Formatter do
     CRYSTAL
   assert_format "lib Foo\n  $foo  :  Int32 \nend", "lib Foo\n  $foo : Int32\nend"
   assert_format "lib Foo\n  $foo = hello  :  Int32 \nend", "lib Foo\n  $foo = hello : Int32\nend"
+  assert_format "lib Foo\n  $foo  =  \"llvm.hello\"  :  Int32 \nend", "lib Foo\n  $foo = \"llvm.hello\" : Int32\nend"
+  assert_format "lib Foo\n  $foo =\n    \"llvm.hello\" : Int32\nend", "lib Foo\n  $foo = \"llvm.hello\" : Int32\nend"
   assert_format "lib Foo\nalias  Foo  =  Bar -> \n$a : Int32\nend", "lib Foo\n  alias Foo = Bar ->\n  $a : Int32\nend"
   assert_format "lib Foo\nstruct Foo\nend\nend", "lib Foo\n  struct Foo\n  end\nend"
   assert_format "lib Foo\nstruct Foo\nx  :  Int32\nend\nend", "lib Foo\n  struct Foo\n    x : Int32\n  end\nend"
@@ -1651,6 +1699,15 @@ describe Crystal::Formatter do
   assert_format "-> : Int32 {}", "-> : Int32 { }"
   assert_format "->do\nend", "-> do\nend"
   assert_format "-> : Int32 {}", "-> : Int32 { }"
+
+  # comment after the opening `{` or `do`
+  assert_format "-> { # foo\n  x\n  y # bar\n}"
+  assert_format "-> do # foo\n  x\n  y # bar\nend"
+  assert_format "-> { # foo\n}"
+  assert_format "foo(-> { # foo\n  x\n  y # bar\n})"
+  assert_format "foo { # foo\n  x\n  y # bar\n}"
+  assert_format "foo { |x| # foo\n  x\n  y # bar\n}"
+  assert_format "foo { # foo\n}"
 
   # Allows whitespace around proc literal, but doesn't enforce them
   assert_format "-> { }"
@@ -1811,6 +1868,12 @@ describe Crystal::Formatter do
   assert_format "case 1\nwhen 2\n\n#comment\nend", "case 1\nwhen 2\n  # comment\nend"
   assert_format "1 if 2\n# foo", "1 if 2\n# foo"
   assert_format "1 if 2\n# foo\n3"
+
+  # #6742
+  assert_format "if a = 0\n  a\nend if true"
+  assert_format "unless a\n  b\nend unless c"
+  assert_format "if a\n  b\nelse\n  c\nend if d"
+  assert_format "if a\n  b\nend if c if d"
   assert_format "1\n2\n# foo"
   assert_format "1\n2  \n  # foo", "1\n2\n# foo"
   assert_format "if 1\n2\n3\n# foo\nend", "if 1\n  2\n  3\n  # foo\nend"
@@ -2053,6 +2116,10 @@ describe Crystal::Formatter do
   assert_format "x, y = <<-FOO, <<-BAR\n  hello\n  FOO\n  world\n  BAR"
   assert_format "x, y, z = <<-FOO, <<-BAR, <<-BAZ\n  hello\n  FOO\n  world\n  BAR\n  qux\nBAZ"
 
+  assert_format "p <<-X.+(\n  a\n  X\n  \"b\")"
+  assert_format "p <<-X.foo(\n  a\n  X\n  \"b\")"
+  assert_format "p <<-X.+ \"b\"\n  a\n  X"
+
   assert_format "<<-FOO\nFOO"
 
   assert_format %(<<-FOO\n\#{"foo"}\nFOO)
@@ -2063,6 +2130,9 @@ describe Crystal::Formatter do
   assert_format %(<<-FOO\nfoo\n\#{1}\nFOO)
 
   assert_format "#!shebang\n1 + 2"
+  assert_format "#!shebang\n#!shebang2\n1 + 2"
+  assert_format "#! shebang\n\n#comment", "#! shebang\n\n# comment"
+  assert_format "#! shebang\n#comment", "#! shebang\n# comment"
 
   assert_format "   {{\n1 + 2 }}", "{{\n  1 + 2\n}}"
   assert_format "   {{\n1 + 2\n   }}", "{{\n  1 + 2\n}}"

@@ -15,6 +15,7 @@ module LLVM::ValueMethods
     LibLLVM.get_value_kind(self)
   end
 
+  @[Deprecated("Use `#add_call_site_attribute_at` instead")]
   def add_instruction_attribute(index : Int, attribute : LLVM::Attribute, context : LLVM::Context, type : LLVM::Type? = nil)
     return if attribute.value == 0
 
@@ -23,13 +24,14 @@ module LLVM::ValueMethods
     end
   end
 
+  @[Experimental("LLVM attributes do not have a wrapper type yet (#15772)")]
+  def add_call_site_attribute_at(index, attribute) : Nil
+    LibLLVM.add_call_site_attribute(self, index, attribute)
+  end
+
   private def attribute_ref(context, kind, type)
     if type.is_a?(Type) && Attribute.requires_type?(kind)
-      {% if LibLLVM::IS_LT_120 %}
-        raise "Type arguments are only supported on LLVM 12.0 or above"
-      {% else %}
-        LibLLVM.create_type_attribute(context, kind, type)
-      {% end %}
+      LibLLVM.create_type_attribute(context, kind, type)
     else
       LibLLVM.create_enum_attribute(context, kind, 0)
     end
@@ -92,13 +94,18 @@ module LLVM::ValueMethods
     init ? LLVM::Value.new(init) : nil
   end
 
-  def global_set_metadata(kind : String, metadata)
+  def global_set_metadata(kind : String, metadata : Metadata)
     kind = LibLLVM.get_md_kind_id_in_context(LibLLVM.get_type_context(type), kind, kind.bytesize)
     global_set_metadata(kind, metadata)
   end
 
-  def global_set_metadata(kind, metadata)
+  def global_set_metadata(kind, metadata : Metadata)
     LibLLVM.global_set_metadata(self, kind, metadata)
+  end
+
+  @[Deprecated("Use a `LLVM::Metadata` for `metadata` instead")]
+  def global_set_metadata(kind, metadata)
+    global_set_metadata(kind, Metadata.new(metadata))
   end
 
   def volatile=(volatile)
@@ -123,6 +130,10 @@ module LLVM::ValueMethods
 
   def to_value
     LLVM::Value.new @unwrap
+  end
+
+  def to_metadata : Metadata
+    Metadata.new(LibLLVM.value_as_metadata(self))
   end
 
   def dump

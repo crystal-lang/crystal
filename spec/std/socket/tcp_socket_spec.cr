@@ -1,4 +1,4 @@
-{% skip_file if flag?(:wasm32) %}
+{% skip_file if flag?(:wasip1) %}
 
 require "./spec_helper"
 require "../../support/win32"
@@ -53,6 +53,19 @@ describe TCPSocket, tags: "network" do
         {% end %})
       end
 
+      it "raises when port is out of range" do
+        error = expect_raises(Socket::Addrinfo::Error) do
+          TCPSocket.new(address, UInt16::MAX.to_i + 1)
+        end
+        error.os_error.should eq({% if flag?(:win32) %}
+          WinError::WSATYPE_NOT_FOUND
+        {% elsif (flag?(:linux) && !flag?(:android)) || flag?(:openbsd) %}
+          Errno.new(LibC::EAI_SERVICE)
+        {% else %}
+          Errno.new(LibC::EAI_NONAME)
+        {% end %})
+      end
+
       {% if flag?(:dragonfly) %}
         # FIXME: this spec regularly hangs in a vagrant/libvirt VM
         pending "raises when port is zero"
@@ -63,6 +76,42 @@ describe TCPSocket, tags: "network" do
           end
         end
       {% end %}
+
+      it "times out reading from socket and can read afterwards" do
+        TCPServer.open(address, 0) do |server|
+          TCPSocket.open(address, server.local_address.port) do |client|
+            accepted = server.accept
+            accepted.read_timeout = 10.milliseconds
+            expect_raises(IO::TimeoutError) { accepted.read_byte }
+
+            client.write_byte(42)
+            client.flush
+            accepted.read_byte.should eq(42)
+          ensure
+            accepted.try &.close
+          end
+        end
+      end
+
+      it "times out writing to socket" do
+        TCPServer.open(address, 0) do |server|
+          TCPSocket.open(address, server.local_address.port) do |client|
+            accepted = server.accept
+
+            client.send_buffer_size = 1024
+            accepted.recv_buffer_size = 1024
+            client.write_timeout = 10.milliseconds
+            buffer = Bytes.new(4096)
+
+            # Leave the peer unread until the send buffer fills and a write times out.
+            expect_raises(IO::TimeoutError) do
+              loop { client.write(buffer) }
+            end
+          ensure
+            accepted.try &.close
+          end
+        end
+      end
     end
 
     describe "address resolution" do
@@ -197,7 +246,7 @@ describe TCPSocket, tags: "network" do
       end
     end
 
-    it "sends and receives messages (fibers & channels)" do
+    pending_wasm32 "sends and receives messages (fibers & channels)" do
       port = unused_local_tcp_port
 
       channel = Channel(Exception?).new

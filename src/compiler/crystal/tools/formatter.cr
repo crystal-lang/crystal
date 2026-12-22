@@ -89,7 +89,7 @@ module Crystal
     @doc_comments : Array(CommentInfo)
     @current_doc_comment : CommentInfo?
     @hash_in_same_line : Set(ASTNode)
-    @shebang : Bool
+    @shebang : String?
     @heredoc_fixes : Array(HeredocFix)
     @assign_length : Int32?
     @current_hash : ASTNode?
@@ -104,6 +104,8 @@ module Crystal
 
     def initialize(source, @flags : Array(String)? = nil)
       @lexer = Lexer.new(source)
+      @shebang = skip_shebang(source)
+
       @lexer.comments_enabled = true
       @lexer.count_whitespace = true
       @lexer.wants_raw = true
@@ -136,7 +138,6 @@ module Crystal
       @doc_comments = [] of CommentInfo
       @current_doc_comment = nil
       @hash_in_same_line = Set(ASTNode).new.compare_by_identity
-      @shebang = @token.type.comment? && @token.value.to_s.starts_with?("#!")
       @heredoc_fixes = [] of HeredocFix
       @last_is_heredoc = false
       @last_arg_is_skip = false
@@ -149,6 +150,24 @@ module Crystal
 
       # Variables for when we format macro code without interpolation
       @vars = [Set(String).new]
+    end
+
+    private def skip_shebang(source)
+      return unless source.starts_with?("#!")
+
+      String.build do |shebang|
+        io = IO::Memory.new(source)
+        while true
+          line = io.gets(chomp: false) || break
+          break unless line.starts_with?("#!")
+          shebang << line
+          @lexer.reader.pos = @lexer.reader.pos + line.bytesize
+        end
+        if @lexer.reader.current_char == '\n'
+          @lexer.reader.next_char
+          shebang << "\n"
+        end
+      end
     end
 
     def flag?(flag)
@@ -1265,8 +1284,7 @@ module Crystal
     end
 
     def visit_if_or_unless(node, keyword : Keyword)
-      if !@token.keyword?(keyword) && node.else.is_a?(Nop)
-        # Suffix if/unless
+      if suffix_if_or_unless?(node)
         accept node.then
         write_keyword " ", keyword, " "
         inside_cond do
@@ -1279,6 +1297,16 @@ module Crystal
       format_if_at_cond node, keyword
 
       false
+    end
+
+    # Returns `true` for a suffix `if`/`unless`, whose `then` branch starts at
+    # the node's own location. The current token alone can't tell the forms
+    # apart, as in `if a; b; end if c`.
+    private def suffix_if_or_unless?(node)
+      return false unless node.else.is_a?(Nop)
+      return false unless location = node.location
+
+      node.then.location == location
     end
 
     def format_if_at_cond(node, keyword : Keyword, check_end = true)
@@ -1727,7 +1755,7 @@ module Crystal
       write_indent
       write "end"
       next_token
-    rescue ex : Crystal::SyntaxException
+    rescue Crystal::SyntaxException
       format_macro_body node
     end
 
@@ -2002,7 +2030,7 @@ module Crystal
         check :MACRO_CONTROL_START
         next_token_skip_space_or_newline
 
-        check_end
+        self.check_end
         next_token_skip_space_or_newline
         check :OP_PERCENT_RCURLY
 
@@ -2465,7 +2493,8 @@ module Crystal
         # current token is not that object but a unary operator.
         if @token.type.unary_operator? && node.name == @token.type.to_s && !node.has_any_args?
           write @token.type
-          next_token_skip_space_or_newline
+          next_token
+          skip_space_after_unary_operator
           accept obj
           return false
         end
@@ -2558,6 +2587,10 @@ module Crystal
               end
             end
 
+            return false
+          elsif @token.type.op_lsquare_rsquare_question?
+            write "[]?"
+            next_token
             return false
           end
 
@@ -3005,7 +3038,9 @@ module Crystal
 
       if @token.type.op_comma?
         next_token
-        next_token if @token.type.space?
+        while @token.type.space? || @token.type.newline?
+          next_token
+        end
         if @token.type.comment?
           write ","
           needs_comma = false
@@ -3039,7 +3074,9 @@ module Crystal
         next_token_skip_space
         body = format_block_args node.args, node
         next_token_skip_space_or_newline if @token.type.op_semicolon?
-        if @token.type.newline?
+        # A comment after `{` (or the block parameters) was already
+        # written, together with the newline that follows it
+        if @token.type.newline? || @wrote_newline
           format_nested body
           skip_space_or_newline
           write_indent
@@ -3055,7 +3092,11 @@ module Crystal
       else
         # It's foo &.bar
         write "," if needs_comma
-        write " " if needs_space
+        if comma_before_comment
+          write_indent(@indent + 2)
+        elsif needs_space
+          write " "
+        end
         write_token :OP_AMP
         skip_space_or_newline
         write "."
@@ -3309,7 +3350,7 @@ module Crystal
     def visit(node : Not)
       if @token.type.op_bang?
         write_token :OP_BANG
-        skip_space_or_newline
+        skip_space_after_unary_operator
         accept node.exp
       else
         # Can be `exp.!`
@@ -4239,11 +4280,11 @@ module Crystal
         is_do = true
       else
         write_token :OP_LCURLY
-        write " " if a_def.body.is_a?(Nop)
       end
-      skip_space
+      found_comment = skip_space
+      write " " if !is_do && !found_comment && a_def.body.is_a?(Nop)
 
-      if @token.type.newline?
+      if found_comment || @token.type.newline?
         format_nested a_def.body
       else
         skip_space_or_newline
@@ -4281,8 +4322,13 @@ module Crystal
       if @token.type.op_eq?
         write " = "
         next_token_skip_space_or_newline
-        write @token.value
-        next_token_skip_space_or_newline
+        if @token.type.delimiter_start?
+          indent(@column, StringLiteral.new(node.real_name.not_nil!))
+          skip_space_or_newline
+        else
+          write @token.value
+          next_token_skip_space_or_newline
+        end
       end
 
       write_token " ", :OP_COLON, " "
@@ -4510,14 +4556,15 @@ module Crystal
     end
 
     def next_token
+      write_line if heredocs_pending_at_newline?
       @token = @lexer.next_token
-      if @token.type.newline?
-        if !@lexer.heredocs.empty? && !@consuming_heredocs
-          write_line
-          consume_heredocs
-        end
-      end
-      @token
+    end
+
+    # Heredoc bodies are written along with the newline that precedes them
+    # (see `write_line`) rather than when that newline is read, so tokens after
+    # the heredoc start can still be written on the same line.
+    private def heredocs_pending_at_newline?
+      @token.type.newline? && !@lexer.heredocs.empty? && !@consuming_heredocs
     end
 
     def next_string_token
@@ -4634,6 +4681,27 @@ module Crystal
 
     def skip_space_or_newline(indent : Int32, last : Bool = false, at_least_one : Bool = false, next_comes_end : Bool = false)
       indent(indent) { skip_space_or_newline(last, at_least_one, next_comes_end) }
+    end
+
+    # Skips whitespace after a prefix unary operator, but keeps a single space
+    # if the operand starts with another unary operator and they were separated
+    # in the source (e.g. `- -1`, `! ~x`). Some of these would otherwise not
+    # parse (`--1`) or change meaning (`!~x`).
+    def skip_space_after_unary_operator
+      has_space = @token.type.space? || @token.type.newline?
+      skip_space_or_newline
+      write " " if has_space && starts_with_unary_operator?
+    end
+
+    def starts_with_unary_operator?
+      case @token.type
+      when .number?
+        @token.raw.starts_with?('+') || @token.raw.starts_with?('-')
+      when .op_minus_gt?, .unary_operator?
+        true
+      else
+        false
+      end
     end
 
     def slash_is_regex!
@@ -4863,6 +4931,7 @@ module Crystal
         @passed_backslash_newline = false
         @indent -= 2
       end
+      consume_heredocs if heredocs_pending_at_newline?
     end
 
     def increment_line
@@ -4900,11 +4969,12 @@ module Crystal
           line.rstrip
         end
       end
-      result = lines.join('\n') + '\n'
-      result = "" if result == "\n"
-      if @shebang
-        result = result[0] + result[2..-1]
+      result = String.build do |io|
+        io << @shebang
+        lines.join(io, '\n')
+        io.puts
       end
+      result = "" if result == "\n"
       result
     end
 

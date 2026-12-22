@@ -33,7 +33,7 @@ abstract class Crystal::ABI
     end
   end
 
-  abstract def abi_info(atys : Array(LLVM::Type), rty : LLVM::Type, ret_def : Bool, context : Context)
+  abstract def abi_info(args_types : Array(Type), return_type : Type, llvm_typer : LLVMTyper) : FunctionType
   abstract def size(type : LLVM::Type)
   abstract def align(type : LLVM::Type)
 
@@ -106,7 +106,11 @@ abstract class Crystal::ABI
     getter type : LLVM::Type
     getter cast : LLVM::Type?
     getter pad : Nil
-    getter attr : LLVM::Attribute?
+
+    # NOTE: LLVM attributes are interned per context and therefore equality
+    # implies pointer identity
+    # TODO: add LLVM attribute wrapper (#15772)
+    getter attr : LibLLVM::AttributeRef?
 
     def self.direct(type, cast = nil, pad = nil, attr = nil)
       new ArgKind::Direct, type, cast, pad, attr
@@ -120,7 +124,7 @@ abstract class Crystal::ABI
       new ArgKind::Ignore, type
     end
 
-    def initialize(@kind, @type, @cast = nil, @pad = nil, @attr = nil)
+    private def initialize(@kind, @type, @cast = nil, @pad = nil, @attr = nil)
     end
   end
 
@@ -129,6 +133,11 @@ abstract class Crystal::ABI
     getter return_type : ArgType
 
     def initialize(@arg_types, @return_type)
+    end
+
+    def sret? : Bool
+      attr = return_type.attr
+      !attr.nil? && LibLLVM.is_string_attribute(attr) == 0 && LLVM::AttributeKind.new(LibLLVM.get_enum_attribute_kind(attr)).struct_ret?
     end
   end
 end

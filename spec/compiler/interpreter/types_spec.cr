@@ -10,7 +10,7 @@ describe Crystal::Repl::Interpreter do
 
     it "interprets class for non-union type" do
       context, repl_value = interpret_with_context("1.class")
-      repl_value.value.should eq(context.program.int32)
+      repl_value.value.should eq(context.program.int32.metaclass)
     end
 
     it "discards class for non-union type" do
@@ -18,23 +18,27 @@ describe Crystal::Repl::Interpreter do
     end
 
     it "interprets class for virtual_type type" do
-      interpret(<<-CRYSTAL, prelude: "prelude").should eq(%("Bar"))
+      interpret(<<-CRYSTAL).should eq("Bar")
+          #{def_class_name}
+
           class Foo; end
           class Bar < Foo; end
 
           bar = Bar.new || Foo.new
-          bar.class.to_s
+          bar.class.name
         CRYSTAL
     end
 
     it "interprets class for virtual_type type (struct)" do
-      interpret(<<-CRYSTAL, prelude: "prelude").should eq(%("Baz"))
+      interpret(<<-CRYSTAL).should eq("Baz")
+          #{def_class_name}
+
           abstract struct Foo; end
           struct Bar < Foo; end
           struct Baz < Foo; end
 
           baz = Baz.new || Bar.new
-          baz.class.to_s
+          baz.class.name
         CRYSTAL
     end
 
@@ -97,6 +101,26 @@ describe Crystal::Repl::Interpreter do
         CRYSTAL
     end
 
+    it "interprets class followed by upcast to virtual metaclass" do
+      interpret(<<-CRYSTAL).should be_true
+        class Class
+          def ==(other : Class) : Bool
+            crystal_type_id == other.crystal_type_id
+          end
+        end
+
+        class Foo
+        end
+
+        class Bar < Foo
+        end
+
+        bar = Bar.as(Foo.class)
+        bar2 = Bar.new.class.as(Foo.class)
+        bar2 == bar && bar2 == Bar
+        CRYSTAL
+    end
+
     it "interprets crystal_type_id for nil" do
       interpret("nil.crystal_type_id").should eq(0)
     end
@@ -120,7 +144,7 @@ describe Crystal::Repl::Interpreter do
     end
 
     it "interprets class_crystal_instance_type_id" do
-      interpret(<<-CRYSTAL, prelude: "prelude").should eq("true")
+      interpret(<<-CRYSTAL).should be_true
         class Foo
         end
 

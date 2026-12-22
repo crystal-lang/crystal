@@ -10,7 +10,9 @@ module Crystal
     @layout : LLVM::TargetData
     @landing_pad_type : LLVM::Type
 
-    @@closure_counter = 0
+    # Closure counts per enclosing function, so closure type names are unique
+    # across modules (`copy_type` caches by name) and stable across builds.
+    @closure_counters = Hash(String, Int32).new(0)
 
     def initialize(@program : Program, @llvm_context : LLVM::Context)
       @cache = TypeCache.new
@@ -49,17 +51,19 @@ module Crystal
 
       machine = program.target_machine
       @layout = machine.data_layout
-      @landing_pad_type = @llvm_context.struct([@llvm_context.void_pointer, @llvm_context.int32], "landing_pad")
+      @landing_pad_type = @llvm_context.struct([@llvm_context.pointer, @llvm_context.int32], "landing_pad")
     end
 
+    getter llvm_context : LLVM::Context
+
     def type_id_pointer
-      @llvm_context.int32.pointer
+      @llvm_context.pointer
     end
 
     @proc_type : LLVM::Type?
 
     def proc_type
-      @proc_type ||= @structs["->"] ||= @llvm_context.struct [@llvm_context.void_pointer, @llvm_context.void_pointer], "->"
+      @proc_type ||= @structs["->"] ||= @llvm_context.struct [@llvm_context.pointer, @llvm_context.pointer], "->"
     end
 
     @nil_type : LLVM::Type?
@@ -132,16 +136,12 @@ module Crystal
     end
 
     private def create_llvm_type(type : InstanceVarContainer, wants_size)
-      # The size of a class is the same as the size of a pointer
-      if wants_size && !type.struct?
-        return @llvm_context.void_pointer
+      if type.struct?
+        llvm_struct_type(type, wants_size)
+      else
+        # The size of a class is the same as the size of a pointer
+        @llvm_context.pointer
       end
-
-      final_type = llvm_struct_type(type, wants_size)
-      unless type.struct?
-        final_type = final_type.pointer
-      end
-      final_type
     end
 
     private def create_llvm_type(type : MetaclassType, wants_size)
@@ -165,13 +165,7 @@ module Crystal
     end
 
     private def create_llvm_type(type : PointerInstanceType, wants_size)
-      if wants_size
-        return @llvm_context.void_pointer
-      end
-
-      pointed_type = llvm_embedded_type(type.element_type, wants_size)
-      pointed_type = @llvm_context.int8 if pointed_type.void?
-      pointed_type.pointer
+      @llvm_context.pointer
     end
 
     private def create_llvm_type(type : StaticArrayInstanceType, wants_size)
@@ -413,7 +407,7 @@ module Crystal
     end
 
     def llvm_embedded_c_type(type : ProcInstanceType, wants_size = false)
-      proc_type(type).pointer
+      @llvm_context.pointer
     end
 
     def llvm_embedded_c_type(type, wants_size = false)
@@ -421,11 +415,11 @@ module Crystal
     end
 
     def llvm_c_type(type : ProcInstanceType)
-      proc_type(type).pointer
+      @llvm_context.pointer
     end
 
     def llvm_c_type(type : NilableProcType)
-      proc_type(type.proc_type).pointer
+      @llvm_context.pointer
     end
 
     def llvm_c_type(type : TupleInstanceType)
@@ -438,7 +432,7 @@ module Crystal
       elsif type.passed_by_value?
         # C types that are passed by value must be considered,
         # for the ABI, as being passed behind a pointer
-        llvm_type(type).pointer
+        @llvm_context.pointer
       else
         llvm_type(type)
       end
@@ -484,7 +478,7 @@ module Crystal
 
     def closure_type(type : ProcInstanceType)
       arg_types = type.arg_types.map { |arg_type| llvm_type(arg_type) }
-      arg_types.insert(0, @llvm_context.void_pointer)
+      arg_types.insert(0, @llvm_context.pointer)
       LLVM::Type.function(arg_types, llvm_type(type.return_type))
     end
 
@@ -493,9 +487,9 @@ module Crystal
       LLVM::Type.function(arg_types, llvm_type(type.return_type))
     end
 
-    def closure_context_type(vars, parent_llvm_type, self_type)
-      @@closure_counter += 1
-      llvm_name = "closure_#{@@closure_counter}"
+    def closure_context_type(vars, parent_llvm_type, self_type, fun_name : String)
+      index = @closure_counters.update(fun_name) { |count| count + 1 }
+      llvm_name = "closure.#{fun_name}.#{index}"
 
       has_inner_pointers = !parent_llvm_type.nil?
       closure_type = @llvm_context.struct(llvm_name) do |a_struct|
@@ -508,9 +502,8 @@ module Crystal
           has_inner_pointers ||= var.type.has_inner_pointers?
         end
 
-        # Make sure to copy the given LLVM::Type to this context
         if parent_llvm_type
-          elems << copy_type(parent_llvm_type).pointer
+          elems << @llvm_context.pointer
         end
 
         if self_type
@@ -545,11 +538,7 @@ module Crystal
       when .double?
         @llvm_context.double
       when .pointer?
-        {% if LibLLVM::IS_LT_150 %}
-          copy_type(type.element_type).pointer
-        {% else %}
-          @llvm_context.pointer
-        {% end %}
+        @llvm_context.pointer
       when .array?
         copy_type(type.element_type).array(type.array_size)
       when .vector?
@@ -605,7 +594,7 @@ module Crystal
     @pointer_size : UInt64?
 
     def pointer_size
-      @pointer_size ||= size_of(@llvm_context.void_pointer)
+      @pointer_size ||= size_of(@llvm_context.pointer)
     end
   end
 end

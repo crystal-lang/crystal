@@ -22,10 +22,10 @@ jobs:
       matrix:
         os_release: ["14"]
     steps:
-      - uses: actions/checkout@v7
+      - uses: actions/checkout@v7.0.1
         with:
           persist-credentials: false
-      - uses: vmactions/freebsd-vm@f0552d3b69211736abd97f02ff3d4674c56b73b1 # v1.5.5
+      - uses: vmactions/freebsd-vm@v1.6.0
         with:
           mem: 8192
           release: ${{ matrix.os_release }}

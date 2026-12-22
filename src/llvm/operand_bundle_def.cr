@@ -11,6 +11,6 @@ struct LLVM::OperandBundleDef
   end
 
   def dispose
-    {{ LibLLVM::IS_LT_180 ? LibLLVMExt : LibLLVM }}.dispose_operand_bundle(@unwrap) if @unwrap
+    LibLLVM.dispose_operand_bundle(@unwrap) if @unwrap
   end
 end
