@@ -225,10 +225,6 @@ class Crystal::EventLoop::IOCP < Crystal::EventLoop
     in .timeout?
       return unless fiber.try_cancel?(timer.value.cancelation_token)
       timer.value.timed_out!
-    in .select_timeout?
-      return unless select_action = timer.value.timeout_select_action
-      return unless select_action.time_expired?
-      timer.value.wake_at = nil
     end
 
     yield fiber
@@ -302,10 +298,6 @@ class Crystal::EventLoop::IOCP < Crystal::EventLoop
 
     delete_timer(timer) unless timer.value.timed_out?
     timer.value.timed_out?
-  end
-
-  def create_timeout_event(fiber : Fiber) : EventLoop::Event
-    FiberEvent.new(:select_timeout, fiber)
   end
 
   def pipe(read_blocking : Bool?, write_blocking : Bool?) : {IO::FileDescriptor, IO::FileDescriptor}

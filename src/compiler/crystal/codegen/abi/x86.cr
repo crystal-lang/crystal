@@ -39,10 +39,10 @@ class Crystal::ABI::X86 < Crystal::ABI
         when 2 then ret_value(rty, context.int16)
         when 4 then ret_value(rty, context.int32)
         when 8 then ret_value(rty, context.int64)
-        else        ret_pointer(rty)
+        else        ret_pointer(rty, context)
         end
       else
-        ret_pointer(rty)
+        ret_pointer(rty, context)
       end
     else
       non_struct(rty, context)
@@ -57,7 +57,7 @@ class Crystal::ABI::X86 < Crystal::ABI
         if size == 0
           ArgType.ignore(t)
         else
-          ArgType.indirect(t, LLVM::Attribute::ByVal)
+          ArgType.indirect(t, context.type_attribute(:by_val, t))
         end
       else
         non_struct(t, context)
@@ -69,12 +69,12 @@ class Crystal::ABI::X86 < Crystal::ABI
     ArgType.direct(type, cast)
   end
 
-  private def ret_pointer(type)
-    ArgType.indirect(type, LLVM::Attribute::StructRet)
+  private def ret_pointer(type, context)
+    ArgType.indirect(type, context.type_attribute(:struct_ret, type))
   end
 
   private def non_struct(type, context)
-    attr = type == context.int1 ? LLVM::Attribute::ZExt : nil
+    attr = type == context.int1 ? context.enum_attribute(:z_ext) : nil
     ArgType.direct(type, attr: attr)
   end
 end
