@@ -325,15 +325,8 @@ class Crystal::Doc::Generator
     if annotations = build_flag_lines_from_annotations context
       string += "\n\n" + annotations
     end
-    markdown = render_markdown(context, string)
+    markdown = MarkdDocRenderer.render(context, string)
     generate_flags markdown
-  end
-
-  private def render_markdown(context, source)
-    options = ::Markd::Options.new
-    document = ::Markd::Parser.parse(source, options)
-    renderer = MarkdDocRenderer.new(context, options)
-    renderer.render(document, nil).chomp
   end
 
   def fetch_doc_lines(doc : String) : String
