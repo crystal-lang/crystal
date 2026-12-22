@@ -220,18 +220,6 @@ module Crystal
       end
     end
 
-    def cast_to(value : LLVM::ValueMethods, type : Type)
-      value
-    end
-
-    def cast_to_pointer(value : LLVM::ValueMethods, type : Type)
-      value
-    end
-
-    def cast_to_void_pointer(pointer : LLVM::ValueMethods)
-      pointer
-    end
-
     delegate llvm_type, llvm_struct_type, llvm_arg_type, llvm_embedded_type,
       llvm_c_type, llvm_c_return_type, llvm_return_type, llvm_embedded_c_type,
       llvm_intrinsic_return_type, to: llvm_typer

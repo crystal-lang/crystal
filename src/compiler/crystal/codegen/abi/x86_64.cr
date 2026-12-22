@@ -18,7 +18,7 @@ class Crystal::ABI::X86_64 < Crystal::ABI
     available_sse_regs = MAX_SSE_REGS
 
     if ret_def
-      ret_ty, _, _ = x86_64_type(rty, LLVM::Attribute::StructRet, context) { |cls| sret?(cls) }
+      ret_ty, _, _ = x86_64_type(rty, LLVM::AttributeKind::StructRet, context) { |cls| sret?(cls) }
       if ret_ty.kind.indirect?
         # return value is a caller-allocated struct which is passed in %rdi,
         # so we have 1 less register available for passing arguments
@@ -29,7 +29,7 @@ class Crystal::ABI::X86_64 < Crystal::ABI
     end
 
     arg_tys = atys.map do |arg_type|
-      abi_type, needed_int_regs, needed_sse_regs = x86_64_type(arg_type, LLVM::Attribute::ByVal, context) { |cls| pass_by_val?(cls) }
+      abi_type, needed_int_regs, needed_sse_regs = x86_64_type(arg_type, LLVM::AttributeKind::ByVal, context) { |cls| pass_by_val?(cls) }
       if available_int_regs >= needed_int_regs && available_sse_regs >= needed_sse_regs
         available_int_regs -= needed_int_regs
         available_sse_regs -= needed_sse_regs
@@ -38,7 +38,7 @@ class Crystal::ABI::X86_64 < Crystal::ABI
         # no available registers to pass the argument, but only mark aggregates
         # as indirect byval types because LLVM will automatically pass register
         # types in the stack
-        ArgType.indirect(arg_type, LLVM::Attribute::ByVal)
+        ArgType.indirect(arg_type, context.type_attribute(:by_val, arg_type))
       else
         abi_type
       end
@@ -51,14 +51,14 @@ class Crystal::ABI::X86_64 < Crystal::ABI
   # registers needed to pass this value directly (ie. not using the stack)
   def x86_64_type(type, ind_attr, context, &) : Tuple(ArgType, Int32, Int32)
     if int_register?(type)
-      attr = type == context.int1 ? LLVM::Attribute::ZExt : nil
+      attr = type == context.int1 ? context.enum_attribute(:z_ext) : nil
       {ArgType.direct(type, attr: attr), 1, 0}
     elsif sse_register?(type)
       {ArgType.direct(type), 0, 1}
     else
       cls = classify(type)
       if yield cls
-        {ArgType.indirect(type, ind_attr), 0, 0}
+        {ArgType.indirect(type, context.type_attribute(ind_attr, type)), 0, 0}
       else
         needed_int_regs = cls.count(&.int?)
         needed_sse_regs = cls.count(&.sse?)
