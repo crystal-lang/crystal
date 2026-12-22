@@ -1133,7 +1133,7 @@ class Crystal::CodeGenVisitor
     ctx_is_null_block = new_block "ctx_is_null"
     ctx_is_not_null_block = new_block "ctx_is_not_null"
 
-    ctx_is_null = equal? ctx_ptr, llvm_context.void_pointer.null
+    ctx_is_null = equal? ctx_ptr, llvm_context.pointer.null
     cond ctx_is_null, ctx_is_null_block, ctx_is_not_null_block
 
     Phi.open(self, node, @needs_value) do |phi|
@@ -1186,7 +1186,7 @@ class Crystal::CodeGenVisitor
     if abi_info.sret?
       sret_value = @sret_value = alloca abi_info.return_type.type
       null_args << sret_value
-      null_fun_types << abi_info.return_type.type.pointer
+      null_fun_types << llvm_context.pointer
       null_fun_return_type = llvm_context.void
     else
       if cast = abi_info.return_type.cast
@@ -1212,7 +1212,7 @@ class Crystal::CodeGenVisitor
       in .indirect?
         # Pass argument as is (will be passed byval)
         null_args << call_arg
-        null_fun_types << abi_arg_type.type.pointer
+        null_fun_types << llvm_context.pointer
       in .ignore?
         # Ignore
       end
@@ -1284,7 +1284,7 @@ class Crystal::CodeGenVisitor
 
   def check_c_fun(type, value)
     if type.proc?
-      make_fun(type, value, llvm_context.void_pointer.null)
+      make_fun(type, value, llvm_context.pointer.null)
     else
       value
     end
@@ -1372,10 +1372,8 @@ class Crystal::CodeGenVisitor
       # Based on Clang's implementation that circumvents LLVM's `va_arg` instruction:
       # https://github.com/llvm/llvm-project/blob/49bc45ccc8063a79016beefe72a7127fe63bef9c/clang/lib/CodeGen/Targets/X86.cpp#L3789
 
-      # Reinterpret `VaList*` as a `UInt8**` for convenience (it should point to
-      # `VaList#@to_unsafe`)
-      casted_ptr = ptr
-      cur_ptr = load @llvm_context.int8.pointer, casted_ptr
+      # `ptr`should point to `VaList#@to_unsafe`
+      cur_ptr = load @llvm_context.pointer, ptr
 
       if @llvm_typer.size_of(type).in?(1, 2, 4, 8)
         # `value = @to_unsafe.as(T*).value`
@@ -1383,12 +1381,12 @@ class Crystal::CodeGenVisitor
       else
         # `value = @to_unsafe.as(T**).value.value`
         # (the caller has made a copy, and this will be passed by reference)
-        value = load type.pointer, cur_ptr
+        value = load @llvm_context.pointer, cur_ptr
       end
 
       # `@to_unsafe += sizeof(Void*)`
       next_ptr = gep @llvm_context.int8, cur_ptr, int32(@llvm_typer.pointer_size)
-      store next_ptr, casted_ptr
+      store next_ptr, ptr
 
       value
     else
@@ -1477,20 +1475,20 @@ class Crystal::CodeGenVisitor
     end
 
     type_descriptor = llvm_context.struct([
-      llvm_context.void_pointer.pointer,
-      llvm_context.void_pointer,
+      llvm_context.pointer,
+      llvm_context.pointer,
       llvm_context.int8.array(6),
     ])
 
     if !@main_mod.globals[void_ptr_type_descriptor_name]?
-      base_type_descriptor = external_constant(llvm_context.void_pointer, "\u{1}??_7type_info@@6B@")
+      base_type_descriptor = external_constant(llvm_context.pointer, "\u{1}??_7type_info@@6B@")
 
       # .PEAX is void*
       void_ptr_type_descriptor = @main_mod.globals.add(
         type_descriptor, void_ptr_type_descriptor_name)
       void_ptr_type_descriptor.initializer = llvm_context.const_struct [
         base_type_descriptor,
-        llvm_context.void_pointer.null,
+        llvm_context.pointer.null,
         llvm_context.const_string(".PEAX"),
       ]
     end

@@ -87,7 +87,6 @@ class Socket
     LOOPBACK     = "127.0.0.1"
     LOOPBACK6    = "::1"
     BROADCAST    = "255.255.255.255"
-    BROADCAST6   = "ff0X::1"
 
     getter port : Int32
     getter zone_id : Int32
