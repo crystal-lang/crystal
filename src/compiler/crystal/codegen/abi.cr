@@ -105,15 +105,14 @@ abstract class Crystal::ABI
     getter kind : ArgKind
     getter type : LLVM::Type
     getter cast : LLVM::Type?
-    getter pad : Nil
 
     # NOTE: LLVM attributes are interned per context and therefore equality
     # implies pointer identity
     # TODO: add LLVM attribute wrapper (#15772)
     getter attr : LibLLVM::AttributeRef?
 
-    def self.direct(type, cast = nil, pad = nil, attr = nil)
-      new ArgKind::Direct, type, cast, pad, attr
+    def self.direct(type, cast = nil, attr = nil)
+      new ArgKind::Direct, type, cast, attr
     end
 
     def self.indirect(type, attr) : self
@@ -124,7 +123,7 @@ abstract class Crystal::ABI
       new ArgKind::Ignore, type
     end
 
-    private def initialize(@kind, @type, @cast = nil, @pad = nil, @attr = nil)
+    private def initialize(@kind, @type, @cast = nil, @attr = nil)
     end
   end
 
