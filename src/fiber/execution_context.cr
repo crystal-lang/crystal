@@ -65,8 +65,9 @@ require "./execution_context/*"
 #
 # ## The default execution context
 #
-# Main code runs in `Fiber::ExecutionContext.default` unless
-# `Fiber::ExecutionContext.isolate_main_thread!` is enabled.
+# The Crystal runtime starts a default execution context exposed as
+# `Fiber::ExecutionContext.default`. This is where the main fiber is running,
+# unless you isolated the main thread — see `.isolate_main_thread!`
 #
 # Its parallelism is set to 1 for backwards compatibility reasons; Crystal used
 # to be single-threaded and concurrent only. You can increase the parallelism at
@@ -101,10 +102,18 @@ module Fiber::ExecutionContext
   @@thread_pool = uninitialized ThreadPool
   @@default : ExecutionContext::Parallel?
 
-  # Call `Fiber::ExecutionContext.isolate_main_thread!` at the top level to pin
-  # the application's main code to the initial OS thread in an `Isolated` context.
+  # Instead of executing the main fiber inside the default execution context,
+  # the main fiber will be isolated to the main OS thread.
   #
-  # `::spawn` from main code starts fibers in the default `Parallel` context.
+  # Some external libraries and OS features require interactions to always be
+  # by the same thread. `Isolated` is the usual solution, but in some cases
+  # the interaction is expected to happen from the main thread only. A notable
+  # example is AppKit on macOS.
+  #
+  # The default execution context is still started and fibers spawned by the
+  # main fiber run inside it.
+  #
+  # See `Isolated` for more details on isolated contexts.
   macro isolate_main_thread!
     {% unless ::Fiber::ExecutionContext.has_constant?(:ISOLATE_MAIN_THREAD) %}
       # :nodoc:
@@ -145,7 +154,7 @@ module Fiber::ExecutionContext
     @@default = default_context = Parallel.default(1)
 
     {% if ExecutionContext.has_constant?(:ISOLATE_MAIN_THREAD) %}
-      Fiber.current.execution_context = Isolated.attach_current_thread(default_context)
+      Fiber.current.execution_context = Isolated.main(default_context)
     {% else %}
       Fiber.current.execution_context = default_context
     {% end %}
