@@ -907,7 +907,7 @@ class Crystal::Repl::Compiler
     when "-"
       primitive_unary_float_neg(node, body, owner)
     else
-      node.raise "BUG: missing handling of binary op #{node.name}"
+      node.raise "BUG: missing handling of unary op #{node.name}"
     end
   end
 
