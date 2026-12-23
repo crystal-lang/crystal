@@ -81,8 +81,13 @@ module Fiber::ExecutionContext
       ExecutionContext.execution_contexts.push(self)
     end
 
-    protected def self.attach_current_thread(spawn_context : ExecutionContext) : self
-      new("MAIN", spawn_context, Thread.current)
+    # Starts an isolated execution context to isolate the main thread's
+    # fiber. There can be only one for the whole process. Must be called
+    # from the main thread's main user code fiber. Associates the current
+    # thread and fiber to the created execution context. Fibers will be
+    # spawned into the default context.
+    protected def self.main : self
+      new("MAIN", ExecutionContext.default, Thread.current)
     end
 
     private def initialize(@name : String, @spawn_context : ExecutionContext, @thread : Thread)
