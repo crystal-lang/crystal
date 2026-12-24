@@ -68,6 +68,8 @@ class Log::Builder
   # the same object.
   def for(source : String) : Log
     @mutex.synchronize do
+      cleanup_lost_references
+
       log = @logs[source]?.try &.value
 
       if log.nil?
@@ -85,7 +87,7 @@ class Log::Builder
 
   # :nodoc:
   private def each_log(&)
-    @logs.reject! { |_, log_ref| log_ref.value.nil? }
+    cleanup_lost_references
 
     @logs.each_value do |log_ref|
       log = log_ref.value
@@ -158,9 +160,7 @@ class Log::Builder
     false
   end
 
-  # NOTE: workaround for https://github.com/crystal-lang/crystal/pull/14473
-  protected def cleanup_collected_log(log : Log) : Nil
-    ref = @logs.fetch(log.source) { return }
-    @logs.delete(log.source) if ref.value.nil? || ref.value == log
+  private def cleanup_lost_references : Nil
+    @logs.reject! { |_, log_ref| log_ref.value.nil? }
   end
 end
