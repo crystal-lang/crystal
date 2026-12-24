@@ -502,16 +502,19 @@ class URI
     end
 
     query = uri.query
-    query = nil if query == @query
 
-    path = relativize_path(@path, uri.path)
+    if uri.path == @path && (query || @query.nil?)
+      # `#resolve` takes over the base query only if the path is empty
+      path = ""
+      query = nil if query == @query
+    else
+      path = relativize_path(@path, uri.path)
+    end
 
     URI.new(path: path, query: query, fragment: uri.fragment)
   end
 
   private def relativize_path(base : String, dst : String) : String
-    return "" if base == dst
-
     if base.matches?(%r{(?:\A|/)\.\.?(?:/|\z)}) && dst.starts_with?('/')
       # dst has abnormal absolute path,
       # like "/./", "/../", "/x/../", ...
@@ -524,8 +527,8 @@ class URI
     dst_path << "" if dst.ends_with?('/')
     base_path.pop? unless base.ends_with?('/')
 
-    # discard same parts
-    while !dst_path.empty? && !base_path.empty?
+    # discard same directories (the last part of `dst_path` is not a directory)
+    while dst_path.size > 1 && !base_path.empty?
       dst = dst_path.first
       base = base_path.first
       if dst == base
