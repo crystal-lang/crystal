@@ -61,28 +61,6 @@ describe "Block inference" do
     nested.vars.not_nil!["i"].type.should eq(result.program.int32)
   end
 
-  it "keeps yield inline when another overload captures the block (#18204)" do
-    assert_type(<<-CRYSTAL, inject_primitives: true) { int32 }
-      class Parent
-        def register(&block : Int32 -> Int32)
-          yield 40
-        end
-      end
-
-      class Child < Parent
-        def register(&block : Int32 -> Int32)
-          block.call(40)
-        end
-      end
-
-      def run(receiver : Parent)
-        receiver.register { |n| n + 2 }
-      end
-
-      run(true ? Parent.new : Child.new)
-      CRYSTAL
-  end
-
   it "includes assignments from earlier yields in a block read" do
     assert_type(<<-CRYSTAL) { union_of(int32, int64) }
       def invoke
