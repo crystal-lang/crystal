@@ -432,6 +432,19 @@ class Crystal::Repl::Context
     @id_to_type[id]
   end
 
+  def cache_string(str : String) : UInt64
+    cached_string = program.string_pool.get(str)
+
+    # Compute size so that it's also available on the program.
+    # TODO: maybe we shouldn't use these strings for the interpreted
+    # program and instead put memory for them somehow that would
+    # match their actual memory representation (for example the TYPE_ID
+    # might not match)
+    cached_string.size
+
+    cached_string.object_id
+  end
+
   getter? loader : Loader?
 
   getter(loader : Loader) {

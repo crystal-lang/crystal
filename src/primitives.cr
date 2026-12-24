@@ -152,7 +152,7 @@ struct Struct
 end
 
 class Class
-  {% if compare_versions(Crystal::VERSION, "1.23.0-dev") >= 0 && !flag?(:interpreted) %}
+  {% if compare_versions(Crystal::VERSION, "1.23.0-dev") >= 0 %}
     # :nodoc:
     @[Primitive(:class_crystal_instance_type_name)]
     def crystal_instance_type_name : String
