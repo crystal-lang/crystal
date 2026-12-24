@@ -378,7 +378,7 @@ class Crystal::Call
     matches.each do |match|
       check_visibility match
 
-      yield_vars, block_arg_type = match_block_arg(match)
+      yield_vars, block_arg_type = match_block_arg(match, matches)
       use_cache = !block || match.def.block_arg
 
       if block && match.def.block_arg
@@ -796,7 +796,7 @@ class Crystal::Call
   end
 
   # Match the given block with the given block argument specification (&block : A, B, C -> D)
-  def match_block_arg(match)
+  def match_block_arg(match, matches)
     block_arg = match.def.block_arg
     return nil, nil unless block_arg
     return nil, nil unless match.def.block_arity || match.def.uses_block_arg?
@@ -922,6 +922,14 @@ class Crystal::Call
           fun_literal = call_block_arg
         else
           # Otherwise, we create a ProcLiteral and type it
+          # With mixed dispatch the same block can also be typed as an inline
+          # block. Don't let that visit overwrite the nested block variables
+          # of the proc literal (or vice versa). See #18204.
+          body = block.body
+          if block.visited? || (matches.size > 1 && matches.any? { |candidate| !candidate.def.uses_block_arg? })
+            body = body.clone
+          end
+
           if auto_unpack_needed
             yield_var_type = yield_var_type.not_nil!
             if block.args.size > yield_var_type.tuple_types.size
@@ -937,7 +945,7 @@ class Crystal::Call
               end
             end
 
-            case old_body = block.body
+            case old_body = body
             when Nop
               # do nothing
               new_body = old_body
@@ -958,7 +966,7 @@ class Crystal::Call
               wrong_number_of "block parameters", block.args.size, fun_args.size
             end
 
-            a_def = Def.new("->", fun_args, block.body).at(block)
+            a_def = Def.new("->", fun_args, body).at(block)
             a_def.captured_block = true
           end
 

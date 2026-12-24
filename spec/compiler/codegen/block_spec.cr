@@ -1527,6 +1527,36 @@ describe "Code gen: block" do
       CRYSTAL
   end
 
+  it "preserves nested block arguments across captured and non-captured overloads (#18204)" do
+    run(<<-CRYSTAL).to_i.should eq(42)
+      class Parent
+        def register(&block : Int32 -> Int32)
+          block.call(40)
+        end
+      end
+
+      class Child < Parent
+        def register(&block : Int32 -> Int32)
+          0
+        end
+      end
+
+      def with_item(&)
+        yield 2
+      end
+
+      def run(receiver : Parent)
+        receiver.register do |n|
+          with_item do |i|
+            n &+ i
+          end
+        end
+      end
+
+      run(true ? Parent.new : Child.new) &+ run(false ? Parent.new : Child.new)
+      CRYSTAL
+  end
+
   it "codegens block with repeated underscore and different types (#4711)" do
     codegen(<<-CRYSTAL)
       def foo
