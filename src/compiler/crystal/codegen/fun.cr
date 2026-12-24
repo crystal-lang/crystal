@@ -102,21 +102,18 @@ class Crystal::CodeGenVisitor
   end
 
   private def copy_attribute(attr)
-    if attr.enum?
-      return enum_attribute(attr.enum_kind, attr.enum_value)
+    case attr
+    when .enum?
+      enum_attribute(attr.enum_kind, attr.enum_value)
+    when .string?
+      string_attribute(attr.string_kind, attr.string_value)
+    when .type?
+      type_attribute(attr.enum_kind, @llvm_typer.copy_type(attr.type_value))
+    else
+      # this should not happen, because only LLVM intrinsics use constant range
+      # (list) attributes and Crystal defs do not
+      raise "BUG: unknown LLVM attribute kind #{attr.enum_kind}"
     end
-
-    if attr.string?
-      return string_attribute(attr.string_kind, attr.string_value)
-    end
-
-    if attr.type?
-      return type_attribute(attr.enum_kind, @llvm_typer.copy_type(attr.type_value))
-    end
-
-    # this should not happen, because only LLVM intrinsics use constant range
-    # (list) attributes and Crystal defs do not
-    raise "BUG: unknown LLVM attribute kind #{attr.enum_kind}"
   end
 
   def codegen_fun(mangled_name, target_def, self_type, is_exported_fun = false, fun_module_info = type_module(self_type), is_fun_literal = false, is_closure = false, available_externally = false)
