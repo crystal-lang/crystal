@@ -1933,6 +1933,25 @@ describe "File" do
         end
       end
 
+      {% if flag?(:unix) %}
+        it "copies permissions when umask is restrictive" do
+          with_tempfile("cp-umask-src.txt", "cp-umask-out.txt") do |src_path, out_path|
+            File.write(src_path, "foo")
+            File.chmod(src_path, 0o666)
+
+            old_umask = LibC.umask(LibC::ModeT.new(0o077))
+            begin
+              File.copy(src_path, out_path)
+            ensure
+              LibC.umask(old_umask)
+            end
+
+            File.info(out_path).permissions.should eq(File::Permissions.new(0o666))
+            File.same_content?(src_path, out_path).should be_true
+          end
+        end
+      {% end %}
+
       it "overwrites existing destination and permissions" do
         with_tempfile("cp-permissions-src.txt", "cp-permissions-out.txt") do |src_path, out_path|
           File.write(src_path, "foo")
