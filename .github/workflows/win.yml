@@ -14,7 +14,7 @@ jobs:
     uses: $/.github/workflows/win_steps.yml
     with:
       arch: x86_64
-      runs-on: windows-2025-vs2026
+      runs-on: windows-2025
       llvm_version: "23.1.1"
       llvm_targets: "X86;AArch64"
       llvm_ldflags: "psapi.lib shell32.lib ole32.lib uuid.lib advapi32.lib ws2_32.lib ntdll.lib"
@@ -24,7 +24,7 @@ jobs:
     uses: $/.github/workflows/win_steps.yml
     with:
       arch: aarch64
-      runs-on: windows-11-vs2026-arm
+      runs-on: windows-11-arm
       llvm_version: "23.1.1"
       llvm_targets: "X86;AArch64"
       llvm_ldflags: "psapi.lib shell32.lib ole32.lib uuid.lib advapi32.lib ws2_32.lib ntdll.lib"
