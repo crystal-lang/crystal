@@ -983,8 +983,8 @@ module Crystal
 
       block = call.block || node.raise("no block given")
 
-      # This is the case of a yield when there's a captured block
-      if block.fun_literal
+      # Another overload may have captured the same block.
+      if block.fun_literal && typed_def.uses_block_arg?
         block_arg_name = typed_def.block_arg.not_nil!.name
         block_var = Var.new(block_arg_name).at(node)
         call = Call.new(block_var, "call", node.exps).at(node)
