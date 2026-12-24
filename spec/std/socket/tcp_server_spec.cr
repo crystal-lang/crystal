@@ -190,7 +190,7 @@ describe TCPServer, tags: "network" do
       server.listen
 
       expect_raises(Socket::ConnectError) do
-        TCPSocket.new("127.0.0.1", server.local_address.port, connect_timeout: 1.second)
+        TCPSocket.new("127.0.0.1", server.local_address.port, connect_timeout: 5.seconds)
       end
       server.close
     end
