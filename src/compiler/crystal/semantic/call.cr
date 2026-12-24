@@ -945,17 +945,17 @@ class Crystal::Call
               end
             end
 
-            case old_body = body
+            case body
             when Nop
               # do nothing
-              new_body = old_body
+              new_body = body
             when Expressions
               # multiple statements
-              new_body = old_body
+              new_body = body
               new_body.expressions[0...0] = unpack_exps
             else
               # single statement
-              unpack_exps << old_body
+              unpack_exps << body
               new_body = Expressions.new(unpack_exps)
             end
 
