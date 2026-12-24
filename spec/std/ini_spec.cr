@@ -37,6 +37,11 @@ describe "INI" do
       it "ignores whitespaces" do
         INI.parse("   key   =   value  ").should eq({"" => {"key" => "value"}})
         INI.parse("  [foo]").should eq({"foo" => Hash(String, String).new})
+        INI.parse("[foo] \t\na = 1").should eq({"foo" => {"a" => "1"}})
+      end
+
+      it "ignores blank lines" do
+        INI.parse("a = 1\n\n  \n\t\nb = 2").should eq({"" => {"a" => "1", "b" => "2"}})
       end
 
       it "ignores comments" do
