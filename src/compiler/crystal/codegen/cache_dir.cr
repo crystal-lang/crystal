@@ -72,6 +72,7 @@ module Crystal
       file = nil
 
       begin
+        Dir.mkdir_p(dir)
         synchronize do
           if owner = @owners[cachedir]?
             return false unless owner.same?(Fiber.current)
@@ -157,6 +158,8 @@ module Crystal
     # Keeps the recent and N most recent entries (keepalive, rotate), skips
     # older entries still in use, and removes all others.
     def cleanup : Nil
+      return unless Dir.exists?(dir)
+
       synchronize do
         cachedirs = [] of {String, Float64}
         keepalive = Time.utc - @keepalive
@@ -225,12 +228,11 @@ module Crystal
         .map! { |file| File.expand_path(file) }
         .uniq!
 
-      # Return the first one for which we could create a directory
+      # Return the first usable one. The directory is only created when it
+      # is actually used (see `#try_lock?`), so merely resolving the path does
+      # not mutate the file system.
       candidates.each do |candidate|
-        Dir.mkdir_p(candidate)
-        return candidate
-      rescue File::Error
-        # Try next one
+        return candidate if usable_cache_directory?(candidate)
       end
 
       msg = String.build do |io|
@@ -249,6 +251,20 @@ module Crystal
 
       puts msg
       exit 1
+    end
+
+    # Returns whether the directory at *path* is usable as cache directory:
+    # it either already exists as a directory, or it can be created, which
+    # requires the closest existing ancestor to be a writable directory.
+    private def self.usable_cache_directory?(path : String) : Bool
+      current = path
+      until Dir.exists?(current)
+        return false if File.exists?(current) || File.symlink?(current)
+        parent = File.dirname(current)
+        return false if parent == current
+        current = parent
+      end
+      current == path || File::Info.writable?(current)
     end
   end
 end
