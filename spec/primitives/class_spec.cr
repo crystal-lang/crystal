@@ -1,5 +1,4 @@
 require "spec"
-require "../support/interpreted"
 
 private module TestModule
 end
@@ -28,7 +27,7 @@ private struct FooStruct
 end
 
 describe Class do
-  pending_interpreted describe: "#crystal_instance_type_name" do
+  describe "#crystal_instance_type_name" do
     it "returns the name of class type" do
       String.crystal_instance_type_name.should eq "String"
       Int32.crystal_instance_type_name.should eq "Int32"
