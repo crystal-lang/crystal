@@ -1445,6 +1445,28 @@ describe "Block inference" do
       CRYSTAL
   end
 
+  it "keeps yield inline when another overload captures the block" do
+    assert_type(<<-CRYSTAL, inject_primitives: true) { int32 }
+      class Parent
+        def register(&block : Int32 -> Int32)
+          yield 40
+        end
+      end
+
+      class Child < Parent
+        def register(&block : Int32 -> Int32)
+          block.call(40)
+        end
+      end
+
+      def run(receiver : Parent)
+        receiver.register { |n| n + 2 }
+      end
+
+      run(true ? Parent.new : Child.new)
+      CRYSTAL
+  end
+
   it "uses free var in return type in captured block" do
     assert_type(<<-CRYSTAL) { int32.metaclass }
       class U
