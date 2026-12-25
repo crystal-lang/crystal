@@ -665,6 +665,8 @@ module Crystal
     assert_syntax_error "def foo(*a foo); end"
     assert_syntax_error "def foo(**a foo); end"
     assert_syntax_error "def foo(&a foo); end"
+    assert_syntax_error "foo(& block)"
+    assert_syntax_error "foo(&\nblock)"
 
     it_parses "macro foo(**args)\n1\nend", Macro.new("foo", body: MacroLiteral.new("1\n"), double_splat: "args".arg)
 
