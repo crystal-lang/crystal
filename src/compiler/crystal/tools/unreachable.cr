@@ -197,7 +197,7 @@ module Crystal
         return true
       end
 
-      node.target_defs.try &.each do |a_def|
+      node.target_defs.each do |a_def|
         if (location = a_def.location)
           @used_def_locations.update(location, &.+(1)) if interested_in(location)
         end

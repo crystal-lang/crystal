@@ -1813,7 +1813,7 @@ module Crystal
 
         visited = @visited
 
-        node.target_defs.try &.each do |target_def|
+        node.target_defs.each do |target_def|
           if target_def.owner == @scope
             next if visited.try &.includes?(target_def)
 

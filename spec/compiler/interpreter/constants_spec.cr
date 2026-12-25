@@ -27,6 +27,20 @@ describe Crystal::Repl::Interpreter do
       CRYSTAL
     end
 
+    it "uses one slot when compiling an initializer that references its own constant (#13739)" do
+      interpret(<<-CRYSTAL).should be_true
+        class Foo
+        end
+
+        def foo(read) : Foo
+          read ? A : Foo.new
+        end
+
+        A = foo(false)
+        A.object_id == foo(true).object_id
+      CRYSTAL
+    end
+
     it "hoists constants" do
       interpret(<<-CRYSTAL).should eq(6)
         x = A + A

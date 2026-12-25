@@ -1,77 +1,7 @@
 module Crystal
-  # Specialized container for ASTNodes to use for bindings tracking.
-  #
-  # The average number of elements in both dependencies and observers is below 2
-  # for ASTNodes. This struct inlines the first two elements saving up 4
-  # allocations per node (two arrays, with a header and buffer for each) but we
-  # need to pay a slight extra cost in memory upfront: a total of 6 pointers (48
-  # bytes) vs 2 pointers (16 bytes). The other downside is that since this is a
-  # struct, we need to be careful with mutation.
-  struct SmallNodeList
-    include Enumerable(ASTNode)
-
-    @first : ASTNode?
-    @second : ASTNode?
-    @tail : Array(ASTNode)?
-
-    def each(& : ASTNode ->)
-      yield @first || return
-      yield @second || return
-      @tail.try(&.each { |node| yield node })
-    end
-
-    def size
-      if @first.nil?
-        0
-      elsif @second.nil?
-        1
-      elsif (tail = @tail).nil?
-        2
-      else
-        2 + tail.size
-      end
-    end
-
-    def push(node : ASTNode) : self
-      if @first.nil?
-        @first = node
-      elsif @second.nil?
-        @second = node
-      elsif (tail = @tail).nil?
-        @tail = [node] of ASTNode
-      else
-        tail.push(node)
-      end
-      self
-    end
-
-    def reject!(& : ASTNode ->) : self
-      if first = @first
-        if second = @second
-          if tail = @tail
-            tail.reject! { |node| yield node }
-          end
-          if yield second
-            @second = tail.try &.shift?
-          end
-        end
-        if yield first
-          @first = @second
-          @second = tail.try &.shift?
-        end
-      end
-      self
-    end
-
-    def concat(nodes : Enumerable(ASTNode)) : self
-      nodes.each { |node| self.push(node) }
-      self
-    end
-  end
-
   class ASTNode
-    getter dependencies : SmallNodeList = SmallNodeList.new
-    @observers : SmallNodeList = SmallNodeList.new
+    getter dependencies = ZeroOneOrMany(ASTNode).new
+    @observers = ZeroOneOrMany(ASTNode).new
     property enclosing_call : Call?
 
     @dirty = false
@@ -183,7 +113,7 @@ module Crystal
       end
     end
 
-    def bind_to(nodes : Indexable) : Nil
+    def bind_to(nodes : Indexable(ASTNode)) : Nil
       return if nodes.empty?
 
       bind do
@@ -221,25 +151,25 @@ module Crystal
       Type.merge @dependencies
     end
 
-    def unbind_from(nodes : Nil)
+    def unbind_from(nodes : Nil) : Nil
       # Nothing to do
     end
 
-    def unbind_from(node : ASTNode)
+    def unbind_from(node : ASTNode) : Nil
       @dependencies.reject! &.same?(node)
       node.remove_observer self
     end
 
-    def unbind_from(nodes : Enumerable(ASTNode))
+    def unbind_from(nodes : Enumerable(ASTNode)) : Nil
       @dependencies.reject! { |dep| nodes.any? &.same?(dep) }
       nodes.each &.remove_observer self
     end
 
-    def add_observer(observer)
+    def add_observer(observer : ASTNode) : Nil
       @observers.push observer
     end
 
-    def remove_observer(observer)
+    def remove_observer(observer : ASTNode) : Nil
       @observers.reject! &.same?(observer)
     end
 
@@ -262,9 +192,9 @@ module Crystal
     end
 
     def notify_observers
-      @observers.try &.each &.update self
+      @observers.each &.update self
       @enclosing_call.try &.recalculate
-      @observers.try &.each &.propagate
+      @observers.each &.propagate
       @enclosing_call.try &.propagate
     end
 
