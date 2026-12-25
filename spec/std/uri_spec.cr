@@ -784,6 +784,9 @@ describe "URI" do
       assert_relativize("http://foo.com/bar", "http://foo.com/", "./")
       assert_relativize("http://foo.com/bar/baz", "http://foo.com/", "../")
       assert_relativize("http://foo.com/bar/", "http://foo.com/qux/", "../qux/")
+      assert_relativize("http://foo.com/bar/", "http://foo.com/bar", "../bar")
+      assert_relativize("http://foo.com/bar/baz", "http://foo.com/bar", "../bar")
+      assert_relativize("http://foo.com/bar/baz/", "http://foo.com/bar", "../../bar")
       assert_relativize("http://a/b/c/d;p?q", "http://a/b/", "../")
       assert_relativize("http://a/b/c/d;p?q", "http://a/b/g", "../g")
       assert_relativize("http://a/b/c/d;p?q", "http://a/", "../../")
@@ -793,6 +796,14 @@ describe "URI" do
     it "identical" do
       assert_relativize("http://foo.com/a", "http://foo.com/a", "")
       assert_relativize("http://foo.com/a", "http://FOO.com/a", "")
+    end
+
+    it "query" do
+      assert_relativize("http://foo.com/bar?a=b", "http://foo.com/bar?a=b", "")
+      assert_relativize("http://foo.com/bar?a=b", "http://foo.com/bar?c=d", "?c=d")
+      assert_relativize("http://foo.com/bar?a=b", "http://foo.com/baz?a=b", "baz?a=b")
+      assert_relativize("http://foo.com/bar?a=b", "http://foo.com/bar", "bar")
+      assert_relativize("http://foo.com/bar/?a=b", "http://foo.com/bar/#frag", "./#frag")
     end
 
     it "ignore base path with dot-segments" do
