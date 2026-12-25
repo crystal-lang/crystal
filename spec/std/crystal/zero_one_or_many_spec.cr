@@ -1,5 +1,5 @@
 require "spec"
-require "../../../src/compiler/crystal/zero_one_or_many"
+require "crystal/zero_one_or_many"
 
 describe Crystal::ZeroOneOrMany do
   describe "initialize and size" do
