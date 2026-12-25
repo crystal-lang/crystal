@@ -565,6 +565,18 @@ end
 
   {% for float in floats %}
     struct {{float.id}}
+      {% if compare_versions(Crystal::VERSION, "1.23.0-dev") >= 0 %}
+        # Negates this value's sign.
+        #
+        # Works on signed zeros and not-a-number values as well. The negation of
+        # `0.0` is `-0.0`, and vice versa. The negation of a not-a-number value
+        # is only observable via `#sign_bit`, and preserves all bits other than
+        # the sign bit.
+        @[::Primitive(:unary)]
+        def - : self
+        end
+      {% end %}
+
       {% for num in nums %}
         {% for op, desc in binaries %}
           # Returns the result of {{desc.id}} `self` and *other*.
