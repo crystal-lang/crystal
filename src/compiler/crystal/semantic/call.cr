@@ -13,6 +13,14 @@ class Crystal::Call
   property expanded_macro : Macro?
   property? uses_with_scope = false
 
+  # Typed defs from earlier lookups of this call that can't be cached in their owner,
+  # because they yield to this call's block. A call is looked up again whenever a
+  # hierarchy its receiver or arguments depend on grows (see `HierarchyObserver`),
+  # and reusing them avoids typing every target again each time. Defs whose typing
+  # depends on when they're typed aren't reused, since typing them now could give a
+  # different result (see `Def#depends_on_typing_time?`).
+  @block_def_instances : Hash({DefInstanceContainer, DefInstanceKey}, Def)?
+
   class RetryLookupWithLiterals < ::Exception
     def initialize
       self.callstack = Exception::CallStack.empty
@@ -378,16 +386,6 @@ class Crystal::Call
     matches.each do |match|
       check_visibility match
 
-      yield_vars, block_arg_type = match_block_arg(match)
-      use_cache = !block || match.def.block_arg
-
-      if block && match.def.block_arg
-        if block_arg_type.is_a?(ProcInstanceType)
-          block_type = block_arg_type.return_type
-        end
-        use_cache = false unless block_type
-      end
-
       lookup_self_type = self_type || match.context.instantiated_type
       if self_type
         lookup_arg_types = Array(Type).new(match.arg_types.size + 1)
@@ -399,6 +397,29 @@ class Crystal::Call
       match_owner = match.context.instantiated_type
       def_instance_owner = (self_type || match_owner).as(DefInstanceContainer)
       named_args_types = match.named_arg_types
+
+      # A def that yields to this call's block is typed for this call only, so
+      # it's cached here instead of in its owner. A reused def already matched
+      # the block, and bound its parameters, when it was typed.
+      cache_in_call = block && !match.def.uses_block_arg?
+      if cache_in_call
+        block_def_instance_key = {def_instance_owner, DefInstanceKey.new(match.def.object_id, lookup_arg_types, nil, named_args_types)}
+        cached_def = @block_def_instances.try &.[block_def_instance_key]?
+        if cached_def && !cached_def.depends_on_typing_time?
+          typed_defs << cached_def
+          next
+        end
+      end
+
+      yield_vars, block_arg_type = match_block_arg(match)
+      use_cache = !block || match.def.block_arg
+
+      if block && match.def.block_arg
+        if block_arg_type.is_a?(ProcInstanceType)
+          block_type = block_arg_type.return_type
+        end
+        use_cache = false unless block_type
+      end
 
       def_instance_key = DefInstanceKey.new(match.def.object_id, lookup_arg_types, block_type, named_args_types)
       typed_def = def_instance_owner.lookup_def_instance def_instance_key if use_cache
@@ -441,6 +462,16 @@ class Crystal::Call
               visitor.bind_initialize_instance_vars(owner)
             end
           end
+        end
+
+        # A target that isn't cached in its owner is typed again whenever the def
+        # holding this call is, so that def depends on when it's typed as well
+        if !use_cache && typed_def.depends_on_typing_time?
+          parent_visitor.mark_depends_on_typing_time
+        end
+
+        if block_def_instance_key
+          (@block_def_instances ||= {} of {DefInstanceContainer, DefInstanceKey} => Def)[block_def_instance_key] = typed_def
         end
       end
 
