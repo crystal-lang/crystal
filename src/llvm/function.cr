@@ -53,8 +53,7 @@ struct LLVM::Function
     LibLLVM.add_target_dependent_function_attr self, name, value
   end
 
-  @[Experimental("LLVM attributes do not have a wrapper type yet (#15772)")]
-  def add_attribute_at(index, attribute) : Nil
+  def add_attribute_at(index, attribute : AttributeMethods) : Nil
     LibLLVM.add_attribute_at_index(self, index, attribute)
   end
 
@@ -69,12 +68,22 @@ struct LLVM::Function
     attrs
   end
 
-  @[Experimental("LLVM attributes do not have a wrapper type yet (#15772)")]
-  def attributes_at(index)
+  def attributes_at(index) : Array(AttributeMethods)
     count = LibLLVM.get_attribute_count_at_index(self, index)
-    Array(LibLLVM::AttributeRef).build(count) do |buffer|
-      LibLLVM.get_attributes_at_index(self, index, buffer)
-      count
+
+    attr_refs = Slice(LibLLVM::AttributeRef).new(count, Pointer(Void).null.as(LibLLVM::AttributeRef))
+    LibLLVM.get_attributes_at_index(self, index, attr_refs)
+
+    attr_refs.to_a do |attr|
+      if LibLLVM.is_enum_attribute(attr) != 0
+        EnumAttribute.new(attr).as(AttributeMethods)
+      elsif LibLLVM.is_string_attribute(attr) != 0
+        StringAttribute.new(attr).as(AttributeMethods)
+      elsif LibLLVM.is_type_attribute(attr) != 0
+        TypeAttribute.new(attr).as(AttributeMethods)
+      else
+        raise "Unknown LLVM attribute kind: #{LibLLVM.get_enum_attribute_kind(attr)}"
+      end
     end
   end
 

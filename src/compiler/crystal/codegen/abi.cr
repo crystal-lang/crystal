@@ -108,8 +108,7 @@ abstract class Crystal::ABI
 
     # NOTE: LLVM attributes are interned per context and therefore equality
     # implies pointer identity
-    # TODO: add LLVM attribute wrapper (#15772)
-    getter attr : LibLLVM::AttributeRef?
+    getter attr : LLVM::AttributeMethods?
 
     def self.direct(type, cast = nil, attr = nil)
       new ArgKind::Direct, type, cast, attr
@@ -136,7 +135,7 @@ abstract class Crystal::ABI
 
     def sret? : Bool
       attr = return_type.attr
-      !attr.nil? && LibLLVM.is_string_attribute(attr) == 0 && LLVM::AttributeKind.new(LibLLVM.get_enum_attribute_kind(attr)).struct_ret?
+      attr.is_a?(LLVM::TypeAttribute) && attr.kind.struct_ret?
     end
   end
 end
