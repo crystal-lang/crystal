@@ -13,6 +13,7 @@ module Spec
     getter line : Int32?
     getter slowest : Int32?
     getter? fail_fast = false
+    getter? show_failures_immediately = false
     property? focus = false
     getter? dry_run = false
     getter? list_tags = false
@@ -74,6 +75,9 @@ module Spec
         end
         opts.on("--fail-fast", "abort the run on first failure") do
           @fail_fast = true
+        end
+        opts.on("--show-failures-immediately", "print each failure as soon as it happens") do
+          @show_failures_immediately = true
         end
         opts.on("--location file:line", "run example at line 'line' in file 'file', multiple allowed") do |location|
           if location =~ /\A(.+?)\:(\d+)\Z/
