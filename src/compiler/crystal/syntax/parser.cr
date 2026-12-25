@@ -3284,6 +3284,7 @@ module Crystal
       # cases like: def `, def /, def //
       # that in regular statements states for delimiters
       # here must be treated as method names.
+      check_space_after_def_or_macro_keyword
       name = consume_def_or_macro_name
 
       with_isolated_var_scope do
@@ -3755,6 +3756,7 @@ module Crystal
       # not to calls that might have this def as a macro argument.
       @stop_on_do = false
 
+      check_space_after_def_or_macro_keyword
       consume_def_or_macro_name
 
       receiver = nil
@@ -6562,6 +6564,17 @@ module Crystal
       :OP_LSQUARE_RSQUARE, :OP_LSQUARE_RSQUARE_EQ, :OP_LSQUARE_RSQUARE_QUESTION, :OP_LT_EQ_GT,
       :OP_AMP_PLUS, :OP_AMP_MINUS, :OP_AMP_STAR, :OP_AMP_STAR_STAR,
     ] of Token::Kind
+
+    # Requires the `def` or `macro` keyword (the current token) to be followed
+    # by whitespace, a line continuation or a comment (which includes location
+    # pragmas), so that the name can't be written directly after the keyword,
+    # e.g. `def+(x)` or `macro/(x)`.
+    private def check_space_after_def_or_macro_keyword
+      char = current_char
+      return if char.ascii_whitespace? || char.in?('\\', '#')
+
+      raise "expecting space after '#{@token.value}'", @token.location
+    end
 
     def consume_def_or_macro_name(*, skip_newline : Bool = true)
       # Force lexer return if possible a def or macro name
