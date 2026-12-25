@@ -103,7 +103,7 @@ class Crystal::ABI::X86_64 < Crystal::ABI
   end
 
   def classify(type)
-    words = (size(type) + 7) // 8
+    words = size(type).cdiv(8)
     reg_classes = Array.new(words, RegClass::NoClass)
     if words > 4 || has_misaligned_fields?(type)
       all_mem(reg_classes)
@@ -121,7 +121,7 @@ class Crystal::ABI::X86_64 < Crystal::ABI
     misalign = off % t_align
     if misalign != 0
       i = off // 8
-      e = (off + t_size + 7) // 8
+      e = (off + t_size).cdiv(8)
       while i < e
         unify(cls, ix + i, RegClass::Memory)
         i += 1

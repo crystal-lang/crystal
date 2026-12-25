@@ -40,7 +40,7 @@ abstract class Crystal::ABI
   def size(type : LLVM::Type, pointer_size) : Int32
     case type.kind
     when LLVM::Type::Kind::Integer
-      (type.int_width + 7) // 8
+      type.int_width.cdiv(8)
     when LLVM::Type::Kind::Float
       4
     when LLVM::Type::Kind::Double
@@ -67,13 +67,13 @@ abstract class Crystal::ABI
 
   def align_offset(offset, type) : Int32
     align = align(type)
-    (offset + align - 1) // align * align
+    offset.cdiv(align) * align
   end
 
   def align(type : LLVM::Type, pointer_size) : Int32
     case type.kind
     when LLVM::Type::Kind::Integer
-      (type.int_width + 7) // 8
+      type.int_width.cdiv(8)
     when LLVM::Type::Kind::Float
       4
     when LLVM::Type::Kind::Double

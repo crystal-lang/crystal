@@ -344,6 +344,62 @@ struct Int
     {unsafe_div(other), unsafe_mod(other)}
   end
 
+  # Divides `self` by *other* using ceiling division.
+  #
+  # In ceiling division, given two integers `x` and `y`:
+  #
+  # * `q = x.cdiv(y)` is rounded toward positive infinity
+  # * `r = x - q*y` has the opposite sign of `y`
+  #
+  # For example:
+  #
+  # ```text
+  # |  x |  y |  q |  r |
+  # |----|----|----|----|
+  # |  5 |  3 |  2 | -1 |
+  # | -5 |  3 | -1 | -2 |
+  # |  5 | -3 | -1 |  2 |
+  # | -5 | -3 |  2 |  1 |
+  # ```
+  #
+  # Raises `DivisionByZeroError` if *other* is zero, or `OverflowError` if the
+  # result does not fit into `self`'s type.
+  def cdiv(other : Int) : Int
+    check_division_by_zero other
+
+    {% if @type < Int::Signed %}
+      if self == {{@type}}::MIN
+        if other == -1
+          # -128_i8 // -1 == -128
+          raise OverflowError.new "Overflow: {{@type}}::MIN / -1"
+        elsif other == {{@type}}::MIN.abs_unsigned
+          # -128_i8 // 128 == -1
+          return self.class.new(-1)
+        end
+      end
+
+      if other > {{@type}}::MAX
+        # -128_i8 // 128 == 0
+        # 1_i8 // 128 == 1
+        return self.class.new(self > 0 ? 1 : 0)
+      end
+    {% elsif @type < Int::Unsigned %}
+      if other < 0
+        if self >= other.abs_unsigned
+          # 128_u8 // -128 == -1
+          raise OverflowError.new "Overflow: unsigned / negative"
+        end
+        # 127_u8 // -128 == 0
+        return self.class.new(0)
+      end
+    {% end %}
+
+    div = unsafe_div other
+    mod = unsafe_mod other
+    div &+= 1 if other > 0 ? mod > 0 : mod < 0
+    div
+  end
+
   private def check_division_by_zero(other)
     if other == 0
       raise DivisionByZeroError.new
