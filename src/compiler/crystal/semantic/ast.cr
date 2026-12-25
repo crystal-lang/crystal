@@ -3,6 +3,7 @@ require "../syntax/ast"
 module Crystal
   class ASTNode
     def raise(message, inner = nil, exception_type = Crystal::TypeException)
+      # NOTE: Widening type to reduce code duplication (#18183)
       ::raise exception_type.for_node(self.as(ASTNode), message, inner)
     end
 

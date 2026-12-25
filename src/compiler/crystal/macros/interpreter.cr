@@ -678,8 +678,8 @@ module Crystal
     end
 
     private def interpret_splat(method, location)
-      # Match the argument types of ordinary macro calls. Literal nils would
-      # specialize every receiver's interpret method a second time.
+      # NOTE: Widening type to reduce code duplication (#18183)
+      # Match the argument types of ordinary macro calls.
       named_args = nil.as(Hash(String, ASTNode)?)
       block = nil.as(Block?)
       @last.interpret(method, [] of ASTNode, named_args, block, self, location)

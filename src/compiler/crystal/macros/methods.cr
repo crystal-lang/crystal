@@ -395,8 +395,8 @@ module Crystal
     end
 
     def interpret(method : String, args : Array(ASTNode), named_args : Hash(String, ASTNode)?, block : Crystal::Block?, interpreter : Crystal::MacroInterpreter, name_loc : Location?)
-      # Subclasses call super for common macro methods. Widen the receiver
-      # here so they share this dispatch instead of specializing it per node.
+      # NOTE: Widening type to reduce code duplication (#18183)
+      # Subclasses reach this shared dispatch via `super`.
       self.as(ASTNode).interpret_common(method, args, named_args, block, interpreter, name_loc)
     end
 

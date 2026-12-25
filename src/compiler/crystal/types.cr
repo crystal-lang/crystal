@@ -920,8 +920,7 @@ module Crystal
       defs = (@defs ||= {} of String => Array(DefWithMetadata))
       list = defs[a_def.name] ||= [] of DefWithMetadata
       list.each_with_index do |ex_item, i|
-        # Avoid specializing the entire restriction comparison machinery
-        # for each concrete owner type.
+        # NOTE: Widening type to reduce code duplication (#18183)
         case item.compare_strictness(ex_item, self.as(Type))
         when nil
           # Incompatible defs; do nothing

@@ -37,6 +37,7 @@ module Crystal
     end
 
     def visit_any(node)
+      # NOTE: Widening type to reduce code duplication (#18183)
       emit_node_metadata(node.as(ASTNode))
       true
     end
