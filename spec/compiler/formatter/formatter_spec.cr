@@ -2295,6 +2295,13 @@ describe Crystal::Formatter do
   assert_format "foo.bar(1) # comment\n  .baz"
 
   assert_format "foo[bar.baz]\n  .qux"
+  assert_format "foo(<<-HEREDOC, begin\n  bar\n  HEREDOC\n  1\nend)"
+  assert_format "x = <<-HEREDOC + begin\n  bar\n  HEREDOC\n  1\nend"
+  assert_format "foo(<<-HEREDOC, begin # comment\n  bar\n  HEREDOC\n  1\nend)"
+  assert_format "x = <<-HEREDOC + begin # comment\n  bar\n  HEREDOC\n  1\nend"
+  assert_format "foo(<<-HEREDOC, begin # comment\n  bar\n  HEREDOC\n  # comment\n  1\nend)"
+  assert_format "foo(<<-HEREDOC, <<-HEREDOC2, begin # comment\n  bar\n  HEREDOC\n  baz\n  HEREDOC2\n  1\nend)"
+  assert_format "if 1\n  foo(<<-HEREDOC, begin # comment\n    bar\n    HEREDOC\n    1\n  end)\nend"
 
   assert_format "bla.select(&.all?{ |x| x } )", "bla.select(&.all? { |x| x })"
   assert_format "def foo\n  <<-FOO\n  foo \#{1}\n  FOO\nend"
