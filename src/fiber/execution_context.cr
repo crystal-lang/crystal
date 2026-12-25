@@ -154,7 +154,7 @@ module Fiber::ExecutionContext
     @@default = default_context = Parallel.default(1)
 
     {% if ExecutionContext.has_constant?(:ISOLATE_MAIN_THREAD) %}
-      Fiber.current.execution_context = Isolated.main(default_context)
+      Fiber.current.execution_context = Isolated.main
     {% else %}
       Fiber.current.execution_context = default_context
     {% end %}
