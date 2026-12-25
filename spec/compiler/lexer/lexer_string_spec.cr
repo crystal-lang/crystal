@@ -22,6 +22,17 @@ describe "Lexer string" do
     tester.string_should_end_correctly
   end
 
+  it "tracks columns after an escaped newline" do
+    tester = LexerObjects::Strings.new(Lexer.new("\"a\\\n  b\";"))
+    tester.string_should_start_correctly
+    tester.next_string_token_should_be("a")
+    tester.next_string_token_should_be("b")
+    tester.token_should_be_at(line: 2, column: 3)
+    tester.string_should_end_correctly(false)
+    tester.token_should_be_at(line: 2, column: 4)
+    tester.next_token_should_be_at(line: 2, column: 5)
+  end
+
   it "lexes string with slash" do
     lexer = Lexer.new("\"hello\\\\world\"")
     tester = LexerObjects::Strings.new(lexer)
