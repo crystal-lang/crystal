@@ -19,15 +19,15 @@ on:
 permissions: {}
 
 env:
-  CI_GC_VERSION: "8.2.12"
-  CI_ATOMIC_OPS_VERSION: "7.10.0"
-  CI_PCRE2_VERSION: "10.47"
-  CI_ICONV_VERSION: "1.19"
-  CI_FFI_VERSION: "3.8.0"
-  CI_Z_VERSION: "1.3.2.1"
-  CI_YAML_VERSION: "0.2.5"
-  CI_XML2_VERSION: "2.15.3"
-  CI_SSL_VERSION: "4.0.2"
+  CI_GC_VERSION: "8.2.12"         # https://github.com/bdwgc/bdwgc
+  CI_ATOMIC_OPS_VERSION: "7.10.0" # https://github.com/bdwgc/libatomic_ops
+  CI_PCRE2_VERSION: "10.50"       # https://github.com/PCRE2Project/pcre2
+  CI_ICONV_VERSION: "1.19"        # https://www.gnu.org/software/libiconv/
+  CI_FFI_VERSION: "3.8.3"         # https://github.com/libffi/libffi
+  CI_Z_VERSION: "1.4"             # https://github.com/madler/zlib
+  CI_YAML_VERSION: "0.2.7"        # https://github.com/yaml/libyaml
+  CI_XML2_VERSION: "2.15.4"       # https://gitlab.gnome.org/GNOME/libxml2
+  CI_SSL_VERSION: "4.1.1"         # https://github.com/openssl/openssl
   CI_SSL_MAJOR: "4"
   WIN_ARCH: ${{ inputs.arch == 'aarch64' && 'arm64' || 'x64' }}
 

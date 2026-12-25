@@ -28,7 +28,7 @@ on:
 permissions: {}
 
 env:
-  CI_SSL_VERSION: "4.0.2"
+  CI_SSL_VERSION: "4.1.1" # https://github.com/openssl/openssl
   CI_SSL_MAJOR: "4"
   WIN_ARCH: ${{ inputs.arch == 'aarch64' && 'arm64' || 'x64' }}
 
