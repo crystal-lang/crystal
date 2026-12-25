@@ -581,3 +581,12 @@ end
 describe Playground::Session do
   it { assert_compile %(puts "1") }
 end
+
+describe Playground::FileContentPage do
+  it "renders GitHub Flavored Markdown" do
+    with_tempfile("page.md") do |path|
+      File.write(path, "~~removed~~")
+      Playground::FileContentPage.new(path).content.should contain("<del>removed</del>")
+    end
+  end
+end

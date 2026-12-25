@@ -13,11 +13,7 @@ private def it_renders(context, input, output, file = __FILE__, line = __LINE__)
       generator = Doc::Generator.new(program, [""])
       generator.type(program)
     end
-    options = Markd::Options.new
-    document = Markd::Parser.parse(input, options)
-    renderer = Doc::MarkdDocRenderer.new(c, options)
-
-    renderer.render(document, nil).chomp.should eq(output), file: file, line: line
+    Doc::MarkdDocRenderer.render(c, input).should eq(output), file: file, line: line
   end
 end
 
@@ -324,6 +320,10 @@ describe Doc::MarkdDocRenderer do
       # because LibFoo is undocumented
       assert_code_link(generator.type(program), "LibFoo::BAR", %(<a href="LibFoo.html#BAR">LibFoo::BAR</a>))
     end
+  end
+
+  describe "renders GitHub Flavored Markdown" do
+    it_renders nil, "~~removed~~", "<p><del>removed</del></p>"
   end
 
   describe "renders code blocks" do
