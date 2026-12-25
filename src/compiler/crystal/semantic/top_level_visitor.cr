@@ -1316,8 +1316,9 @@ class Crystal::TopLevelVisitor < Crystal::SemanticVisitor
     scope = lookup_type_def_scope(node, path)
     name = path.names.last
     type = scope.types[name]?
-    if type && node.doc
-      type.doc = node.doc
+    # A `:nodoc:` on any definition of a type hides the type
+    if type && (doc = node.doc) && !type.doc.try(&.lstrip.starts_with?(":nodoc:"))
+      type.doc = doc
     end
     {scope, name, type}
   end
