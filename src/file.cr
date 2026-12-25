@@ -666,12 +666,19 @@ class File < IO::FileDescriptor
   def self.copy(src : String | Path, dst : String | Path) : Nil
     open_internal(src) do |s|
       permissions = s.info.permissions
+      dst_existed = exists?(dst)
       open_internal(dst, "wb", perm: permissions) do |d|
-        # If permissions don't match, we opened a pre-existing file with
-        # different permissions and need to change them explicitly.
+        # Creation mode is masked by umask, and a pre-existing destination keeps
+        # its old permissions, so chmod when the opened file does not match.
+        # Some filesystems ignore the creation mode and refuse chmod; a newly
+        # created destination should still copy successfully in that case.
         # The permission change does not have any effect on the open file descriptor d.
         if d.info.permissions != permissions
-          d.chmod(permissions)
+          begin
+            d.chmod(permissions)
+          rescue ex : File::Error
+            raise ex if dst_existed
+          end
         end
 
         # TODO use sendfile or copy_file_range syscall. See #8926, #8919
