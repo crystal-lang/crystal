@@ -182,8 +182,11 @@ module Spec
 
     def run
       @start_time = Time.instant
+      root_context.defining = true
 
       at_exit do |status|
+        root_context.defining = false
+
         # Do not run specs if the process is exiting on an error
         next unless status == 0
 
