@@ -37,7 +37,7 @@ module Crystal
     end
 
     def visit_any(node)
-      if @emit_doc && (doc = node.doc) && !doc.empty?
+      if @emit_doc && (doc = node.doc) && !doc.empty? && at_line_start?
         doc.each_line(chomp: true) do |line|
           @str << "# "
           @str << line
@@ -51,6 +51,21 @@ module Crystal
         pragmas << Lexer::LocSetPragma.new(filename, loc.line_number, loc.column_number)
       end
 
+      true
+    end
+
+    # A doc comment can only be written where it does not comment out output
+    # already written on the same line: at the start of a line, possibly after
+    # indentation.
+    private def at_line_start? : Bool
+      str = @str
+      return true unless str.is_a?(IO::Memory)
+
+      bytes = str.to_slice
+      bytes[0, Math.min(str.pos, bytes.size)].reverse_each do |byte|
+        return true if byte == '\n'.ord
+        return false unless byte == ' '.ord || byte == '\t'.ord
+      end
       true
     end
 
