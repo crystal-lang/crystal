@@ -1914,6 +1914,16 @@ require "./repl"
         push:       true,
         code:       LibM.exp2_f64(value),
       },
+      libm_fabs_f32: {
+        pop_values: [value : Float32],
+        push:       true,
+        code:       LibM.fabs_f32(value),
+      },
+      libm_fabs_f64: {
+        pop_values: [value : Float64],
+        push:       true,
+        code:       LibM.fabs_f64(value),
+      },
       libm_floor_f32: {
         pop_values: [value : Float32],
         push:       true,
