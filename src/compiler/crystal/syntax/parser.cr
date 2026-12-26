@@ -964,6 +964,10 @@ module Crystal
       @token.value.to_s
     end
 
+    private def implicit_self(location)
+      Var.new("self").at(location).at_end(location)
+    end
+
     def parse_nil?(atomic)
       end_location = token_end_location
       next_token
@@ -4493,26 +4497,26 @@ module Crystal
 
       if @token.type.op_bang?
         # only trigger from `parse_when_expression`
-        obj = Var.new("self").at(location)
+        obj = implicit_self(location)
         return parse_negation_suffix(obj)
       end
 
       case @token.value
       when Keyword::IS_A_QUESTION
-        obj = Var.new("self").at(location)
+        obj = implicit_self(location)
         return parse_is_a(obj)
       when Keyword::AS
-        obj = Var.new("self").at(location)
+        obj = implicit_self(location)
         return parse_as(obj)
       when Keyword::AS_QUESTION
-        obj = Var.new("self").at(location)
+        obj = implicit_self(location)
         return parse_as?(obj)
       when Keyword::RESPONDS_TO_QUESTION
-        obj = Var.new("self").at(location)
+        obj = implicit_self(location)
         return parse_responds_to(obj)
       when Keyword::NIL_QUESTION
         unless @in_macro_expression
-          obj = Var.new("self").at(location)
+          obj = implicit_self(location)
           return parse_nil?(obj)
         end
       else

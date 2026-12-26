@@ -4902,6 +4902,18 @@ module Crystal
       end
     end
 
+    it "sets correct location of implicit `self` in pseudo-method calls" do
+      {"nil?", "is_a?(Foo)", "as(Foo)", "as?(Foo)", "responds_to?(:foo)"}.each do |source|
+        node = Parser.parse(source)
+        obj = case node
+              when IsA, Cast, NilableCast, RespondsTo then node.obj
+              else                                         fail "unexpected node: #{node.class}"
+              end
+        obj.location.should eq(node.location)
+        obj.end_location.should eq(node.location)
+      end
+    end
+
     it "sets correct location of short block" do
       source = "foo &.bar.baz"
       node = Parser.parse(source).as(Call).block.should_not be_nil
