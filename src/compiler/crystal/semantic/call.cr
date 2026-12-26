@@ -821,7 +821,7 @@ class Crystal::Call
       block_arg_type = block_return.capture(parameters, may_inline: may_inline)
     else
       block.accept parent_visitor
-      block_return.check_and_apply_inline
+      block_return.check_inline_return
     end
 
     {yield_vars, block_arg_type}

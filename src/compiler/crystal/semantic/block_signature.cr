@@ -12,11 +12,6 @@ module Crystal
     # type for an alias/typedef, or nil when no return restriction is specified.
     getter output : ASTNode | Type | Nil
 
-    # Initially resolved only for the alias/typedef path, with Void normalized
-    # to Nil. A nil value does not mean there is no return restriction: proc
-    # notation can still specify one in `output`.
-    getter output_type : Type?
-
     # Type lookup is supplied by the call to preserve its exception context.
     # Resolution is match-specific; do not reuse across free-variable contexts.
     def initialize(program, restriction, block, &lookup_type : ASTNode -> Type)
@@ -32,8 +27,7 @@ module Crystal
         @yield_vars = proc_type.arg_types.map_with_index do |input, i|
           Var.new("var#{i}", input.virtual_type)
         end
-        @output = output = proc_type.return_type
-        @output_type = output.void? ? program.nil : output
+        @output = proc_type.return_type
       end
     end
 

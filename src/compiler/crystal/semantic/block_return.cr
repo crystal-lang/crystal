@@ -4,35 +4,39 @@ module Crystal
   # inference rules and are checked separately.
   struct BlockReturn
     @output : ASTNode | Type | Nil
-    @declared_output_type : Type?
 
     def initialize(@call : Call, @block : Block, @match : Match, signature : BlockSignature)
       @output = signature.output
-      @declared_output_type = signature.output_type
     end
 
     # Reuse the implementation, but check its return against every match.
     def capture(parameters : BlockParameters, *, may_inline : Bool) : Type
       fun_args = parameters.proc_args(program)
-      expected_type = resolve_capture_expectation
+      expected_type = expected_capture_return_type
       literal = @block.capture(@call, parameters, fun_args, @output, expected_type, may_inline: may_inline)
       proc_type = if inferred = literal.type?
-                    check_inferred_capture(inferred, fun_args, expected_type)
+                    check_captured_return(inferred, fun_args, expected_type)
                   else
-                    infer_capture_type(fun_args)
+                    fallback_proc_type(fun_args)
                   end
       observe_capture if @output
       proc_type
     end
 
-    private def resolve_capture_expectation
-      output = @output
-      # For `&block : -> U` with a free U, the block's return type determines
-      # U, not the other way around.
-      return @declared_output_type if @match.def.free_var?(output)
-      return @declared_output_type unless output.is_a?(ASTNode) && !output.is_a?(Underscore)
-
-      resolve_expected_type(output)
+    # Only pass a concrete expectation to the proc literal. A nil result doesn't
+    # mean the return is unrestricted: @output may still need checking after
+    # inference. A declared Void, by contrast, means the proc should return Nil.
+    private def expected_capture_return_type
+      case output = @output
+      when Type
+        output.void? ? program.nil : output
+      when Nil, Underscore
+        nil
+      else
+        # For `&block : -> U` with a free U, the block's return type determines
+        # U, not the other way around.
+        resolve_expected_type(output) unless @match.def.free_var?(output)
+      end
     end
 
     # A captured block's return type may bind a free variable. Recalculate the
@@ -42,7 +46,7 @@ module Crystal
       @block.set_enclosing_call(@call)
     end
 
-    def check_and_apply_inline : Nil
+    def check_inline_return : Nil
       output = @output
       # An underscore leaves the inline block's return type unrestricted.
       return unless output && !output.is_a?(Underscore)
@@ -50,7 +54,7 @@ module Crystal
       if block_type = @block.type?
         @block.freeze_type = check_inferred_inline(block_type, output)
       else
-        check_uninferred_inline(output)
+        check_deferred_inline_return(output)
       end
     end
 
@@ -65,7 +69,7 @@ module Crystal
       type.virtual_type
     end
 
-    private def check_inferred_capture(proc_type, fun_args, expected_type)
+    private def check_captured_return(proc_type, fun_args, expected_type)
       block_type = proc_type.as(ProcInstanceType).return_type
       output = @output
       return proc_type unless output
@@ -90,7 +94,7 @@ module Crystal
 
     # The captured proc may not have a type yet. Use the declared return
     # restriction when possible so inference can continue.
-    private def infer_capture_type(fun_args)
+    private def fallback_proc_type(fun_args)
       output = @output
       unless output
         @block.body.type = program.void
@@ -110,7 +114,7 @@ module Crystal
 
     # An inline block without an inferred type can defer return checking
     # only if its return restriction can already be resolved.
-    private def check_uninferred_inline(output)
+    private def check_deferred_inline_return(output)
       unless output.is_a?(ASTNode) && !@match.def.free_var?(output)
         cant_infer_return_type
       end
