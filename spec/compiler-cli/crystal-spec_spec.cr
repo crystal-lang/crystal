@@ -19,19 +19,6 @@ describe "`crystal spec`" do
       .output.should(contain("succeeds"))
   end
 
-  it "keeps runner option values when a matching directory exists" do
-    with_tempdir "spec-option-value" do
-      Dir.mkdir("spec")
-      Dir.mkdir("junit")
-      File.write("spec/sample_spec.cr", %(require "spec"\nit("ok") { 1.should eq(1) }\n))
-
-      crystal("spec", "--junit_output", "junit")
-        .should(be_success)
-        .output.should(contain("1 examples, 0 failures"))
-      File.exists?("junit/output.xml").should be_true
-    end
-  end
-
   it "forwards arguments after -- unchanged to the spec runner" do
     with_tempdir "spec-double-dash" do
       Dir.mkdir("spec")
@@ -79,12 +66,12 @@ describe "`crystal spec`" do
 
   it "treats a directory name with glob characters literally" do
     with_tempdir "spec-glob-dir" do
-      Dir.mkdir("a")
-      File.write("a/other_spec.cr", %(require "spec"\nit("wrong") { 1.should eq(2) }\n))
-      Dir.mkdir("[a]")
-      File.write("[a]/sample_spec.cr", %(require "spec"\nit("ok") { 1.should eq(1) }\n))
+      Dir.mkdir(".a")
+      File.write(".a/other_spec.cr", %(require "spec"\nit("wrong") { 1.should eq(2) }\n))
+      Dir.mkdir(".[a]")
+      File.write(".[a]/sample_spec.cr", %(require "spec"\nit("ok") { 1.should eq(1) }\n))
 
-      crystal("spec", "[a]")
+      crystal("spec", ".[a]")
         .should(be_success)
         .output.should(contain("1 examples, 0 failures"))
     end

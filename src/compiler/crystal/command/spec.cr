@@ -83,12 +83,11 @@ class Crystal::Command
           locations << {file, line}
         else
           if Dir.exists?(filename)
-            escaped = ::Path[filename].to_posix.to_s.gsub(/[*?\[\]{}\\]/) { |char| "\\#{char}" }
-            dir_filenames = Dir["#{escaped}/**/*_spec.cr"]
+            dir_filenames = Dir.cd(filename) { Dir["**/*_spec.cr"] }
             if dir_filenames.empty?
               abort! "'#{filename}' contains no spec files", :USAGE_ERROR
             end
-            target_filenames.concat dir_filenames
+            target_filenames.concat dir_filenames.map { |file| File.join(filename, file) }
           elsif File.file?(filename)
             target_filenames << filename
           else
