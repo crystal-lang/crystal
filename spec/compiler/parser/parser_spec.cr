@@ -4914,6 +4914,13 @@ module Crystal
       end
     end
 
+    it "excludes carriage return from heredoc" do
+      source = "<<-A\r\n  x\r\n  A\r\ny"
+      nodes = Parser.parse(source).as(Expressions).expressions
+      node_source(source, nodes[0]).should eq("<<-A\r\n  x\r\n  A")
+      node_source(source, nodes[1]).should eq("y")
+    end
+
     it "sets correct location of short block" do
       source = "foo &.bar.baz"
       node = Parser.parse(source).as(Call).block.should_not be_nil

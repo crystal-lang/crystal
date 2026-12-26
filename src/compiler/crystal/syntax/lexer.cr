@@ -1629,7 +1629,7 @@ module Crystal
 
         if reached_end &&
            (current_char.in?('\n', '\0') ||
-           (current_char == '\r' && peek_next_char == '\n' && next_char))
+           (current_char == '\r' && peek_next_char == '\n' && next_char_no_column_increment))
           @token.type = :DELIMITER_END
           @token.delimiter_state = delimiter_state.with_heredoc_indent(indent)
           return true
