@@ -638,6 +638,7 @@ module Crystal
     property vars : MetaVars?
     property after_vars : MetaVars?
     property context : Def | NonGenericModuleType | Nil
+    property fun_literal : ASTNode?
     property freeze_type : Type?
     property? visited = false
 

@@ -1,6 +1,4 @@
 class Crystal::Block
-  property fun_literal : ASTNode?
-
   # Reuse a captured implementation, forward an explicit proc argument
   # (`foo &bar`), or construct and visit a proc literal for this block.
   # Return checking is left to the call's match context.
