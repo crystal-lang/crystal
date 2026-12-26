@@ -2680,6 +2680,7 @@ module Crystal
       if @token.type.newline?
         next_token_skip_space_or_newline
         check :OP_RCURLY
+        end_location = token_end_location
         next_token_skip_space
       else
         open("hash literal", location) do

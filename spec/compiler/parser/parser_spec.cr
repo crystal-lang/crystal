@@ -4881,6 +4881,12 @@ module Crystal
       end
     {% end %}
 
+    it "sets correct end location of hash literal with newline after its only entry" do
+      {"{1 => 2\n}", "Foo{1 => 2\n}", "{1 => 2\n} of A => B"}.each do |source|
+        node_source(source, Parser.parse(source).as(HashLiteral)).should eq(source)
+      end
+    end
+
     it "sets correct location of short block" do
       source = "foo &.bar.baz"
       node = Parser.parse(source).as(Call).block.should_not be_nil
