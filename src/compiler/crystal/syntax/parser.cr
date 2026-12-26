@@ -3939,7 +3939,11 @@ module Crystal
           body = (extra_assigns.empty? ? Nop.new : Expressions.new(extra_assigns)).at(@token.location).at_end(end_location)
           next_token_skip_space
         else
+          body_location = @token.location
+          empty_body = end_token?
           body = parse_expressions
+          # As above, the body's location shouldn't come from the assignments
+          body.at(body_location).at_end(end_location) if empty_body
           if extra_assigns.size > 0
             exps = [] of ASTNode
             exps.concat extra_assigns

@@ -4893,6 +4893,15 @@ module Crystal
       body.expressions.map { |node| node_source(source, node) }.should eq(["  a ", "# x\n", "  b\n"])
     end
 
+    it "sets correct location of exception handler with empty body in def with instance variable parameter" do
+      {"ensure; 1; end", "rescue; 1; end", "rescue; 1; else; 2; end"}.each do |handler|
+        source = "def foo(@a); #{handler}"
+        node = Parser.parse(source).as(Def).body.as(ExceptionHandler)
+        node_source(source, node).should eq(handler)
+        node_source(source, node.body).should eq(handler.partition(';')[0])
+      end
+    end
+
     it "sets correct location of short block" do
       source = "foo &.bar.baz"
       node = Parser.parse(source).as(Call).block.should_not be_nil
