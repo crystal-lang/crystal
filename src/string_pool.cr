@@ -119,7 +119,10 @@ class StringPool
   def get(str : UInt8*, len) : String
     hash = hash(str, len)
     get(hash, str, len) do |index|
-      rehash if @size >= @capacity // 4 * 3
+      if @size >= @capacity // 4 * 3
+        rehash
+        index = find_empty_slot(hash)
+      end
       @size += 1
       entry = String.new(str, len)
       @hashes[index] = hash
@@ -163,7 +166,7 @@ class StringPool
     yield index
   end
 
-  private def put_on_rehash(hash : UInt64, entry : String)
+  private def find_empty_slot(hash : UInt64) : UInt64
     mask = (@capacity - 1).to_u64
     index = hash & mask
     next_probe_offset = 1_u64
@@ -171,7 +174,11 @@ class StringPool
       index = (index + next_probe_offset) & mask
       next_probe_offset += 1_u64
     end
+    index
+  end
 
+  private def put_on_rehash(hash : UInt64, entry : String)
+    index = find_empty_slot(hash)
     @hashes[index] = hash
     @values[index] = entry
   end

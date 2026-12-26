@@ -108,4 +108,19 @@ describe StringPool do
     end
     pool.size.should eq(100)
   end
+
+  it "keeps every string reachable and correct after growing several times" do
+    string_pool = StringPool.new
+    list_of_stored_strings = [] of String
+    1000.times do |number|
+      list_of_stored_strings << string_pool.get(number.to_s)
+
+      list_of_stored_strings.each_with_index do |stored_string, number|
+        stored_string.should eq(number.to_s)
+        string_pool.get(number.to_s).should be(stored_string)
+      end
+    end
+
+    string_pool.size.should eq(1_000)
+  end
 end
