@@ -53,4 +53,40 @@ describe "`crystal spec`" do
         .error.should(contain("'empty' contains no spec files"))
     end
   end
+
+  it "keeps bundled runner option values when a matching directory exists" do
+    with_tempdir "spec-bundled-option-value" do
+      Dir.mkdir("spec")
+      Dir.mkdir("passes")
+      File.write("spec/sample_spec.cr", %(require "spec"\nit("passes") { 1.should eq(1) }\nit("other") { 1.should eq(2) }\n))
+
+      crystal("spec", "-pe", "passes")
+        .should(be_success)
+        .output.should(contain("1 examples, 0 failures"))
+    end
+  end
+
+  it "forwards --location=FILE:LINE to the spec runner" do
+    with_tempdir "spec-location-option" do
+      Dir.mkdir("spec")
+      File.write("spec/sample_spec.cr", %(require "spec"\nit("first") { 1.should eq(1) }\nit("second") { 1.should eq(2) }\n))
+
+      crystal("spec", "--location=spec/sample_spec.cr:2")
+        .should(be_success)
+        .output.should(contain("1 examples, 0 failures"))
+    end
+  end
+
+  it "treats a directory name with glob characters literally" do
+    with_tempdir "spec-glob-dir" do
+      Dir.mkdir("a")
+      File.write("a/other_spec.cr", %(require "spec"\nit("wrong") { 1.should eq(2) }\n))
+      Dir.mkdir("[a]")
+      File.write("[a]/sample_spec.cr", %(require "spec"\nit("ok") { 1.should eq(1) }\n))
+
+      crystal("spec", "[a]")
+        .should(be_success)
+        .output.should(contain("1 examples, 0 failures"))
+    end
+  end
 end

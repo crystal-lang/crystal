@@ -50,18 +50,15 @@ class Crystal::Command
     # Assume spec files end with ".cr" and optionally with a colon and a number
     # (for the target line number), or is a directory. Forward runner options and
     # their values unchanged, and keep everything after `--` as runtime options.
-    runtime_handlers = Spec::CLI.new.build_option_parser(without_p: true).@handlers
+    runtime_option_parser = Spec::CLI.new.option_parser
     filenames = [] of String
     runtime_options = [] of String
     index = 0
     while index < before_dash.size
       option = before_dash[index]
-      if spec_option_requires_value?(option, runtime_handlers)
-        runtime_options << option
-        if value = before_dash[index + 1]?
-          runtime_options << value
-          index += 1
-        end
+      if (value = before_dash[index + 1]?) && runtime_option_parser.consumes_next_arg?(option, value)
+        runtime_options << option << value
+        index += 1
       elsif !option.starts_with?('-') && (option.matches?(/\.cr(\:\d+)?\Z/) || Dir.exists?(option))
         filenames << option
       else
@@ -86,7 +83,8 @@ class Crystal::Command
           locations << {file, line}
         else
           if Dir.exists?(filename)
-            dir_filenames = Dir["#{::Path[filename].to_posix}/**/*_spec.cr"]
+            escaped = ::Path[filename].to_posix.to_s.gsub(/[*?\[\]{}\\]/) { |char| "\\#{char}" }
+            dir_filenames = Dir["#{escaped}/**/*_spec.cr"]
             if dir_filenames.empty?
               abort! "'#{filename}' contains no spec files", :USAGE_ERROR
             end
@@ -135,25 +133,5 @@ class Crystal::Command
     compiler.compile sources, output_filename
     report_warnings
     execute output_filename, runtime_options, compiler, error_on_exit: warnings_fail_on_exit?
-  end
-
-  private def spec_option_requires_value?(option : String, handlers : Hash(String, OptionParser::Handler)) : Bool
-    return false unless option.starts_with?('-')
-    if handler = handlers[option]?
-      return handler.value_type.required?
-    end
-
-    if !option.starts_with?("--") && option.size > 2
-      option.each_char_with_index do |char, i|
-        next if i == 0
-        handler = handlers["-#{char}"]?
-        return false unless handler
-        if handler.value_type.required? || handler.value_type.optional?
-          return handler.value_type.required? && i == option.size - 1
-        end
-      end
-    end
-
-    false
   end
 end

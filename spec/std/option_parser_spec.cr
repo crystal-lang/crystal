@@ -892,6 +892,34 @@ describe "OptionParser" do
     bar.should be_false
     args.should eq(%w(file --bar))
   end
+
+  it "checks whether an option consumes the next argument" do
+    parser = OptionParser.new do |opts|
+      opts.on("-v", "--verbose", "") { }
+      opts.on("-e VALUE", "--example=VALUE", "") { }
+      opts.on("-o [VALUE]", "--opt [VALUE]", "") { }
+    end
+
+    parser.consumes_next_arg?("-e", "dir").should be_true
+    parser.consumes_next_arg?("--example", "dir").should be_true
+    parser.consumes_next_arg?("-ve", "dir").should be_true
+    parser.consumes_next_arg?("-edir", "dir").should be_false
+    parser.consumes_next_arg?("-vedir", "dir").should be_false
+    parser.consumes_next_arg?("--example=dir", "dir").should be_false
+    parser.consumes_next_arg?("-v", "dir").should be_false
+    parser.consumes_next_arg?("-o", "dir").should be_true
+    parser.consumes_next_arg?("--opt", "dir").should be_true
+    parser.consumes_next_arg?("-vo", "dir").should be_true
+    parser.consumes_next_arg?("-o", "-v").should be_false
+    parser.consumes_next_arg?("--opt", "--verbose").should be_false
+    parser.consumes_next_arg?("-o", "--unknown").should be_true
+    parser.consumes_next_arg?("--", "dir").should be_false
+
+    parser.gnu_optional_args = true
+    parser.consumes_next_arg?("-o", "dir").should be_false
+    parser.consumes_next_arg?("--opt", "dir").should be_false
+    parser.consumes_next_arg?("-vo", "dir").should be_false
+  end
 end
 
 describe "OptionParser with summary_width and summary_indent" do
