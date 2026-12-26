@@ -4868,6 +4868,59 @@ module Crystal
       node_source(source, call.args.first).should eq("x")
     end
 
+    {% for prefix in %w(%w %W %i) %}
+      it "sets correct locations after whitespace followed by a newline in {{ prefix.id }}()" do
+        {" \n", " \r\n", "\n", "\r\n", " \n \n"}.each do |separator|
+          source = "{{ prefix.id }}(a#{separator}b); y"
+          nodes = Parser.parse(source).as(Expressions).expressions
+          node_source(source, nodes[0]).should eq("{{ prefix.id }}(a#{separator}b)")
+          node_source(source, nodes[0].as(ArrayLiteral).elements[0]).should eq("a")
+          node_source(source, nodes[0].as(ArrayLiteral).elements[1]).should eq("b")
+          node_source(source, nodes[1]).should eq("y")
+        end
+      end
+    {% end %}
+
+    it "sets correct end location of hash literal with newline after its only entry" do
+      {"{1 => 2\n}", "Foo{1 => 2\n}", "{1 => 2\n} of A => B"}.each do |source|
+        node_source(source, Parser.parse(source).as(HashLiteral)).should eq(source)
+      end
+    end
+
+    it "sets correct location of comments in macro body" do
+      source = "macro foo\n  a # x\n  b\nend"
+      body = Parser.parse(source).as(Macro).body.as(Expressions)
+      body.expressions.map { |node| node_source(source, node) }.should eq(["  a ", "# x\n", "  b\n"])
+    end
+
+    it "sets correct location of exception handler with empty body in def with instance variable parameter" do
+      {"ensure; 1; end", "rescue; 1; end", "rescue; 1; else; 2; end"}.each do |handler|
+        source = "def foo(@a); #{handler}"
+        node = Parser.parse(source).as(Def).body.as(ExceptionHandler)
+        node_source(source, node).should eq(handler)
+        node_source(source, node.body).should eq(handler.partition(';')[0])
+      end
+    end
+
+    it "sets correct location of implicit `self` in pseudo-method calls" do
+      {"nil?", "is_a?(Foo)", "as(Foo)", "as?(Foo)", "responds_to?(:foo)"}.each do |source|
+        node = Parser.parse(source)
+        obj = case node
+              when IsA, Cast, NilableCast, RespondsTo then node.obj
+              else                                         fail "unexpected node: #{node.class}"
+              end
+        obj.location.should eq(node.location)
+        obj.end_location.should eq(node.location)
+      end
+    end
+
+    it "excludes carriage return from heredoc" do
+      source = "<<-A\r\n  x\r\n  A\r\ny"
+      nodes = Parser.parse(source).as(Expressions).expressions
+      node_source(source, nodes[0]).should eq("<<-A\r\n  x\r\n  A")
+      node_source(source, nodes[1]).should eq("y")
+    end
+
     it "sets correct location of short block" do
       source = "foo &.bar.baz"
       node = Parser.parse(source).as(Call).block.should_not be_nil
