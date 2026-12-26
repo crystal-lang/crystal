@@ -112,6 +112,37 @@ describe UDPSocket, tags: "network" do
       server.try &.close
     end
 
+    {% unless flag?(:win32) || flag?(:wasi) %}
+      it "can wait again after an error was reported by the peer" do
+        server = UDPSocket.new(family)
+        server.bind(address, 0)
+        server_address = server.local_address
+        server.close
+
+        client = UDPSocket.new(family)
+        client.connect(server_address)
+
+        # send while `#receive` is waiting; the datagram is answered by an ICMP
+        # message (port unreachable)
+        client.read_timeout = 5.seconds
+        spawn { client.send("ping") }
+        expect_raises(IO::Error, "Connection refused") { client.receive }
+
+        # the error was consumed, so there's nothing to receive anymore
+        client.read_timeout = 20.milliseconds
+        expect_raises(IO::TimeoutError) { client.receive }
+
+        server = UDPSocket.new(family)
+        server.bind(server_address)
+        spawn { server.send("pong", to: client.local_address) }
+        client.read_timeout = 5.seconds
+        client.receive.should eq({"pong", server_address})
+      ensure
+        client.try &.close
+        server.try &.close
+      end
+    {% end %}
+
     if {{ flag?(:darwin) || flag?(:wasi) }}
       # Darwin is failing to join IPv6 multicast groups on older versions.
       # However this is known to work on macOS Mojave with Darwin 18.2.0.
