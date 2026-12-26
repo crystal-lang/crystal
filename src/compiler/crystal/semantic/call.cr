@@ -376,13 +376,14 @@ class Crystal::Call
     matches.each &.remove_literals if with_autocast
 
     block = @block
+    may_inline = !block.nil? && matches.size > 1 && matches.any? { |candidate| !candidate.def.uses_block_arg? }
 
     typed_defs = Array(Def).new(matches.size)
 
     matches.each do |match|
       check_visibility match
 
-      yield_vars, block_arg_type = match_block_arg(match)
+      yield_vars, block_arg_type = match_block_arg(match, may_inline: may_inline)
       use_cache = !block || match.def.block_arg
 
       if block && match.def.block_arg
@@ -800,7 +801,7 @@ class Crystal::Call
   end
 
   # Match the given block with the given block argument specification (&block : A, B, C -> D)
-  def match_block_arg(match)
+  def match_block_arg(match, *, may_inline = false)
     block_arg = match.def.block_arg
     return nil, nil unless block_arg
     return nil, nil unless match.def.block_arity || match.def.uses_block_arg?
@@ -817,7 +818,7 @@ class Crystal::Call
     block_return = BlockReturn.new(self, block, match, signature)
 
     if match.def.uses_block_arg?
-      block_arg_type = block_return.capture(parameters)
+      block_arg_type = block_return.capture(parameters, may_inline: may_inline)
     else
       block.accept parent_visitor
       block_return.check_and_apply_inline
