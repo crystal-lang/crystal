@@ -27,6 +27,8 @@ module Crystal
 
     private def resolve_capture_expectation
       output = @output
+      # For `&block : -> U` with a free U, the block's return type determines
+      # U, not the other way around.
       return @declared_output_type if @match.def.free_var?(output)
       return @declared_output_type unless output.is_a?(ASTNode) && !output.is_a?(Underscore)
 

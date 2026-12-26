@@ -1,6 +1,7 @@
 class Crystal::Block
-  # Reuse a captured implementation, forward an explicit proc argument
-  # (`foo &bar`), or construct and visit a proc literal for this block.
+  # Capture this block once, even when several overloads match. For `foo &bar`,
+  # check `bar` against the block signature and reuse it directly. Otherwise,
+  # turn the block into a ProcLiteral and infer its type.
   # Return checking is left to the call's match context.
   def capture(call, parameters, fun_args, output, output_type) : ASTNode
     if fun_literal = self.fun_literal

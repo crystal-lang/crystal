@@ -51,6 +51,8 @@ module Crystal
       end
     end
 
+    # A block like `|x, y|` can unpack a single tuple. The proc still takes
+    # one argument, so we unpack it inside the proc body.
     def proc_args(program) : Array(Arg)
       if yield_vars = @yield_vars
         if @unpack_type
