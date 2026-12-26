@@ -69,6 +69,16 @@ class Crystal::EventLoop::Epoll < Crystal::EventLoop::Polling
     Crystal.trace :evloop, "event", fd: io.fd, io: io.as(Void*), type: io.class.name, events: events
 
     io.__poll_descriptor do |pd|
+      # The pending error of a socket is cleared once a system call returned it.
+      # Without hangup, for example after an ICMP error for a datagram, the
+      # socket still works, so it isn't ready forever.
+      error_only = (events & (LibC::EPOLLERR | LibC::EPOLLHUP | LibC::EPOLLRDHUP)) == LibC::EPOLLERR
+      if error_only && !io.is_a?(::IO::FileDescriptor)
+        pd.value.@reader.ready_one { |event| unsafe_resume_io(event) { |fiber| yield fiber } }
+        pd.value.@writer.ready_one { |event| unsafe_resume_io(event) { |fiber| yield fiber } }
+        return
+      end
+
       if (events & (LibC::EPOLLERR | LibC::EPOLLHUP)) != 0
         pd.value.@reader.ready_all { |event| unsafe_resume_io(event) { |fiber| yield fiber } }
         pd.value.@writer.ready_all { |event| unsafe_resume_io(event) { |fiber| yield fiber } }
