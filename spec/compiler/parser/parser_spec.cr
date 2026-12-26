@@ -4887,6 +4887,12 @@ module Crystal
       end
     end
 
+    it "sets correct location of comments in macro body" do
+      source = "macro foo\n  a # x\n  b\nend"
+      body = Parser.parse(source).as(Macro).body.as(Expressions)
+      body.expressions.map { |node| node_source(source, node) }.should eq(["  a ", "# x\n", "  b\n"])
+    end
+
     it "sets correct location of short block" do
       source = "foo &.bar.baz"
       node = Parser.parse(source).as(Call).block.should_not be_nil

@@ -1769,8 +1769,6 @@ module Crystal
             whitespace = true
             next_char
             incr_line_number
-            @token.line_number = @line_number
-            @token.column_number = @column_number
             break
           when '{'
             break
