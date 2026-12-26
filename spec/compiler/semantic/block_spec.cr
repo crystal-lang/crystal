@@ -693,8 +693,9 @@ describe "Block inference" do
       CRYSTAL
 
     call = result.node.as(Expressions).last.as(Call)
-    call.target_defs.not_nil!.size.should eq(2)
-    call.block.not_nil!.args.first.type.should eq(result.program.union_of(result.program.int32, result.program.char))
+    call.target_defs.should_not(be_nil).size.should eq(2)
+    block = call.block.should_not be_nil
+    block.args.first.type.should eq(result.program.union_of(result.program.int32, result.program.char))
   end
 
   it "resolves splatted block signatures for independent generic calls" do

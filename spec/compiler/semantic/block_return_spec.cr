@@ -30,7 +30,7 @@ describe "Block return checking" do
       CRYSTAL
 
     call = result.node.as(Expressions).last.as(Call)
-    block = call.block.not_nil!
+    block = call.block.should_not be_nil
     literal = block.fun_literal.as(ProcLiteral)
     call.type.should eq(result.program.int32.metaclass)
 
@@ -48,8 +48,8 @@ describe "Block return checking" do
   it "checks a reused implementation against each match's bound return expectation" do
     call, a_def = capture_for_rematching(free_vars: ["Expected"])
     program = call.program
-    block = call.block.not_nil!
-    literal = block.fun_literal.not_nil!
+    block = call.block.should_not be_nil
+    literal = block.fun_literal.should_not be_nil
 
     # The same syntax and implementation must not reuse a previous context's
     # acceptance decision, nor let a rejected context poison a later match.
@@ -72,8 +72,8 @@ describe "Block return checking" do
   it "passes differing resolved expectations through reuse and return application" do
     call, a_def = capture_for_rematching
     program = call.program
-    block = call.block.not_nil!
-    literal = block.fun_literal.not_nil!
+    block = call.block.should_not be_nil
+    literal = block.fun_literal.should_not be_nil
 
     # Expected is supplied by the lookup context, not a method free variable:
     # each match must resolve and apply its own non-nil expected return type.
@@ -98,7 +98,7 @@ describe "Block return checking" do
       CRYSTAL
 
     call = result.node.as(Expressions).last.as(Call)
-    block = call.block.not_nil!
+    block = call.block.should_not be_nil
     block.type.should eq(result.program.int32)
     block.freeze_type.should eq(result.program.int32)
     block.enclosing_call.should be(call)
@@ -114,7 +114,7 @@ describe "Block return checking" do
       CRYSTAL
 
     call = result.node.as(Expressions).last.as(Call)
-    block = call.block.not_nil!
+    block = call.block.should_not be_nil
     block.type.should eq(result.program.int32)
     block.freeze_type.should eq(result.program.int32)
     block.enclosing_call.should be_nil
@@ -130,8 +130,9 @@ describe "Block return checking" do
       CRYSTAL
 
     call = result.node.as(Expressions).last.as(Call)
-    block = call.block.not_nil!
+    block = call.block.should_not be_nil
     block.enclosing_call.should be_nil
-    block.fun_literal.not_nil!.type.as(ProcInstanceType).return_type.should eq(result.program.nil)
+    literal = block.fun_literal.should_not be_nil
+    literal.type.as(ProcInstanceType).return_type.should eq(result.program.nil)
   end
 end

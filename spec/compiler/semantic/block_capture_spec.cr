@@ -14,7 +14,7 @@ describe "Block capture" do
       CRYSTAL
 
     call = result.node.as(Expressions).last.as(Call)
-    block = call.block.not_nil!
+    block = call.block.should_not be_nil
     literal = block.fun_literal.as(ProcLiteral)
     body = literal.def.body.as(Expressions)
     expressions = body.expressions.dup
@@ -53,6 +53,8 @@ describe "Block capture" do
       CRYSTAL
 
     call = result.node.as(Expressions).last.as(Call)
-    call.block.not_nil!.fun_literal.should be(call.block_arg.not_nil!)
+    block = call.block.should_not be_nil
+    block_arg = call.block_arg.should_not be_nil
+    block.fun_literal.should be(block_arg)
   end
 end
