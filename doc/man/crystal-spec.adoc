@@ -11,7 +11,7 @@ crystal-spec - Compile and run Crystal spec files
 
 == Synopsis
 
-*crystal spec* [options] [files]
+*crystal spec* [options] [files] [-- runtime_options]
 
 == Options
 

@@ -12,4 +12,45 @@ describe "`crystal spec`" do
     crystal("spec", fixture_path("hello-world_spec.cr"))
       .should(be_success)
   end
+
+  it "runs a spec file given after a runner option" do
+    crystal("spec", "-v", fixture_path("hello-world_spec.cr"))
+      .should(be_success)
+      .output.should(contain("succeeds"))
+  end
+
+  it "keeps runner option values when a matching directory exists" do
+    with_tempdir "spec-option-value" do
+      Dir.mkdir("spec")
+      Dir.mkdir("junit")
+      File.write("spec/sample_spec.cr", %(require "spec"\nit("ok") { 1.should eq(1) }\n))
+
+      crystal("spec", "--junit_output", "junit")
+        .should(be_success)
+        .output.should(contain("1 examples, 0 failures"))
+      File.exists?("junit/output.xml").should be_true
+    end
+  end
+
+  it "forwards arguments after -- unchanged to the spec runner" do
+    with_tempdir "spec-double-dash" do
+      Dir.mkdir("spec")
+      Dir.mkdir("extra")
+      File.write("spec/argv_spec.cr", %(puts ARGV.join(" ")\n))
+
+      crystal("spec", "--", "-p", "extra", "nonexistent.cr")
+        .should(be_success)
+        .output.should(contain("-p extra nonexistent.cr"))
+    end
+  end
+
+  it "errors when a given directory contains no spec files" do
+    with_tempdir "spec-empty-dir" do
+      Dir.mkdir("empty")
+
+      crystal("spec", "empty")
+        .should(be_failure(1))
+        .error.should(contain("'empty' contains no spec files"))
+    end
+  end
 end
