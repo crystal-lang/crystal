@@ -27,7 +27,7 @@ private def assert_tz_raises(str, *, file = __FILE__, line = __LINE__)
   end
 end
 
-{% if flag?(:unix) && !flag?(:android) %}
+{% if flag?(:unix) && !flag?(:android) && !flag?(:wasi) %}
   # Yields the path of a symlink to *target*, to use in place of `/etc/localtime`.
   private def with_localtime(target : String, &)
     with_tempfile("localtime") do |path|
@@ -377,7 +377,7 @@ class Time::Location
         end
       end
 
-      {% if flag?(:unix) && !flag?(:android) %}
+      {% if flag?(:unix) && !flag?(:android) && !flag?(:wasi) %}
         context "with a symlink for /etc/localtime" do
           it "derives the location name from the link target" do
             with_localtime("/usr/share/zoneinfo/Europe/Berlin") do |path|
