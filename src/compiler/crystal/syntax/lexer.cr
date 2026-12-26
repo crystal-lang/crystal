@@ -1571,7 +1571,8 @@ module Crystal
           if char.ascii_whitespace?
             while char.ascii_whitespace?
               handle_slash_r_slash_n_or_slash_n
-              incr_line_number if char == '\n'
+              # `next_char` below increments the column number
+              incr_line_number 0 if current_char == '\n'
               char = next_char
             end
 

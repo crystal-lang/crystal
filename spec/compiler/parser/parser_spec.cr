@@ -4868,6 +4868,19 @@ module Crystal
       node_source(source, call.args.first).should eq("x")
     end
 
+    {% for prefix in %w(%w %W %i) %}
+      it "sets correct locations after whitespace followed by a newline in {{ prefix.id }}()" do
+        {" \n", " \r\n", "\n", "\r\n", " \n \n"}.each do |separator|
+          source = "{{ prefix.id }}(a#{separator}b); y"
+          nodes = Parser.parse(source).as(Expressions).expressions
+          node_source(source, nodes[0]).should eq("{{ prefix.id }}(a#{separator}b)")
+          node_source(source, nodes[0].as(ArrayLiteral).elements[0]).should eq("a")
+          node_source(source, nodes[0].as(ArrayLiteral).elements[1]).should eq("b")
+          node_source(source, nodes[1]).should eq("y")
+        end
+      end
+    {% end %}
+
     it "sets correct location of short block" do
       source = "foo &.bar.baz"
       node = Parser.parse(source).as(Call).block.should_not be_nil
