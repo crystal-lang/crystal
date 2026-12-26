@@ -64,6 +64,27 @@ describe "`crystal spec`" do
     end
   end
 
+  {% unless flag?(:win32) %}
+    it "errors when a given directory cannot be read" do
+      pending! "Spec cannot run as superuser" if LibC.getuid == 0
+
+      with_tempdir "spec-unreadable-dir" do
+        {0o111, 0o444}.each do |mode|
+          Dir.mkdir("locked")
+          File.write("locked/sample_spec.cr", "")
+          File.chmod("locked", mode)
+
+          crystal("spec", "locked")
+            .should(be_failure(1))
+            .error.should(match(/Error: .*directory: .locked.: Permission denied\n\z/))
+        ensure
+          File.chmod("locked", 0o755)
+          FileUtils.rm_r("locked")
+        end
+      end
+    end
+  {% end %}
+
   it "treats a directory name with glob characters literally" do
     with_tempdir "spec-glob-dir" do
       Dir.mkdir(".a")

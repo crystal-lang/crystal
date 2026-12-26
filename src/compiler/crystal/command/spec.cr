@@ -83,7 +83,12 @@ class Crystal::Command
           locations << {file, line}
         else
           if Dir.exists?(filename)
-            dir_filenames = Dir.cd(filename) { Dir["**/*_spec.cr"] }
+            begin
+              Dir.open(filename) { } # `Dir.[]` skips a directory it cannot read
+              dir_filenames = Dir.cd(filename) { Dir["**/*_spec.cr"] }
+            rescue ex : File::Error
+              abort! ex.message, :USAGE_ERROR
+            end
             if dir_filenames.empty?
               abort! "'#{filename}' contains no spec files", :USAGE_ERROR
             end
