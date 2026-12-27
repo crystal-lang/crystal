@@ -666,7 +666,7 @@ class File < IO::FileDescriptor
   def self.copy(src : String | Path, dst : String | Path) : Nil
     open_internal(src) do |s|
       permissions = s.info.permissions
-      dst_existed = exists?(dst)
+      dst_existed = exists?(dst, follow_symlinks: false)
       open_internal(dst, "wb", perm: permissions) do |d|
         # Creation mode is masked by umask, and a pre-existing destination keeps
         # its old permissions, so chmod when the opened file does not match.
