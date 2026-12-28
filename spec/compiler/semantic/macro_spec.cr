@@ -546,7 +546,7 @@ describe "Semantic: macro" do
   it "doesn't affect self restrictions outside the macro def being instantiated in subtypes" do
     assert_type(<<-CRYSTAL) { union_of int32, bool }
       class Foo
-        def foo(other) : Bool
+        def foo(other)
           {% @type %}
           false
         end

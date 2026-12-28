@@ -628,7 +628,9 @@ module Crystal
 
           # If the current call targets a method that raises, the method
           # where the call happens also raises.
-          current_def.raises = true if current_def && target_def.raises?
+          if current_def && (target_def.raises? || node.declared_return_type_broken_by(target_def))
+            current_def.raises = true
+          end
         end
 
         @visiting.pop if current_def

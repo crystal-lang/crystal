@@ -431,9 +431,14 @@ class Crystal::CodeGenVisitor
           else
             call.set_type(a_def.type)
           end
-          accept call
 
-          phi.add @last, call.type
+          if declared_type = node.declared_return_type_broken_by(a_def)
+            codegen_call_with_declared_return_type(node, call, declared_type, phi)
+          else
+            accept call
+            phi.add @last, call.type
+          end
+
           position_at_end next_def_label
         end
         unreachable
@@ -441,6 +446,31 @@ class Crystal::CodeGenVisitor
     end
 
     @needs_value = old_needs_value
+  end
+
+  # Invokes an override that doesn't return what the overridden method declares: the value
+  # is cast to the declared type, which raises if it's not of that type.
+  private def codegen_call_with_declared_return_type(node, call, declared_type, phi)
+    if declared_type.nil_type?
+      accept call
+      phi.add llvm_nil, declared_type
+      return
+    end
+
+    call_type = call.type
+    if break_type = node.block.try &.break.type?
+      declared_type = @program.type_merge([declared_type, break_type] of Type).not_nil!
+    end
+
+    if resulting_type = call_type.filter_by(declared_type)
+      cast = Cast.new(call, TypeNode.new(declared_type)).at(node)
+      cast.type = resulting_type
+      request_value(cast)
+      phi.add @last, resulting_type
+    else
+      request_value(call)
+      codegen_raise_cast_failed(@last, type_id(@last, call_type), call_type, declared_type, node)
+    end
   end
 
   def codegen_call(node, target_def, self_type, call_args)

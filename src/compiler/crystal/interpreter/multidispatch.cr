@@ -225,7 +225,7 @@ module Crystal::Repl::Multidispatch
         end
       end
 
-      exps = call
+      exps = with_declared_return_type(context, node, call, target_def)
 
       special_vars = target_def.special_vars
       if special_vars
@@ -239,7 +239,7 @@ module Crystal::Repl::Multidispatch
         all_special_vars ||= Set(String).new
         all_special_vars.concat(special_vars)
 
-        assign = Assign.new(Var.new(".value"), call)
+        assign = Assign.new(Var.new(".value"), exps)
         expressions = [assign] of ASTNode
         special_vars.each do |special_var|
           expressions << Assign.new(Var.new(special_var), Var.new(special_var))
@@ -311,6 +311,21 @@ module Crystal::Repl::Multidispatch
     a_def.body = context.program.cleanup(a_def.body, inside_def: true)
 
     a_def
+  end
+
+  # Checks that the value of an override is what the overridden method declares.
+  # See `CodeGenVisitor#codegen_call_with_declared_return_type`.
+  private def self.with_declared_return_type(context, node, call, target_def) : ASTNode
+    declared_type = node.declared_return_type_broken_by(target_def)
+    return call unless declared_type
+    return Expressions.new([call, NilLiteral.new] of ASTNode) if declared_type.nil_type?
+    return Cast.new(call, TypeNode.new(declared_type)).at(node) if target_def.type.filter_by(declared_type)
+
+    message = "Cast from #{target_def.type} to #{declared_type.devirtualize} failed, at #{node.location}"
+    error = Call.new(Path.global("TypeCastError"), "new", StringLiteral.new(message))
+    raise_call = Call.new(nil, "raise", [error] of ASTNode, global: true).at(node)
+    context.program.visit_main(raise_call, process_finished_hooks: true)
+    Expressions.new([call, raise_call] of ASTNode)
   end
 
   private def self.add_arg_condition(arg, target_def_arg, i, condition)

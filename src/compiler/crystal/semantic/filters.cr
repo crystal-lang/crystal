@@ -93,6 +93,29 @@ module Crystal
     end
   end
 
+  # Filters the return type of a method to the one that the method it overrides declares.
+  #
+  # If the types have nothing in common this is `NoReturn`, because the call always raises.
+  class DeclaredReturnTypeFilter < TypeFilter
+    def initialize(@declared_type : Type)
+    end
+
+    def apply(other)
+      return other if other.nil? || other.no_return? || other.implements?(@declared_type)
+      return @declared_type if @declared_type.nil_type?
+
+      other.filter_by(@declared_type) || @declared_type.program.no_return
+    end
+
+    def ==(other : self)
+      @declared_type == other.@declared_type
+    end
+
+    def to_s(io : IO) : Nil
+      io << "declared(" << @declared_type << ')'
+    end
+  end
+
   class AndTypeFilter < TypeFilter
     def depends_on_hierarchy?
       @filter1.depends_on_hierarchy? || @filter2.depends_on_hierarchy?

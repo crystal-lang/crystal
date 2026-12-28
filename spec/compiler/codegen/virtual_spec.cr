@@ -747,4 +747,79 @@ describe "Code gen: virtual type" do
       Moo.new(klass).foo.x
       CRYSTAL
   end
+
+  describe "override that doesn't return what the overridden method declares" do
+    it "raises if the value isn't of the declared type" do
+      run(<<-CRYSTAL).to_i.should eq(203)
+        require "prelude"
+
+        class Foo
+          def foo(x) : Int32
+            x
+          end
+        end
+
+        class Bar < Foo
+          def foo(x)
+            x > 0 ? x + 1 : nil
+          end
+        end
+
+        class Baz < Foo
+          def foo(x)
+            "a"
+          end
+        end
+
+        def call(foo : Foo, x)
+          foo.foo(x)
+        rescue TypeCastError
+          100
+        end
+
+        call(Foo.new.as(Foo), 1) + call(Bar.new.as(Foo), 1) + call(Bar.new.as(Foo), 0) + call(Baz.new.as(Foo), 1)
+        CRYSTAL
+    end
+
+    it "discards the value if the declared type is Nil" do
+      run(<<-CRYSTAL).to_i.should eq(1)
+        require "prelude"
+
+        class Foo
+          def foo : Nil
+          end
+        end
+
+        class Bar < Foo
+          def foo
+            1
+          end
+        end
+
+        Bar.new.as(Foo).foo.nil? ? 1 : 2
+        CRYSTAL
+    end
+
+    it "can break from the block" do
+      run(<<-CRYSTAL).to_i.should eq(6)
+        require "prelude"
+
+        class Foo
+          def foo(&) : Int32
+            yield
+          end
+        end
+
+        class Bar < Foo
+          def foo(&)
+            yield
+            "a"
+          end
+        end
+
+        x = Bar.new.as(Foo).foo { break "broken" }
+        x.is_a?(String) ? x.bytesize : 0
+        CRYSTAL
+    end
+  end
 end
