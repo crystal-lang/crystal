@@ -396,6 +396,23 @@ struct Set(T)
     array
   end
 
+  # Optimized version of `Enumerable#join` that performs better when all of the
+  # elements in this set are strings: `Indexable#join` computes the total
+  # bytesize upfront, which avoids reallocations while building the string.
+  def join(separator : String | Char | Number = "") : String
+    {% if T == String %}
+      to_a.join(separator)
+    {% elsif String < T %}
+      if all?(String)
+        to_a.join(separator)
+      else
+        super(separator)
+      end
+    {% else %}
+      super(separator)
+    {% end %}
+  end
+
   # Alias of `#to_s`.
   def inspect(io : IO) : Nil
     to_s(io)
