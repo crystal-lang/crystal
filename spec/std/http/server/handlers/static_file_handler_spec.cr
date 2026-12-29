@@ -35,6 +35,21 @@ describe HTTP::StaticFileHandler do
     File.delete(Path[datapath("static_file_handler"), Path.posix("back\\slash.txt")])
   end
 
+  it "does not send a body for HEAD requests" do
+    response = handle HTTP::Request.new("HEAD", "/test.txt"), ignore_body: true
+    response.status_code.should eq(200)
+    response.headers["Content-Length"].should eq(file_text.bytesize.to_s)
+    response.body.should eq("")
+
+    io = IO::Memory.new
+    request = HTTP::Request.new("HEAD", "/test.txt")
+    server_response = HTTP::Server::Response.new(io)
+    context = HTTP::Server::Context.new(request, server_response)
+    HTTP::StaticFileHandler.new(datapath("static_file_handler")).call(context)
+    server_response.close
+    io.to_s.should_not contain(file_text)
+  end
+
   it "adds Etag header" do
     response = handle HTTP::Request.new("GET", "/test.txt")
     response.headers["Etag"].should match(/W\/"\d+"$/)
