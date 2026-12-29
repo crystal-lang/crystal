@@ -662,7 +662,7 @@ describe "Code gen: module" do
       Foo.foo
       CRYSTAL
 
-    mod.to_s.should_not contain("Foo:Module:type_id")
+    mod.globals["Foo:Module:type_id"]?.should be_nil
   end
 
   it "does not request self on class method even with self as receiver, uninstantiated generic" do
@@ -679,6 +679,6 @@ describe "Code gen: module" do
       Foo.foo
       CRYSTAL
 
-    mod.to_s.should_not contain("Foo(T):Module:type_id")
+    mod.globals["Foo(T):Module:type_id"]?.should be_nil
   end
 end
