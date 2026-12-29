@@ -653,7 +653,9 @@ module Indexable(T)
   # :nodoc:
   #
   # Joins the elements of *collection*, which must not be empty, must contain
-  # only strings, and must be safe to iterate more than once.
+  # only strings, and must have a fixed size. It is iterated twice (to compute
+  # the bytesize, then to copy the elements), and both iterations must yield the
+  # same elements.
   def self.join_strings(collection, separator) : String
     separator = separator.to_s
 
