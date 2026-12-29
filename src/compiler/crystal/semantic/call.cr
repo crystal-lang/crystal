@@ -1,6 +1,10 @@
 require "../syntax/ast"
 require "../types"
 require "./type_lookup"
+require "./block_signature"
+require "./block_parameters"
+require "./block"
+require "./block_return"
 
 class Crystal::Call
   include HierarchyObserver
@@ -801,318 +805,31 @@ class Crystal::Call
     return nil, nil unless block_arg
     return nil, nil unless match.def.block_arity || match.def.uses_block_arg?
 
-    yield_vars = nil
-    block_arg_type = nil
-
     block = @block.not_nil!
 
-    block_arg_restriction = block_arg.restriction
-
-    # If the block spec is &block : A, B, C -> D, we solve the argument types
-    if block_arg_restriction.is_a?(ProcNotation)
-      # If there are input types, solve them and creating the yield vars
-      if inputs = block_arg_restriction.inputs
-        yield_types = Array(Type).new(inputs.size + 1)
-        inputs.each do |input|
-          if input.is_a?(Splat)
-            tuple_type = lookup_node_type(match.context, input.exp)
-            unless tuple_type.is_a?(TupleInstanceType)
-              input.raise "expected type to be a tuple type, not #{tuple_type}"
-            end
-            tuple_type.tuple_types.each do |arg_type|
-              MainVisitor.check_type_allowed_as_proc_argument(input, arg_type)
-              yield_types << arg_type.virtual_type
-            end
-          else
-            arg_type = lookup_node_type(match.context, input)
-            MainVisitor.check_type_allowed_as_proc_argument(input, arg_type)
-            yield_types << arg_type.virtual_type
-          end
-        end
-
-        if splat_index = block.splat_index
-          if yield_types.size < block.args.size - 1
-            block.raise "too many block parameters (given #{block.args.size - 1}+, expected maximum #{yield_types.size})"
-          end
-          splat_range = (splat_index..splat_index - block.args.size)
-          yield_types[splat_range] = program.tuple_of(yield_types[splat_range])
-        end
-
-        yield_vars = yield_types.map_with_index { |type, i| Var.new("var#{i}", type) }
-      end
-      output = block_arg_restriction.output
-    elsif block_arg_restriction
-      # Otherwise, the block spec could be something like &block : Foo, and that
-      # is valid too only if Foo is an alias/typedef that refers to a FunctionType
-      block_arg_restriction_type = lookup_node_type(match.context, block_arg_restriction).remove_typedef
-      unless block_arg_restriction_type.is_a?(ProcInstanceType)
-        if block_arg_restriction_type.is_a?(ProcType)
-          block_arg_restriction.raise "can't create an instance of generic class #{block_arg_restriction_type} without specifying its type vars"
-        else
-          block_arg_restriction.raise "expected block type to be a function type, not #{block_arg_restriction_type}"
-        end
-        return nil, nil
-      end
-
-      yield_vars = block_arg_restriction_type.arg_types.map_with_index do |input, i|
-        Var.new("var#{i}", input.virtual_type)
-      end
-      output = block_arg_restriction_type.return_type
-      output_type = output
-      output_type = program.nil if output_type.void?
+    signature = BlockSignature.new(program, block_arg.restriction, block) do |node|
+      lookup_node_type(match.context, node)
     end
+    yield_vars = signature.yield_vars
 
-    if yield_vars
-      # Check if tuple unpacking is needed
-      yield_var_type = yield_vars.first?.try &.type.as?(TupleInstanceType)
-      auto_unpack_needed = yield_vars.size == 1 &&
-                           yield_var_type &&
-                           block.args.size > 1 &&
-                           !block.splat_index
+    parameters = BlockParameters.new(block, yield_vars)
+    parameters.bind
+    block_return = BlockReturn.new(self, block, match, signature)
 
-      if auto_unpack_needed
-        yield_var_type.not_nil!.tuple_types.each_with_index do |tuple_type, i|
-          arg = block.args[i]?
-          arg.type = tuple_type if arg
-        end
-      else
-        yield_vars.each_with_index do |yield_var, i|
-          arg = block.args[i]?
-          arg.bind_to(yield_var || program.nil_var) if arg
-        end
-      end
-    end
-
-    # If the block is used, we convert it to a function pointer
     if match.def.uses_block_arg?
-      # Create the arguments of the function literal
-      if yield_vars
-        if auto_unpack_needed
-          fun_args = [Arg.new(program.new_temp_var_name, type: yield_vars.first.type)]
-        else
-          fun_args = yield_vars.map_with_index do |var, i|
-            arg_name = block.args[i]?.try(&.name) || program.new_temp_var_name
-            Arg.new(arg_name, type: var.type)
-          end
-        end
-      else
-        fun_args = [] of Arg
-      end
-
-      if match.def.free_var?(output)
-        # Nothing, output is a free variable
-      elsif output.is_a?(ASTNode) && !output.is_a?(Underscore)
-        output_type = lookup_node_type?(match.context, output)
-        if output_type
-          output_type = program.nil if output_type.void?
-          unless output_type.can_be_stored?
-            output.raise "can't use #{output_type} as a block return type yet, use a more specific type"
-          end
-          output_type = output_type.virtual_type
-        end
-      end
-
-      # Check if the call has a block arg (foo &bar). If so, we need to see if the
-      # passed block has the same signature as the def's block arg. We use that
-      # same ProcLiteral (bar) for this call.
-      fun_literal = block.fun_literal
-      unless fun_literal
-        if call_block_arg = self.block_arg
-          check_call_block_arg_matches_def_block_arg(call_block_arg, yield_vars)
-          fun_literal = call_block_arg
-        else
-          # Otherwise, we create a ProcLiteral and type it
-          if auto_unpack_needed
-            yield_var_type = yield_var_type.not_nil!
-            if block.args.size > yield_var_type.tuple_types.size
-              block.raise "too many block parameters (given #{block.args.size}, expected maximum #{yield_var_type.tuple_types.size})"
-            end
-
-            unpack_exps = [] of ASTNode
-            tuple_name = fun_args.first.name
-            yield_var_type.tuple_types.each_with_index do |tuple_type, i|
-              if arg = block.args[i]?
-                call = Call.new(Var.new(tuple_name), "[]", NumberLiteral.new(i))
-                unpack_exps << Assign.new(Var.new(arg.name), call)
-              end
-            end
-
-            case old_body = block.body
-            when Nop
-              # do nothing
-              new_body = old_body
-            when Expressions
-              # multiple statements
-              new_body = old_body
-              new_body.expressions[0...0] = unpack_exps
-            else
-              # single statement
-              unpack_exps << old_body
-              new_body = Expressions.new(unpack_exps)
-            end
-
-            a_def = Def.new("->", fun_args, new_body).at(block)
-            a_def.captured_block = true
-          else
-            if block.args.size > fun_args.size
-              wrong_number_of "block parameters", block.args.size, fun_args.size
-            end
-
-            a_def = Def.new("->", fun_args, block.body).at(block)
-            a_def.captured_block = true
-          end
-
-          fun_literal = ProcLiteral.new(a_def).at(self)
-          fun_literal.expected_return_type = output_type if output_type
-          fun_literal.from_block = true
-          fun_literal.force_nil = true unless output
-          fun_literal.accept parent_visitor
-        end
-        block.fun_literal = fun_literal
-      end
-
-      # Now check if the ProcLiteral's type (the block's type) matches the block arg specification.
-      # If not, we delay it for later and compute the type based on the block arg return type, if any.
-      fun_literal_type = fun_literal.type?
-      if fun_literal_type
-        block_arg_type = fun_literal_type
-        block_type = fun_literal_type.as(ProcInstanceType).return_type
-        if output
-          match.context.def_free_vars = match.def.free_vars
-          matched = block_type.restrict(output, match.context)
-          if !matched && !void_return_type?(match.context, output)
-            if output.is_a?(ASTNode) && !output.is_a?(Underscore) && block_type.no_return?
-              block_type = lookup_node_type(match.context, output).virtual_type
-              block.type = output_type || block_type
-              block.freeze_type = output_type || block_type
-              block_arg_type = program.proc_of(fun_args, block_type)
-            else
-              raise "expected block to return #{output}, not #{block_type}"
-            end
-          elsif output_type
-            block.bind_to(block)
-            block.type = output_type
-            block.freeze_type = output_type
-          end
-        end
-      else
-        if output
-          if !match.def.free_var?(output) && output.is_a?(ASTNode) && !output.is_a?(Underscore)
-            output_type = lookup_node_type(match.context, output).virtual_type
-            output_type = program.nil if output_type.void?
-            block.type = output_type
-            block.freeze_type = output_type
-            block_arg_type = program.proc_of(fun_args, output_type)
-          else
-            cant_infer_block_return_type
-          end
-        else
-          block.body.type = program.void
-          block.type = program.void
-          block_arg_type = program.proc_of(fun_args, program.void)
-        end
-      end
-
-      # Because the block's type might be used as a free variable, we bind
-      # ourself to the block so when its type changes we recalculate ourself.
-      if output
-        block.try &.remove_enclosing_call(self)
-        block.try &.set_enclosing_call(self)
-      end
+      block_arg_type = block_return.capture(parameters)
     else
       block.accept parent_visitor
-
-      # Similar to above: we check that the block's type matches the block arg specification,
-      # and we delay it if possible.
-      # If the return type is an underscore, we just ignore any return type checking.
-      if output && !output.is_a?(Underscore)
-        if !block.type?
-          if !match.def.free_var?(output) && output.is_a?(ASTNode) && !output.is_a?(Underscore)
-            begin
-              lookup_node_type(match.context, output).virtual_type
-            rescue Crystal::CodeError
-              cant_infer_block_return_type
-            end
-          else
-            cant_infer_block_return_type
-          end
-        else
-          block_type = block.type
-          match.context.def_free_vars = match.def.free_vars
-          matched = block_type.restrict(output, match.context)
-          if (!matched || (matched && !block_type.implements?(matched))) && !void_return_type?(match.context, output)
-            if output.is_a?(ASTNode) && !output.is_a?(Underscore) && block_type.no_return?
-              begin
-                block_type = lookup_node_type(match.context, output).virtual_type
-              rescue ex : Crystal::CodeError
-                if block_type
-                  raise "couldn't match #{block_type} to #{output}", ex
-                else
-                  cant_infer_block_return_type
-                end
-              end
-            else
-              output_name = case output
-                            when Self
-                              match.context.instantiated_type
-                            when Crystal::Path
-                              match.context.defining_type.lookup_type_var(output, match.context.bound_free_vars)
-                            else
-                              output
-                            end
-              raise "expected block to return #{output_name}, not #{block_type}"
-            end
-          end
-
-          block.freeze_type = block_type
-        end
-      end
+      block_return.check_and_apply_inline
     end
 
     {yield_vars, block_arg_type}
   end
 
-  private def check_call_block_arg_matches_def_block_arg(call_block_arg, yield_vars)
-    call_block_arg_types = call_block_arg.type.as(ProcInstanceType).arg_types
-    if yield_vars
-      if yield_vars.size != call_block_arg_types.size
-        wrong_number_of "block argument's parameters", call_block_arg_types.size, yield_vars.size
-      end
-
-      i = 1
-      yield_vars.zip(call_block_arg_types) do |yield_var, call_block_arg_type|
-        if yield_var.type != call_block_arg_type
-          raise "expected block argument's parameter ##{i} to be #{yield_var.type}, not #{call_block_arg_type}"
-        end
-        i += 1
-      end
-    elsif call_block_arg_types.size != 0
-      wrong_number_of "block argument's parameters", call_block_arg_types.size, 0
-    end
-  end
-
-  private def void_return_type?(match_context, output)
-    if output.is_a?(Path)
-      type = lookup_node_type(match_context, output)
-    else
-      type = output
-    end
-
-    type.is_a?(Type) && (type.void? || type.nil_type?)
-  end
-
-  private def cant_infer_block_return_type
-    raise "can't infer block return type, try to cast the block body with `as`. See: https://crystal-lang.org/reference/syntax_and_semantics/as.html#usage-for-when-the-compiler-cant-infer-the-type-of-a-block"
-  end
-
-  private def lookup_node_type(context, node)
+  def lookup_node_type(context, node)
     bubbling_exception do
       context.defining_type.lookup_type(node, self_type: context.instantiated_type.instance_type, free_vars: context.bound_free_vars, allow_typeof: false)
     end
-  end
-
-  private def lookup_node_type?(context, node)
-    context.defining_type.lookup_type?(node, self_type: context.instantiated_type.instance_type, free_vars: context.bound_free_vars, allow_typeof: false)
   end
 
   def bubbling_exception(&)
