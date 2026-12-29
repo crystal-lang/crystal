@@ -1,4 +1,6 @@
 struct LLVM::GlobalCollection
+  include Enumerable(LLVM::Value)
+
   def initialize(@mod : Module)
   end
 
@@ -25,6 +27,14 @@ struct LLVM::GlobalCollection
       global
     else
       raise "Global not found: #{name}"
+    end
+  end
+
+  def each(& : LLVM::Value ->) : Nil
+    g = LibLLVM.get_first_global(@mod)
+    while g
+      yield LLVM::Value.new g
+      g = LibLLVM.get_next_global(g)
     end
   end
 
