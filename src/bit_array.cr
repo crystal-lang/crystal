@@ -294,7 +294,7 @@ struct BitArray
     bits = @bits[{{ bits_index }}]
     bits = ~bits if !obj
     bits &= uint32_mask({{ from }}, {{ to }})
-    return {{ bits_index }} << 5 + 31 - bits.leading_zeros_count if bits != 0
+    return ({{ bits_index }} << 5) + 31 - bits.leading_zeros_count if bits != 0
   end
 
   # Returns the number of times that *item* is present in the bit array.
