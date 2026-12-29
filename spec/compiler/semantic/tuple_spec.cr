@@ -693,14 +693,45 @@ describe "Semantic: tuples" do
       CRYSTAL
   end
 
-  it "keeps the exact type of a class with subclasses" do
-    assert_type(<<-CRYSTAL) { types["Foo"] }
+  it "uses virtual element types for a tuple of classes in a generic type argument" do
+    assert_type(<<-CRYSTAL) { generic_class "Gen", tuple_of([types["Foo"].virtual_type!.metaclass, int32]) }
+      class Foo
+      end
+
+      class Bar < Foo
+      end
+
+      class Gen(T)
+      end
+
+      def foo : Gen({Foo.class, Int32})
+        Gen(typeof({Foo, 1})).new
+      end
+
+      foo
+      CRYSTAL
+  end
+
+  it "uses virtual type for a class with subclasses" do
+    assert_error <<-CRYSTAL, "wrong number of arguments for 'Bar#initialize'"
       class Foo
       end
 
       class Bar < Foo
         def initialize(x)
         end
+      end
+
+      {Foo, 1}[0].new
+      CRYSTAL
+  end
+
+  it "returns virtual type when instantiating a class with subclasses from a tuple" do
+    assert_type(<<-CRYSTAL) { types["Foo"].virtual_type! }
+      class Foo
+      end
+
+      class Bar < Foo
       end
 
       {Foo, 1}[0].new
