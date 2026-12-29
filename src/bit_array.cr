@@ -264,7 +264,7 @@ struct BitArray
     bits = @bits[{{ bits_index }}]
     bits = ~bits if !obj
     bits &= uint32_mask({{ from }}, {{ to }})
-    return {{ bits_index }} * 32 + bits.trailing_zeros_count if bits != 0
+    return ({{ bits_index }} << 5) + bits.trailing_zeros_count if bits != 0
   end
 
   # Returns the index of the last appearance of *obj* in `self`, or
