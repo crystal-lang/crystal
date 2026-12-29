@@ -397,14 +397,17 @@ struct Set(T)
   end
 
   # Optimized version of `Enumerable#join` that performs better when all of the
-  # elements in this set are strings: `Indexable#join` computes the total
-  # bytesize upfront, which avoids reallocations while building the string.
+  # elements in this set are strings: the total string bytesize to return can be
+  # computed before creating the final string, which performs better because
+  # there's no need to do reallocations.
   def join(separator : String | Char | Number = "") : String
+    return "" if empty?
+
     {% if T == String %}
-      to_a.join(separator)
+      Indexable.join_strings(self, separator)
     {% elsif String < T %}
       if all?(String)
-        to_a.join(separator)
+        Indexable.join_strings(self, separator)
       else
         super(separator)
       end
