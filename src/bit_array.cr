@@ -664,10 +664,10 @@ struct BitArray
   end
 
   private def bytesize
-    @size.cdiv(8)
+    @size.ceildiv(8)
   end
 
   private def malloc_size
-    @size.cdiv(32)
+    @size.ceildiv(32)
   end
 end

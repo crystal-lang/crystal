@@ -168,7 +168,7 @@ class Crystal::EventLoop::Kqueue < Crystal::EventLoop::Polling
       {% else %}
         # legacy BSD (and DragonFly) only have millisecond precision, so we
         # round up to the next millisecond.
-        data = data.cdiv(1_000_000)
+        data = data.ceildiv(1_000_000)
       {% end %}
 
       {% if flag?(:netbsd) %}

@@ -64,7 +64,7 @@ struct BigInt < Int
         big_i: begin
           negative = num < 0
           num = num.abs_unsigned
-          capacity = num.bit_length.cdiv(sizeof(LibGMP::MpLimb) * 8)
+          capacity = num.bit_length.ceildiv(sizeof(LibGMP::MpLimb) * 8)
 
           # This assumes GMP wasn't built with its experimental nails support:
           # https://gmplib.org/manual/Low_002dlevel-Functions
@@ -306,7 +306,7 @@ struct BigInt < Int
     unsafe_truncated_div(other)
   end
 
-  def cdiv(other : Int) : BigInt
+  def ceildiv(other : Int) : BigInt
     check_division_by_zero other
 
     unsafe_ceiling_div(other)
@@ -985,8 +985,8 @@ struct Int
     {self.class.new(q), r}
   end
 
-  def cdiv(other : BigInt) : Int
-    self.class.new(to_big_i.cdiv(other))
+  def ceildiv(other : BigInt) : Int
+    self.class.new(to_big_i.ceildiv(other))
   end
 
   # Returns the greatest common divisor of `self` and *other*.

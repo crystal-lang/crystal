@@ -348,7 +348,7 @@ struct Int
   #
   # In ceiling division, given two integers `x` and `y`:
   #
-  # * `q = x.cdiv(y)` is rounded toward positive infinity
+  # * `q = x.ceildiv(y)` is rounded toward positive infinity
   # * `r = x - q*y` has the opposite sign of `y`
   #
   # For example:
@@ -364,7 +364,7 @@ struct Int
   #
   # Raises `DivisionByZeroError` if *other* is zero, or `OverflowError` if the
   # result does not fit into `self`'s type.
-  def cdiv(other : Int) : Int
+  def ceildiv(other : Int) : Int
     check_division_by_zero other
 
     {% if @type < Int::Signed %}
