@@ -172,7 +172,8 @@ module Crystal
       return if @type.same?(type) || (!type && !@type)
 
       set_type(type)
-      notify_observers
+      # NOTE: Widening type to reduce code duplication (#18183)
+      self.as(ASTNode).notify_observers
       @type
     end
 
@@ -262,9 +263,10 @@ module Crystal
     end
 
     def notify_observers
-      @observers.try &.each &.update self
+      # NOTE: Widening type to reduce code duplication (#18183)
+      @observers.each &.update self.as(ASTNode)
       @enclosing_call.try &.recalculate
-      @observers.try &.each &.propagate
+      @observers.each &.propagate
       @enclosing_call.try &.propagate
     end
 
@@ -294,7 +296,8 @@ module Crystal
     def propagate
       if @dirty
         @dirty = false
-        notify_observers
+        # NOTE: Widening type to reduce code duplication (#18183)
+        self.as(ASTNode).notify_observers
       end
     end
 
