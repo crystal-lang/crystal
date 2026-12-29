@@ -89,6 +89,12 @@ lib LibM
   {% if flag?(:interpreted) %} @[Primitive(:interpreter_libm_max_f64)] {% end %}
   fun max_f64 = "llvm.maxnum.f64"(value1 : Float64, value2 : Float64) : Float64
 
+  {% if flag?(:interpreted) %} @[Primitive(:interpreter_libm_nearbyint_f32)] {% end %}
+  fun nearbyint_f32 = "llvm.nearbyint.f32"(value : Float32) : Float32
+
+  {% if flag?(:interpreted) %} @[Primitive(:interpreter_libm_nearbyint_f64)] {% end %}
+  fun nearbyint_f64 = "llvm.nearbyint.f64"(value : Float64) : Float64
+
   {% if flag?(:interpreted) %} @[Primitive(:interpreter_libm_pow_f32)] {% end %}
   fun pow_f32 = "llvm.pow.f32"(value : Float32, power : Float32) : Float32
 
@@ -112,6 +118,14 @@ lib LibM
 
   {% if flag?(:interpreted) %} @[Primitive(:interpreter_libm_round_f64)] {% end %}
   fun round_f64 = "llvm.round.f64"(value : Float64) : Float64
+
+  {% if flag?(:linux) %}
+    {% if flag?(:interpreted) %} @[Primitive(:interpreter_libm_roundeven_f32)] {% end %}
+    fun roundeven_f32 = "llvm.roundeven.f32"(value : Float32) : Float32
+
+    {% if flag?(:interpreted) %} @[Primitive(:interpreter_libm_roundeven_f64)] {% end %}
+    fun roundeven_f64 = "llvm.roundeven.f64"(value : Float64) : Float64
+  {% end %}
 
   {% if flag?(:interpreted) %} @[Primitive(:interpreter_libm_rint_f32)] {% end %}
   fun rint_f32 = "llvm.rint.f32"(value : Float32) : Float32

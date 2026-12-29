@@ -247,9 +247,11 @@ struct Float32
   # Rounds towards the nearest integer. If both neighboring integers are equidistant,
   # rounds towards the even neighbor (Banker's rounding).
   def round_even : Float32
-    # TODO: LLVM 11 introduced llvm.roundeven.* intrinsics which may replace
-    # rint in the future.
-    LibM.rint_f32(self)
+    {% if LibM.has_method?(:roundeven_f32) %}
+      LibM.roundeven_f32(self)
+    {% else %}
+      LibM.nearbyint_f32(self)
+    {% end %}
   end
 
   # Rounds towards the nearest integer. If both neighboring integers are equidistant,
@@ -462,9 +464,11 @@ struct Float64
   # Rounds towards the nearest integer. If both neighboring integers are equidistant,
   # rounds towards the even neighbor (Banker's rounding).
   def round_even : Float64
-    # TODO: LLVM 11 introduced llvm.roundeven.* intrinsics which may replace
-    # rint in the future.
-    LibM.rint_f64(self)
+    {% if LibM.has_method?(:roundeven_f64) %}
+      LibM.roundeven_f64(self)
+    {% else %}
+      LibM.nearbyint_f64(self)
+    {% end %}
   end
 
   # Rounds towards the nearest integer. If both neighboring integers are equidistant,

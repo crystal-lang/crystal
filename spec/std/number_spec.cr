@@ -326,6 +326,20 @@ describe "Number" do
     it { 1.round_even.should be_a(Int32) }
     it { 1_u8.round_even.should be_a(UInt8) }
     it { 1_f32.round_even.should be_a(Float32) }
+
+    {% if flag?(:linux) %}
+      it "is not affected by the hardware rounding mode" do
+        each_hardware_rounding_mode do
+          9.5.round_even.should eq 10.0
+        end
+      end
+    {% else %}
+      pending "is not affected by the hardware rounding mode"
+    {% end %}
+
+    it "does not signal inexact" do
+      fenv_raised?(LibC::FE_INEXACT) { 0.5.round_even }.should be_false
+    end
   end
 
   describe "#round_away" do
