@@ -53,8 +53,7 @@ struct LLVM::Function
     LibLLVM.add_target_dependent_function_attr self, name, value
   end
 
-  @[Experimental("LLVM attributes do not have a wrapper type yet (#15772)")]
-  def add_attribute_at(index, attribute) : Nil
+  def add_attribute_at(index, attribute : AttributeWrapper) : Nil
     LibLLVM.add_attribute_at_index(self, index, attribute)
   end
 
@@ -69,11 +68,10 @@ struct LLVM::Function
     attrs
   end
 
-  @[Experimental("LLVM attributes do not have a wrapper type yet (#15772)")]
-  def attributes_at(index)
+  def attributes_at(index) : Array(AttributeWrapper)
     count = LibLLVM.get_attribute_count_at_index(self, index)
-    Array(LibLLVM::AttributeRef).build(count) do |buffer|
-      LibLLVM.get_attributes_at_index(self, index, buffer)
+    Array(AttributeWrapper).build(count) do |buffer|
+      LibLLVM.get_attributes_at_index(self, index, buffer.as(LibLLVM::AttributeRef*))
       count
     end
   end
