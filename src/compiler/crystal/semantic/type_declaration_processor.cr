@@ -54,6 +54,7 @@ struct Crystal::TypeDeclarationProcessor
   # keep a list of all types and nodes, and we eventually resolve them
   # all when a generic type is instantiated.
   class InstanceVarTypeInfo
+    property nil_default_restriction : ASTNode?
     property type : Type
     property outside_def
     property annotations : Array({AnnotationType, Annotation})?
@@ -399,7 +400,7 @@ struct Crystal::TypeDeclarationProcessor
       # Nil is not useful and is the same as not having it at all, at
       # least for non-generic types)
       if type.nil_type?
-        raise_nil_instance_var owner, name, type_info.location
+        raise_nil_instance_var owner, name, type_info
       end
 
       declare_meta_type_var(owner.instance_vars, owner, name, type, type_info.location, instance_var: true, annotations: type_info.annotations)
@@ -428,7 +429,7 @@ struct Crystal::TypeDeclarationProcessor
 
       # Same as above, only Nil makes no sense
       if type.nil_type?
-        raise_nil_instance_var owner, name, type_info.location
+        raise_nil_instance_var owner, name, type_info
       end
 
       declare_meta_type_var(owner.instance_vars, owner, name, type, type_info.location, instance_var: true, annotations: type_info.annotations)
@@ -463,8 +464,13 @@ struct Crystal::TypeDeclarationProcessor
     !non_nilable_vars || (non_nilable_vars && !non_nilable_vars.includes?(name))
   end
 
-  private def raise_nil_instance_var(owner, name, location)
-    raise TypeException.new("instance variable #{name} of #{owner} was inferred to be Nil, but Nil alone provides no information", location)
+  private def raise_nil_instance_var(owner, name, type_info)
+    # Retry with errors enabled to point at the unresolved type in the argument.
+    if restriction = type_info.nil_default_restriction
+      owner.lookup_type(restriction, allow_typeof: false)
+    end
+
+    raise TypeException.new("instance variable #{name} of #{owner} was inferred to be Nil, but Nil alone provides no information", type_info.location)
   end
 
   private def compute_non_nilable_instance_vars
