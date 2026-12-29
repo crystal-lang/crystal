@@ -751,6 +751,11 @@ require "./repl"
         push:       true,
         code:       a / b,
       },
+      neg_f32: {
+        pop_values: [a : Float32],
+        push:       true,
+        code:       -a,
+      },
       add_f64: {
         pop_values: [a : Float64, b : Float64],
         push:       true,
@@ -770,6 +775,11 @@ require "./repl"
         pop_values: [a : Float64, b : Float64],
         push:       true,
         code:       a / b,
+      },
+      neg_f64: {
+        pop_values: [a : Float64],
+        push:       true,
+        code:       -a,
       },
       add_u64_i64: {
         pop_values: [a : UInt64, b : Int64],
@@ -1903,6 +1913,16 @@ require "./repl"
         pop_values: [value : Float64],
         push:       true,
         code:       LibM.exp2_f64(value),
+      },
+      libm_fabs_f32: {
+        pop_values: [value : Float32],
+        push:       true,
+        code:       LibM.fabs_f32(value),
+      },
+      libm_fabs_f64: {
+        pop_values: [value : Float64],
+        push:       true,
+        code:       LibM.fabs_f64(value),
       },
       libm_floor_f32: {
         pop_values: [value : Float32],

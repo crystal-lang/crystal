@@ -2893,12 +2893,22 @@ module Crystal
       assert_end_location "while 1; end"
       assert_end_location "return"
       assert_end_location "return 1"
+      assert_end_location "return()"
+      assert_end_location "return(1)"
+      assert_end_location "break(1, 2)"
+      assert_end_location "next(1)"
       assert_end_location "yield"
       assert_end_location "yield 1"
+      assert_end_location "yield()"
+      assert_end_location "yield(1, 2)"
+      assert_end_location "with obj yield(1)"
       assert_end_location "include Foo"
       assert_end_location "extend Foo"
       assert_end_location "1.as(Int32)"
+      assert_end_location "1.as Int32"
+      assert_end_location "1.as? Int32 | String"
       assert_end_location "puts obj.foo"
+      assert_end_location "foo &.x=(1)"
       assert_end_location "a, b = 1, 2 if 3"
       assert_end_location "abstract def foo(x)"
       assert_end_location "::foo"
@@ -4482,6 +4492,7 @@ module Crystal
       a_def = Parser.parse(source).as(Def)
       node_source(source, a_def.args[0]).should eq("*")
       node_source(source, a_def.args[1]).should eq("a")
+      node_source(source, a_def.block_arg.should_not be_nil).should eq("&")
     end
 
     it "sets correct location of splat restriction of parameter in def" do
@@ -4533,6 +4544,16 @@ module Crystal
       node_source(source, assign).should eq("@@b")
       node_source(source, assign.target).should eq("@@b")
       node_source(source, assign.value).should eq("@@b")
+    end
+
+    it "sets correct location of anonymous block parameters" do
+      source = "def foo(& : Int32 ->); end"
+      a_def = Parser.parse(source).as(Def)
+      node_source(source, a_def.block_arg.should_not be_nil).should eq("& : Int32 ->")
+
+      source = "macro foo(&); end"
+      a_macro = Parser.parse(source).as(Macro)
+      node_source(source, a_macro.block_arg.should_not be_nil).should eq("&")
     end
 
     it "sets correct location of parameters in macro" do
@@ -4828,6 +4849,25 @@ module Crystal
       node.suffix.should be_false
     end
 
+    it "tracks columns when reparsing a signed number as a binary operation" do
+      source = "1+23; 4-5"
+      nodes = Parser.parse(source).as(Expressions).expressions
+      node_source(source, nodes[0]).should eq("1+23")
+      node_source(source, nodes[0].as(Call).args.first).should eq("23")
+      node_source(source, nodes[1]).should eq("4-5")
+      node_source(source, nodes[1].as(Call).args.first).should eq("5")
+    end
+
+    it "excludes whitespace before the outer call's block from its arguments" do
+      source = "foo bar   do; end"
+      call = Parser.parse(source).as(Call)
+      node_source(source, call.args.first).should eq("bar")
+
+      source = "x = 1; foo x do; end"
+      call = Parser.parse(source).as(Expressions).expressions.last.as(Call)
+      node_source(source, call.args.first).should eq("x")
+    end
+
     it "sets correct location of short block" do
       source = "foo &.bar.baz"
       node = Parser.parse(source).as(Call).block.should_not be_nil
@@ -4840,6 +4880,17 @@ module Crystal
       source = "foo(&.as(Int32))"
       node = Parser.parse(source).as(Call).block.should_not be_nil
       node_source(source, node).should eq("&.as(Int32)")
+    end
+
+    it "includes the closing parenthesis and chained calls in a short block setter" do
+      source = "foo &.x=(1).bar"
+      call = Parser.parse(source).as(Call)
+      node_source(source, call).should eq(source)
+      block = call.block.should_not be_nil
+      node_source(source, block).should eq("&.x=(1).bar")
+      body = block.body.as(Call)
+      node_source(source, body).should eq("x=(1).bar")
+      node_source(source, body.obj.should_not be_nil).should eq("x=(1)")
     end
 
     it "sets args_in_brackets to false for `a.b`" do

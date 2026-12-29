@@ -31,7 +31,7 @@ class Crystal::ABI::Wasm32 < Crystal::ABI
 
   private def compute_return_type(rty, ret_def, context)
     if aggregate?(rty)
-      ArgType.indirect(rty, LLVM::Attribute::ByVal)
+      ArgType.indirect(rty, context.type_attribute(:by_val, rty))
     else
       ArgType.direct(rty)
     end
@@ -40,7 +40,7 @@ class Crystal::ABI::Wasm32 < Crystal::ABI
   private def compute_arg_types(atys, context)
     atys.map do |t|
       if aggregate?(t)
-        ArgType.indirect(t, LLVM::Attribute::ByVal)
+        ArgType.indirect(t, context.type_attribute(:by_val, t))
       else
         ArgType.direct(t)
       end

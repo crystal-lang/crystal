@@ -101,33 +101,19 @@ class Crystal::CodeGenVisitor
     end
   end
 
-  # TODO: add LLVM attribute wrapper (#15772)
   private def copy_attribute(attr)
-    if LibLLVM.is_enum_attribute(attr) != 0
-      kind = LLVM::AttributeKind.new(LibLLVM.get_enum_attribute_kind(attr))
-      value = LibLLVM.get_enum_attribute_value(attr)
-      return enum_attribute(kind, value)
+    case attr
+    when .enum?
+      enum_attribute(attr.enum_kind, attr.enum_value)
+    when .string?
+      string_attribute(attr.string_kind, attr.string_value)
+    when .type?
+      type_attribute(attr.enum_kind, @llvm_typer.copy_type(attr.type_value))
+    else
+      # this should not happen, because only LLVM intrinsics use constant range
+      # (list) attributes and Crystal defs do not
+      raise "BUG: unknown LLVM attribute kind #{attr.enum_kind}"
     end
-
-    if LibLLVM.is_string_attribute(attr) != 0
-      kind_ptr = LibLLVM.get_string_attribute_kind(attr, out kind_len)
-      kind = String.new(kind_ptr, kind_len)
-      value_ptr = LibLLVM.get_string_attribute_value(attr, out value_len)
-      value = String.new(value_ptr, value_len)
-      return string_attribute(kind, value)
-    end
-
-    {% if LibLLVM.has_method?(:is_type_attribute) %}
-      if LibLLVM.is_type_attribute(attr) != 0
-        kind = LLVM::AttributeKind.new(LibLLVM.get_enum_attribute_kind(attr))
-        value = @llvm_typer.copy_type(LLVM::Type.new(LibLLVM.get_type_attribute_value(attr)))
-        return type_attribute(kind, value)
-      end
-    {% end %}
-
-    # this should not happen, because only LLVM intrinsics use constant range
-    # (list) attributes and Crystal defs do not
-    raise "BUG: unknown LLVM attribute kind #{LibLLVM.get_enum_attribute_kind(attr)}"
   end
 
   def codegen_fun(mangled_name, target_def, self_type, is_exported_fun = false, fun_module_info = type_module(self_type), is_fun_literal = false, is_closure = false, available_externally = false)
@@ -459,7 +445,7 @@ class Crystal::CodeGenVisitor
 
       abi_arg_type = abi_info.arg_types[i]
 
-      if attr = abi_arg_attribute(abi_arg_type)
+      if attr = abi_arg_type.attr
         context.fun.add_attribute_at(i + offset + 1, attr)
       end
 
@@ -467,27 +453,11 @@ class Crystal::CodeGenVisitor
     end
 
     # This is for sret
-    if (attr = abi_info.return_type.attr) && attr == LLVM::Attribute::StructRet
+    if abi_info.sret?
       context.fun.add_attribute_at(1, type_attribute(:struct_ret, abi_info.return_type.type))
     end
 
     args
-  end
-
-  # TODO: remove when `Crystal::ABI::ArgType` uses an LLVM attribute wrapper
-  # type (#15772)
-  def abi_arg_attribute(abi_arg_type)
-    case attr = abi_arg_type.attr
-    when Nil
-      nil
-    when LLVM::Attribute::ByVal
-      type_attribute(:by_val, abi_arg_type.type)
-    else
-      # assume every other parameter attribute returned from the ABI info is
-      # a value-less enum attribute
-      kind = LLVM::AttributeKind.new(LLVM::Attribute.kind_for(attr))
-      enum_attribute(kind)
-    end
   end
 
   def abi_info(external : Def)
@@ -600,7 +570,7 @@ class Crystal::CodeGenVisitor
     offset = is_closure ? 1 : 0
 
     abi_info = target_def.abi_info? ? abi_info(target_def) : nil
-    sret = abi_info && sret?(abi_info)
+    sret = abi_info && abi_info.sret?
     offset += 1 if sret
 
     target_def_vars = target_def.vars
@@ -659,7 +629,7 @@ class Crystal::CodeGenVisitor
       # compatibility, and it's not passed byval, we must cast the value
       if target_def.c_calling_convention? && abi_info && !fun_proc && !context.fun.has_attribute_at?(index + 1, :by_val)
         # ... unless it's passed indirectly (ie. as a pointer to memory allocated by the caller)
-        sret = sret?(abi_info)
+        sret = abi_info.sret?
         if abi_info.arg_types[index - (sret ? 1 : 0)].kind.indirect?
           value = declare_debug_for_function_argument(arg.name, var_type, index + 1, value, location) unless target_def.naked?
           context.vars[arg.name] = LLVMVar.new(value, var_type)

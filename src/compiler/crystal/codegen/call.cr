@@ -163,7 +163,7 @@ class Crystal::CodeGenVisitor
     call_args = Array(LLVM::Value).new(node.args.size + 1)
     old_needs_value = @needs_value
 
-    if abi_info.return_type.attr == LLVM::Attribute::StructRet
+    if abi_info.sret?
       sret_value = @sret_value = alloca abi_info.return_type.type
       call_args << sret_value
     end
@@ -610,7 +610,7 @@ class Crystal::CodeGenVisitor
   def set_call_attributes_external(node, target_def)
     abi_info = call_abi_info(target_def, node)
 
-    sret = sret?(abi_info)
+    sret = abi_info.sret?
     arg_offset = 1
     arg_offset += 1 if sret
 
@@ -619,7 +619,7 @@ class Crystal::CodeGenVisitor
       next if node.args[i]?.try &.is_a?(Out)
 
       abi_arg_type = abi_info.arg_types[i]?
-      if abi_arg_type && (attr = abi_arg_attribute(abi_arg_type))
+      if abi_arg_type && (attr = abi_arg_type.attr)
         @last.add_call_site_attribute_at(i + arg_offset, attr)
       end
     end
@@ -635,13 +635,13 @@ class Crystal::CodeGenVisitor
       abi_info = abi_info(target_def)
     end
 
-    sret = abi_info && sret?(abi_info)
+    sret = abi_info && abi_info.sret?
     arg_offset = is_closure ? 2 : 1
     arg_offset += 1 if sret
 
     arg_types = fun_type.try(&.arg_types) || target_def.try &.args.map &.type
     arg_types.try &.each_with_index do |arg_type, i|
-      if abi_info && (abi_arg_type = abi_info.arg_types[i]?) && (attr = abi_arg_attribute(abi_arg_type))
+      if abi_info && (abi_arg_type = abi_info.arg_types[i]?) && (attr = abi_arg_type.attr)
         @last.add_call_site_attribute_at(i + arg_offset, attr)
       end
     end
@@ -649,9 +649,5 @@ class Crystal::CodeGenVisitor
     if abi_info && sret
       @last.add_call_site_attribute_at(1, type_attribute(:struct_ret, abi_info.return_type.type))
     end
-  end
-
-  def sret?(abi_info)
-    abi_info.return_type.attr == LLVM::Attribute::StructRet
   end
 end

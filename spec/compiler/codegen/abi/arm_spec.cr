@@ -132,7 +132,7 @@ class Crystal::ABI
 
           llvm_str = program.llvm_typer.llvm_type(str)
           info.arg_types[0].should eq(ArgType.direct(llvm_str, cast: ctx.int64.array(2)))
-          info.return_type.should eq(ArgType.indirect(llvm_str, LLVM::Attribute::StructRet))
+          info.return_type.should eq(ArgType.indirect(llvm_str, ctx.type_attribute(:struct_ret, llvm_str)))
         end
 
         test "does with structs larger than 128 bits" do |abi, ctx, program|
@@ -145,7 +145,7 @@ class Crystal::ABI
 
           llvm_str = program.llvm_typer.llvm_type(str)
           info.arg_types[0].should eq(ArgType.direct(llvm_str, cast: ctx.int64.array(3)))
-          info.return_type.should eq(ArgType.indirect(llvm_str, LLVM::Attribute::StructRet))
+          info.return_type.should eq(ArgType.indirect(llvm_str, ctx.type_attribute(:struct_ret, llvm_str)))
         end
       end
     {% end %}

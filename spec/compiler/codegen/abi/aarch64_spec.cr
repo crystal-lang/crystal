@@ -145,7 +145,7 @@ class Crystal::ABI
 
           llvm_str = program.llvm_typer.llvm_type(str)
           info.arg_types[0].should eq(ArgType.indirect(llvm_str, nil))
-          info.return_type.should eq(ArgType.indirect(llvm_str, LLVM::Attribute::StructRet))
+          info.return_type.should eq(ArgType.indirect(llvm_str, ctx.type_attribute(:struct_ret, llvm_str)))
         end
 
         test "does with homogeneous structs" do |abi, ctx, program|

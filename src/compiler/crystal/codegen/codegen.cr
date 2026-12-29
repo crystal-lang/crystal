@@ -957,7 +957,7 @@ module Crystal
           return
         end
 
-        if (attr = abi_ret_type.attr) && attr == LLVM::Attribute::StructRet
+        if abi_info.sret?
           store load(llvm_type(return_type), @last), context.fun.params[0]
           ret
           return

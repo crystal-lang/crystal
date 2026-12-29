@@ -12,7 +12,7 @@ class Crystal::ABI::X86_Win64 < Crystal::ABI::X86
         when 2 then ArgType.direct(t, context.int16)
         when 4 then ArgType.direct(t, context.int32)
         when 8 then ArgType.direct(t, context.int64)
-        else        ArgType.indirect(t, LLVM::Attribute::ByVal)
+        else        ArgType.indirect(t, context.type_attribute(:by_val, t))
         end
       when LLVM::Type::Kind::Integer
         if t == context.int128

@@ -41,6 +41,12 @@ lib LibM
   {% if flag?(:interpreted) %} @[Primitive(:interpreter_libm_exp2_f64)] {% end %}
   fun exp2_f64 = "llvm.exp2.f64"(value : Float64) : Float64
 
+  {% if flag?(:interpreted) %} @[Primitive(:interpreter_libm_fabs_f32)] {% end %}
+  fun fabs_f32 = "llvm.fabs.f32"(value : Float32) : Float32
+
+  {% if flag?(:interpreted) %} @[Primitive(:interpreter_libm_fabs_f64)] {% end %}
+  fun fabs_f64 = "llvm.fabs.f64"(value : Float64) : Float64
+
   {% if flag?(:interpreted) %} @[Primitive(:interpreter_libm_floor_f32)] {% end %}
   fun floor_f32 = "llvm.floor.f32"(value : Float32) : Float32
 
