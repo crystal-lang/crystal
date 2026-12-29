@@ -15,6 +15,9 @@ class Log::Builder
   @mutex = Sync::Mutex.new(:unchecked)
   @logs = Hash(String, WeakRef(Log)).new
 
+  private MIN_CLEANUP_SIZE = 32
+  @next_cleanup_size = MIN_CLEANUP_SIZE
+
   private record Binding, source : String, level : Severity, backend : Backend
   @bindings = Array(Binding).new
 
@@ -68,11 +71,12 @@ class Log::Builder
   # the same object.
   def for(source : String) : Log
     @mutex.synchronize do
-      cleanup_lost_references
-
       log = @logs[source]?.try &.value
 
       if log.nil?
+        # sweep if the table reached a threshold (twice the number of survivors)
+        cleanup_lost_references if @logs.size >= @next_cleanup_size
+
         log = Log.new(source, nil, :none)
         @bindings.each do |binding|
           next unless Builder.matches(log.source, binding.source)
@@ -162,5 +166,6 @@ class Log::Builder
 
   private def cleanup_lost_references : Nil
     @logs.reject! { |_, log_ref| log_ref.value.nil? }
+    @next_cleanup_size = Math.max(MIN_CLEANUP_SIZE, @logs.size * 2)
   end
 end
