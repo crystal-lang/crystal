@@ -191,6 +191,10 @@ class Fiber
     @exec_recursive_hash = nil
     @exec_recursive_clone_hash = nil
 
+    # The proc can't run again, but schedulers and the program may still refer to
+    # the dead fiber, which would keep everything that the proc captured in memory
+    @proc = Proc(Nil).new { }
+
     @alive = false
 
     # the interpreter is managing the stacks
