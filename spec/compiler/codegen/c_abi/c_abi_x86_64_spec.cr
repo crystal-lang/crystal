@@ -1,9 +1,10 @@
-{% skip_file unless flag?(:x86_64) && !flag?(:win32) %}
 require "../../../spec_helper"
+
+{% skip_file unless LibLLVM::BUILT_TARGETS.includes?(:x86) %}
 
 describe "Code gen: C ABI x86_64" do
   it "passes struct less than 64 bits as { i64 }" do
-    mod = codegen(<<-CRYSTAL)
+    mod = codegen(<<-CRYSTAL, target: "x86_64-linux-gnu")
       lib LibFoo
         struct Struct
           x : Int8
@@ -22,7 +23,7 @@ describe "Code gen: C ABI x86_64" do
   end
 
   it "passes struct less than 64 bits containing float and int as { i64 }" do
-    mod = codegen(<<-CRYSTAL)
+    mod = codegen(<<-CRYSTAL, target: "x86_64-linux-gnu")
       lib LibFoo
         struct Struct
           x : Float32
@@ -41,7 +42,7 @@ describe "Code gen: C ABI x86_64" do
   end
 
   it "passes struct less than 64 bits as { i64 } in varargs" do
-    mod = codegen(<<-CRYSTAL)
+    mod = codegen(<<-CRYSTAL, target: "x86_64-linux-gnu")
       lib LibFoo
         struct Struct
           x : Int8
@@ -59,7 +60,7 @@ describe "Code gen: C ABI x86_64" do
   end
 
   it "passes struct between 64 and 128 bits as { i64, i64 }" do
-    mod = codegen(<<-CRYSTAL)
+    mod = codegen(<<-CRYSTAL, target: "x86_64-linux-gnu")
       lib LibFoo
         struct Struct
           x : Int64
@@ -78,7 +79,7 @@ describe "Code gen: C ABI x86_64" do
   end
 
   it "passes struct between 64 and 128 bits as { i64, i64 } (with multiple modules/contexts)" do
-    codegen(<<-CRYSTAL)
+    codegen(<<-CRYSTAL, target: "x86_64-linux-gnu")
       lib LibFoo
         struct Struct
           x : Int64
@@ -100,7 +101,7 @@ describe "Code gen: C ABI x86_64" do
   end
 
   it "passes struct bigger than128 bits with byval" do
-    mod = codegen(<<-CRYSTAL)
+    mod = codegen(<<-CRYSTAL, target: "x86_64-linux-gnu")
       lib LibFoo
         struct Struct
           x : Int64
@@ -119,7 +120,7 @@ describe "Code gen: C ABI x86_64" do
   end
 
   it "returns struct less than 64 bits as { i64 }" do
-    mod = codegen(<<-CRYSTAL)
+    mod = codegen(<<-CRYSTAL, target: "x86_64-linux-gnu")
       lib LibFoo
         struct Struct
           x : Int8
@@ -137,7 +138,7 @@ describe "Code gen: C ABI x86_64" do
   end
 
   it "returns struct between 64 and 128 bits as { i64, i64 }" do
-    mod = codegen(<<-CRYSTAL)
+    mod = codegen(<<-CRYSTAL, target: "x86_64-linux-gnu")
       lib LibFoo
         struct Struct
           x : Int64
@@ -155,7 +156,7 @@ describe "Code gen: C ABI x86_64" do
   end
 
   it "returns struct bigger than 128 bits with sret" do
-    mod = codegen(<<-CRYSTAL)
+    mod = codegen(<<-CRYSTAL, target: "x86_64-linux-gnu")
       lib LibFoo
         struct Struct
           x : Int64
@@ -175,7 +176,7 @@ describe "Code gen: C ABI x86_64" do
   end
 
   it "returns struct less than 64 bits with an explicit `return` inside top-level fun (#14392)" do
-    mod = codegen(<<-CRYSTAL)
+    mod = codegen(<<-CRYSTAL, target: "x86_64-linux-gnu")
       lib LibFoo
         struct Struct
           x : Int8
@@ -195,7 +196,7 @@ describe "Code gen: C ABI x86_64" do
   end
 
   it "returns struct bigger than 128 bits with an explicit `return` inside top-level fun (#14392)" do
-    mod = codegen(<<-CRYSTAL)
+    mod = codegen(<<-CRYSTAL, target: "x86_64-linux-gnu")
       lib LibFoo
         struct Struct
           x : Int64
