@@ -290,6 +290,37 @@ describe HTTP::StaticFileHandler do
       end
     end
 
+    describe "with If-Range" do
+      modification_time = File.info(datapath("static_file_handler", "range.txt")).modification_time
+
+      it "serves the range if the date matches" do
+        headers = HTTP::Headers{"Range" => "bytes=6-", "If-Range" => HTTP.format_time(modification_time)}
+        response = handle HTTP::Request.new("GET", "/range.txt", headers)
+
+        response.status_code.should eq(206)
+        response.headers["Content-Range"]?.should eq "bytes 6-11/12"
+        response.body.should eq "world\n"
+      end
+
+      {
+        "an older date"          => HTTP.format_time(modification_time - 1.hour),
+        "a newer date"           => HTTP.format_time(modification_time + 1.hour),
+        "a different entity tag" => %("foo"),
+        "the weak entity tag"    => %(W/"#{modification_time.to_unix}"),
+        "an invalid value"       => "foo",
+      }.each do |description, value|
+        it "serves the full file for #{description}" do
+          headers = HTTP::Headers{"Range" => "bytes=6-", "If-Range" => value}
+          response = handle HTTP::Request.new("GET", "/range.txt", headers)
+
+          response.status_code.should eq(200)
+          response.headers["Content-Range"]?.should be_nil
+          response.headers["Accept-Ranges"]?.should eq "bytes"
+          response.body.should eq "Hello world\n"
+        end
+      end
+    end
+
     describe "suffix range" do
       it "partial" do
         headers = HTTP::Headers{"Range" => "bytes=-6"}

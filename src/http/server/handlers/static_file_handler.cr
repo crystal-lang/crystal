@@ -142,7 +142,7 @@ class HTTP::StaticFileHandler
 
     begin
       File.open(file_path) do |file|
-        if range_header = context.request.headers["Range"]?
+        if (range_header = context.request.headers["Range"]?) && if_range_matches?(context.request, last_modified)
           serve_file_range(context, file, range_header, file_info)
         else
           context.response.headers["Accept-Ranges"] = "bytes"
@@ -157,6 +157,17 @@ class HTTP::StaticFileHandler
       context.response.respond_with_status(:not_found)
       return
     end
+  end
+
+  # Returns `false` if the client asks for a range of a different version of the
+  # file. It must then receive the full file.
+  # See https://www.rfc-editor.org/rfc/rfc9110.html#section-13.1.5
+  private def if_range_matches?(request : HTTP::Request, last_modified : Time) : Bool
+    return true unless if_range = request.headers["If-Range"]?
+
+    # Entity tags require a strong comparison, which never matches the weak ones
+    # from `#etag`. Dates must be equal to the `Last-Modified` header.
+    HTTP.parse_time(if_range).try(&.to_unix) == last_modified.to_unix
   end
 
   # *file* should be seekable, that's implement #seek method
