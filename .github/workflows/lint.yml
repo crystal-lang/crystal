@@ -15,7 +15,7 @@ jobs:
         with:
           persist-credentials: false
           fetch-depth: 0
-      - uses: cachix/install-nix-action@v32.1.0
+      - uses: cachix/install-nix-action@v32.1.1
         with:
           nix_path: nixpkgs=channel:nixos-26.05
       - uses: cachix/cachix-action@v18
