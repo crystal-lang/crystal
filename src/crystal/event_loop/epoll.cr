@@ -69,19 +69,22 @@ class Crystal::EventLoop::Epoll < Crystal::EventLoop::Polling
     Crystal.trace :evloop, "event", fd: io.fd, io: io.as(Void*), type: io.class.name, events: events
 
     io.__poll_descriptor do |pd|
-      if (events & (LibC::EPOLLERR | LibC::EPOLLHUP)) != 0
+      # A FIFO can acquire a new peer after a hangup.
+      if (events & LibC::EPOLLHUP) != 0 && !io.is_a?(IO::FileDescriptor)
         pd.value.@reader.ready_all { |event| unsafe_resume_io(event) { |fiber| yield fiber } }
         pd.value.@writer.ready_all { |event| unsafe_resume_io(event) { |fiber| yield fiber } }
         return
       end
 
-      if (events & LibC::EPOLLRDHUP) == LibC::EPOLLRDHUP
+      # An error can be consumed by the next syscall. Let both directions retry
+      # once, and keep read readiness persistent if the peer also shut down writing.
+      if (events & LibC::EPOLLRDHUP) != 0
         pd.value.@reader.ready_all { |event| unsafe_resume_io(event) { |fiber| yield fiber } }
-      elsif (events & LibC::EPOLLIN) == LibC::EPOLLIN
+      elsif (events & (LibC::EPOLLIN | LibC::EPOLLERR | LibC::EPOLLHUP)) != 0
         pd.value.@reader.ready_one { |event| unsafe_resume_io(event) { |fiber| yield fiber } }
       end
 
-      if (events & LibC::EPOLLOUT) == LibC::EPOLLOUT
+      if (events & (LibC::EPOLLOUT | LibC::EPOLLERR | LibC::EPOLLHUP)) != 0
         pd.value.@writer.ready_one { |event| unsafe_resume_io(event) { |fiber| yield fiber } }
       end
     end

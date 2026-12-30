@@ -48,62 +48,94 @@ describe "File" do
     end
   end
 
-  {% if LibC.has_method?(:mkfifo) && !flag?(:darwin) %}
-    # interpreter doesn't support threads yet (#14287)
-    pending_interpreted "can read/write fifo file without blocking" do
-      path = File.tempname("chardev")
-      ret = LibC.mkfifo(path, File::DEFAULT_CREATE_PERMISSIONS)
-      raise RuntimeError.from_errno("mkfifo") unless ret == 0
+  {% if LibC.has_method?(:mkfifo) %}
+    {% unless flag?(:darwin) %}
+      # interpreter doesn't support threads yet (#14287)
+      pending_interpreted "can read/write fifo file without blocking" do
+        with_tempfile("chardev") do |path|
+          ret = LibC.mkfifo(path, File::DEFAULT_CREATE_PERMISSIONS)
+          raise RuntimeError.from_errno("mkfifo") unless ret == 0
 
-      rbuf = Bytes.new(5120)
-      wbuf = Bytes.new(5120)
-      Random::Secure.random_bytes(wbuf)
+          rbuf = Bytes.new(5120)
+          wbuf = Bytes.new(5120)
+          Random::Secure.random_bytes(wbuf)
 
-      {% if Fiber.has_constant?(:ExecutionContext) %}
-        WaitGroup.wait do |wg|
-          # one fiber may block on open(2) (depends on the event loop) but the
-          # monitor thread will notice and move the scheduler to another thread,
-          # unblocking the other fiber
-          wg.spawn(name: "fifo:write") do
-            File.open(path, "w") do |writer|
-              64.times { |i| writer.write(wbuf) }
+          {% if Fiber.has_constant?(:ExecutionContext) %}
+            WaitGroup.wait do |wg|
+              # one fiber may block on open(2) (depends on the event loop) but the
+              # monitor thread will notice and move the scheduler to another thread,
+              # unblocking the other fiber
+              wg.spawn(name: "fifo:write") do
+                File.open(path, "w") do |writer|
+                  64.times { |i| writer.write(wbuf) }
+                end
+              end
+
+              wg.spawn(name: "fifo:read") do
+                File.open(path, "r") do |reader|
+                  64.times { |i| reader.read_fully(rbuf) }
+                end
+              end
             end
-          end
+          {% else %}
+            # open(2) will block when opening a fifo file until another thread or
+            # process also opened the file; so we must explicitly start a thread
+            writer = nil
+            thread = new_thread { writer = File.new(path, "w") }
 
-          wg.spawn(name: "fifo:read") do
             File.open(path, "r") do |reader|
-              64.times { |i| reader.read_fully(rbuf) }
+              WaitGroup.wait do |wg|
+                # opened fifo for read: wait for thread to open for write
+                thread.join
+
+                wg.spawn(name: "fifo:read") do
+                  64.times { |i| reader.read_fully(rbuf) }
+                end
+
+                wg.spawn(name: "fifo:write") do
+                  64.times { |i| writer.not_nil!.write(wbuf) }
+                  writer.not_nil!.close
+                end
+              end
+            ensure
+              writer.try(&.close)
             end
-          end
+          {% end %}
+
+          rbuf.should eq(wbuf)
         end
-      {% else %}
-        # open(2) will block when opening a fifo file until another thread or
-        # process also opened the file; so we must explicitly start a thread
-        writer = nil
-        thread = new_thread { writer = File.new(path, "w") }
+      end
+    {% end %}
 
-        File.open(path, "r") do |reader|
-          WaitGroup.wait do |wg|
-            # opened fifo for read: wait for thread to open for write
-            thread.join
+    it "can read from a fifo after its writer reconnects" do
+      with_tempfile("fifo-reconnect") do |path|
+        ret = LibC.mkfifo(path, File::DEFAULT_CREATE_PERMISSIONS)
+        raise RuntimeError.from_errno("mkfifo") unless ret == 0
 
-            wg.spawn(name: "fifo:read") do
-              64.times { |i| reader.read_fully(rbuf) }
-            end
+        # open the reader outside of the event-loop to not block the current
+        # fiber, then adopt it into the event-loop
+        fd = LibC.open(path, LibC::O_RDONLY | LibC::O_NONBLOCK)
+        raise IO::Error.from_errno("open FIFO for reading") if fd == -1
+        reader = IO::FileDescriptor.new(handle: fd)
 
-            wg.spawn(name: "fifo:write") do
-              64.times { |i| writer.not_nil!.write(wbuf) }
-              writer.not_nil!.close
-            end
-          end
-        ensure
-          writer.try(&.close)
+        # connect first writer and reach EOF (hangup)
+        writer = File.new(path, "w")
+        spawn { writer.close }
+        reader.read_timeout = 5.seconds
+        reader.read_byte.should be_nil
+
+        File.open(path, "w") do |new_writer|
+          new_writer.print("x")
+          new_writer.flush
+          reader.read_byte.should eq('x'.ord)
+
+          reader.read_timeout = 20.milliseconds
+          expect_raises(IO::TimeoutError) { reader.read_byte }
         end
-      {% end %}
-
-      rbuf.should eq(wbuf)
-    ensure
-      File.delete(path) if path
+      ensure
+        writer.try &.close
+        reader.try &.close
+      end
     end
   {% end %}
 
