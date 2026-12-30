@@ -34,6 +34,7 @@ jobs:
             ${{ inputs.mingw-package-prefix }}-pkgconf
             ${{ inputs.mingw-package-prefix }}-llvm
             ${{ inputs.mingw-package-prefix }}-crystal
+            ${{ inputs.mingw-package-prefix }}-libxml2
 
       - name: Disable CRLF line ending substitution
         run: |
@@ -93,6 +94,11 @@ jobs:
             ${{ inputs.mingw-package-prefix }}-pkgconf
             ${{ inputs.mingw-package-prefix }}-llvm
             ${{ inputs.mingw-package-prefix }}-crystal
+            ${{ inputs.mingw-package-prefix }}-libxml2
+            ${{ inputs.mingw-package-prefix }}-gmp
+            ${{ inputs.mingw-package-prefix }}-libyaml
+            ${{ inputs.mingw-package-prefix }}-openssl
+            ${{ inputs.mingw-package-prefix }}-zlib
 
       - name: Disable CRLF line ending substitution
         run: |
@@ -124,6 +130,7 @@ jobs:
             ${{ inputs.mingw-package-prefix }}-pkgconf
             ${{ inputs.mingw-package-prefix }}-llvm
             ${{ inputs.mingw-package-prefix }}-crystal
+            ${{ inputs.mingw-package-prefix }}-libyaml
 
       - name: Disable CRLF line ending substitution
         run: |
