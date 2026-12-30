@@ -112,7 +112,7 @@ describe UDPSocket, tags: "network" do
       server.try &.close
     end
 
-    it "can wait again after an error from an unreachable peer" do
+    it "can wait again after sending to an unreachable peer" do
       server = UDPSocket.new(family)
       server.bind(address, 0)
       server_address = server.local_address
@@ -122,8 +122,13 @@ describe UDPSocket, tags: "network" do
       client.connect(server_address)
       client.read_timeout = 5.seconds
 
-      # Send once the receive is waiting for an event.
-      spawn { client.send("ping") }
+      {% if flag?(:wasi) %}
+        # WASI waits synchronously for socket readiness, so send before receiving.
+        client.send("ping")
+      {% else %}
+        # Send once the receive is waiting for an event.
+        spawn { client.send("ping") }
+      {% end %}
       error = expect_raises(IO::Error) { client.receive }
       error.os_error.should_not be_nil
 
