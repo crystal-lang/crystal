@@ -1337,6 +1337,14 @@ require "./repl"
           context.type_id(type.instance_type)
         end,
       },
+      put_instance_type_name: {
+        pop_values: [type_id : Int32],
+        push:       true,
+        code:       begin
+          type = context.type_from_id(type_id)
+          context.cache_string(type.instance_type.to_s).to_i64!
+        end,
+      },
       # >>> Allocate (2)
 
       # <<< Unions (7)

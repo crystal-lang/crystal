@@ -134,6 +134,28 @@ class Crystal::Repl::Compiler
         discard_value obj if obj
         put_type type, node: node
       end
+    when "class_crystal_instance_type_name"
+      unless @wants_value
+        discard_value obj if obj
+        return
+      end
+
+      type = obj ? obj.type : scope
+
+      case type
+      when VirtualMetaclassType
+        request_obj_or_self_and_cast_if_needed(node, obj, owner)
+        put_instance_type_name node: node
+      when @context.program.class_type
+        # consider Class to be its own instance type here, so that things like
+        # `Class.name` work correctly
+        # TODO: do this in semantic (#11112)
+        discard_value obj if obj
+        put_string type.to_s, node: node
+      else
+        discard_value obj if obj
+        put_string type.instance_type.to_s, node: node
+      end
     when "class_crystal_instance_type_id"
       unless @wants_value
         discard_value obj if obj
