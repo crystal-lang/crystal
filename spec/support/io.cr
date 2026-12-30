@@ -4,6 +4,10 @@ class RaiseIOError < IO
   def initialize(@raise_on_write = false)
   end
 
+  def peek
+    raise IO::Error.new("...")
+  end
+
   def read(slice : Bytes)
     raise IO::Error.new("...")
   end

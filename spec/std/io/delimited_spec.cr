@@ -1,4 +1,5 @@
 require "spec"
+require "../../support/io"
 
 private class PartialReaderIO < IO
   @slice : Bytes
@@ -35,24 +36,10 @@ private class MemoryIOWithFixedPeek < IO::Memory
   end
 end
 
-private class UnreadableIO < IO
-  def peek : NoReturn
-    raise "peek"
-  end
-
-  def read(slice : Bytes) : NoReturn
-    raise "read"
-  end
-
-  def write(slice : Bytes) : NoReturn
-    raise "write"
-  end
-end
-
 describe "IO::Delimited" do
   describe "#read" do
     it "doesn't access the underlying IO for an empty slice" do
-      delimited = IO::Delimited.new(UnreadableIO.new, read_delimiter: "zr")
+      delimited = IO::Delimited.new(RaiseIOError.new, read_delimiter: "zr")
 
       delimited.read(Bytes.empty).should eq(0)
     end
