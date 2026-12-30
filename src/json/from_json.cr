@@ -439,9 +439,8 @@ def Union.new(pull : JSON::PullParser)
           # Ignore
         end
       {% end %}
-      # The raw value can be the entire document. Only scan the preview.
-      if (offset = string.char_index_to_byte_index(80)) && offset < string.bytesize
-        string = string.byte_slice(0, offset) + "..."
+      if string.size > 80
+        string = string[0, 80] + "..."
       end
       raise JSON::ParseException.new("Couldn't parse #{self} from #{string}", *location)
     {% end %}
