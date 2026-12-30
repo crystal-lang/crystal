@@ -142,7 +142,9 @@ class HTTP::StaticFileHandler
 
     begin
       File.open(file_path) do |file|
-        if range_header = context.request.headers["Range"]?
+        # Range is only defined for GET (RFC 9110 section 14.2), so a HEAD
+        # request ignores it and reports the full file length instead.
+        if !context.request.ignore_body? && (range_header = context.request.headers["Range"]?)
           serve_file_range(context, file, range_header, file_info)
         else
           context.response.headers["Accept-Ranges"] = "bytes"
@@ -196,46 +198,33 @@ class HTTP::StaticFileHandler
 
     if ranges.size == 1
       range = ranges.first
+      file.seek range.begin
       context.response.headers["Content-Range"] = "bytes #{range.begin}-#{range.end}/#{file_info.size}"
-      if context.request.ignore_body?
-        context.response.content_length = range.size.to_i64
-      else
-        file.seek range.begin
-        IO.copy file, context.response, range.size
-      end
-    elsif context.request.ignore_body?
-      # Build the multipart body only to report its length, like a GET would.
-      io = IO::Memory.new
-      build_multipart_ranges(context, file, ranges, file_info, io)
-      context.response.content_length = io.size.to_i64
+      IO.copy file, context.response, range.size
     else
-      build_multipart_ranges(context, file, ranges, file_info, context.response)
+      MIME::Multipart.build(context.response) do |builder|
+        content_type = context.response.headers["Content-Type"]?
+        context.response.headers["Content-Type"] = builder.content_type("byterange")
+
+        ranges.each do |range|
+          file.seek range.begin
+          headers = HTTP::Headers{
+            "Content-Range"  => "bytes #{range.begin}-#{range.end}/#{file_info.size}",
+            "Content-Length" => range.size.to_s,
+          }
+          headers["Content-Type"] = content_type if content_type
+          chunk_io = IO::Sized.new(file, range.size)
+          builder.body_part headers, chunk_io
+        end
+      end
     end
   end
-
-  private def build_multipart_ranges(context : Server::Context, file : IO, ranges, file_info, io : IO)
-    MIME::Multipart.build(io) do |builder|
-      content_type = context.response.headers["Content-Type"]?
-      context.response.headers["Content-Type"] = builder.content_type("byterange")
-
-      ranges.each do |range|
-      file.seek range.begin
-        headers = HTTP::Headers{
-          "Content-Range"  => "bytes #{range.begin}-#{range.end}/#{file_info.size}",
-          "Content-Length" => range.size.to_s,
-            }
-        headers["Content-Type"] = content_type if content_type
-        chunk_io = IO::Sized.new(file, range.size)
-        builder.body_part headers, chunk_io
-      end
-    end
-    end
 
   private def serve_file_full(context : Server::Context, file : IO, file_info)
     context.response.status = :ok
     context.response.content_length = file_info.size
     IO.copy(file, context.response) unless context.request.ignore_body?
-    end
+  end
 
   # TODO: Optimize without lots of intermediary strings
   private def parse_ranges(header, file_size)
