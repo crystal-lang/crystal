@@ -175,22 +175,22 @@ class HTTP::StaticFileHandler
       return
     end
 
-    if file_info.size.zero? && ranges.size == 1 && ranges[0].begin.zero?
-      context.response.status = :ok
-      return
-    end
-
-    # If any of the ranges start beyond the end of the file, we return an
-    # HTTP 416 Range Not Satisfiable.
-    # See https://www.rfc-editor.org/rfc/rfc9110.html#section-14.1.2-11.1
-    if ranges.any? { |range| range.begin >= file_info.size }
+    # If none of the ranges are satisfiable, we return an HTTP 416 Range Not
+    # Satisfiable. Otherwise we serve only the satisfiable ones.
+    # See https://www.rfc-editor.org/rfc/rfc9110.html#section-14.1.1-12
+    if ranges.empty?
       context.response.headers["Content-Range"] = "bytes */#{file_info.size}"
       context.response.status = :range_not_satisfiable
       context.response.close
       return
     end
 
-    ranges.map! { |range| range.begin..(Math.min(range.end, file_info.size - 1)) }
+    # Only a suffix range is satisfiable for an empty file, and there's no
+    # content to serve for it.
+    if file_info.size.zero?
+      context.response.status = :ok
+      return
+    end
 
     context.response.status = :partial_content
 
@@ -224,43 +224,34 @@ class HTTP::StaticFileHandler
     IO.copy(file, context.response)
   end
 
+  # Returns the satisfiable ranges, limited to the size of the file, or `nil` if
+  # the header is invalid.
+  #
   # TODO: Optimize without lots of intermediary strings
   private def parse_ranges(header, file_size)
     ranges = [] of Range(Int64, Int64)
     header.split(",") do |range|
       start_string, dash, finish_string = range.lchop(' ').partition("-")
       return if dash.empty?
-      start = start_string.to_i64?
-      return if start.nil? && !start_string.empty?
-      if finish_string.empty?
-        return if start_string.empty?
-        finish = file_size
-      else
-        finish = finish_string.to_i64? || return
-      end
-      if file_size.zero?
-        # > When a selected representation has zero length, the only satisfiable
-        # > form of range-spec in a GET request is a suffix-range with a non-zero suffix-length.
 
-        if start
-          # This return value signals an unsatisfiable range.
-          return [1_i64..0_i64]
-        elsif finish <= 0
-          return
-        else
-          start = finish = 0_i64
-        end
-      elsif !start
+      if start_string.empty?
         # suffix-range
-        start = {file_size - finish, 0_i64}.max
-        finish = file_size - 1
-      end
+        suffix_length = finish_string.to_i64? || return
+        return unless suffix_length > 0
 
-      range = (start..finish)
-      return unless 0 <= range.begin <= range.end
-      ranges << range
+        ranges << ({file_size - suffix_length, 0_i64}.max..file_size - 1)
+      else
+        start = start_string.to_i64? || return
+        finish = finish_string.empty? ? Int64::MAX : (finish_string.to_i64? || return)
+        return unless 0 <= start <= finish
+
+        # A range that starts beyond the end of the file is valid, but unsatisfiable.
+        next if start >= file_size
+
+        ranges << (start..{finish, file_size - 1}.min)
+      end
     end
-    ranges unless ranges.empty?
+    ranges
   end
 
   private def request_path(context : Server::Context) : String
