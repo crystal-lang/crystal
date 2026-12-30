@@ -87,6 +87,8 @@ module HTTP
   class ChunkedContent < IO
     include Content
 
+    @failed = false
+
     # Returns trailing headers read by this chunked content.
     #
     # The value will only be populated once the entire content has been read,
@@ -113,6 +115,7 @@ module HTTP
     end
 
     def read(slice : Bytes) : Int32
+      check_failed
       ensure_send_continue
       count = slice.size
       return 0 if count == 0
@@ -135,6 +138,7 @@ module HTTP
     end
 
     def read_byte : UInt8?
+      check_failed
       ensure_send_continue
       next_chunk
       return super if @received_final_chunk
@@ -149,6 +153,7 @@ module HTTP
     end
 
     def peek : Bytes?
+      check_failed
       ensure_send_continue
       next_chunk
       return Bytes.empty if @received_final_chunk
@@ -165,6 +170,7 @@ module HTTP
     end
 
     def skip(bytes_count : Int) : Nil
+      check_failed
       ensure_send_continue
       if bytes_count <= @chunk_remaining
         @io.skip(bytes_count)
@@ -172,6 +178,10 @@ module HTTP
       else
         super
       end
+    end
+
+    private def check_failed : Nil
+      raise IO::Error.new("Invalid HTTP chunked content: framing previously failed") if @failed
     end
 
     # Checks if the last read consumed a chunk and we
@@ -192,6 +202,9 @@ module HTTP
         read_trailer
         @received_final_chunk = true
       end
+    rescue ex
+      @failed = true
+      raise ex
     end
 
     # always expect CRLF in chunk framing, reject lone LF
