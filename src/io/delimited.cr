@@ -48,8 +48,6 @@ class IO::Delimited < IO
   def read(slice : Bytes) : Int32
     check_open
 
-    return 0 if slice.empty?
-
     if @finished
       # We might still have stuff to read from @active_delimiter_buffer
       return read_from_active_delimited_buffer(slice)
