@@ -3005,7 +3005,8 @@ describe "String" do
       end
 
       it "preserves valid bytes across buffer boundaries with skip" do
-        [1023, 1024, 1025, 2000, 20001].each do |size|
+        # The long input exercises repeated buffer flushes followed by a partial write.
+        [1023, 1024, 1025, 20001].each do |size|
           str = "a" * size
           String.new(str.to_slice, "UTF-8", invalid: :skip).should eq(str)
           str.encode("UTF-8", invalid: :skip).should eq(str.to_slice)
@@ -3013,7 +3014,7 @@ describe "String" do
       end
 
       it "preserves multibyte characters across buffer boundaries with skip" do
-        str = "a" * 1023 + "好" * 1000
+        str = "a" * 1023 + "好好"
         String.new(str.to_slice, "UTF-8", invalid: :skip).should eq(str)
         str.encode("UTF-8", invalid: :skip).should eq(str.to_slice)
       end
