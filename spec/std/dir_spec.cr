@@ -125,10 +125,45 @@ describe "Dir" do
       end
     end
 
+    {% if Fiber.has_constant?(:ExecutionContext) && !flag?(:without_mt) %}
+      it "creates shared directory trees concurrently" do
+        with_tempdir("mkdir_p-concurrent", chdir: false) do |root|
+          paths = Array.new(128) { |i| File.join(root, i.to_s, "a", "b") }
+          workers = Fiber::ExecutionContext::Parallel.new("mkdir_p", maximum: 4)
+          start = Channel(Nil).new
+          results = Channel(Exception?).new(4)
+
+          4.times do
+            workers.spawn do
+              start.receive?
+              paths.each { |path| Dir.mkdir_p(path) }
+              results.send(nil)
+            rescue ex
+              results.send(ex)
+            end
+          end
+
+          workers.scale_up
+          start.close
+          errors = Array.new(4) { results.receive }.compact
+          raise errors.first unless errors.empty?
+
+          paths.each { |path| Dir.exists?(path).should be_true }
+        end
+      end
+    {% end %}
+
     context "path exists" do
       it "fails when path is a file" do
         expect_raises(File::AlreadyExistsError, "Unable to create directory: '#{datapath("test_file.txt").inspect_unquoted}'") do
           Dir.mkdir_p(datapath("test_file.txt"))
+        end
+      end
+
+      it "fails when an intermediate path is a file" do
+        file = datapath("test_file.txt")
+        expect_raises(File::AlreadyExistsError, "Unable to create directory: '#{file.inspect_unquoted}'") do
+          Dir.mkdir_p(File.join(file, "child", "grandchild"))
         end
       end
 
