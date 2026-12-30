@@ -50,6 +50,19 @@ describe HTTP::StaticFileHandler do
     io.to_s.should_not contain(file_text)
   end
 
+  it "ignores Range for HEAD requests" do
+    # Range is only defined for GET, so single and multiple ranges alike
+    # report the full file length and send no body.
+    ["bytes=0-3", "bytes=0-3, 5-8"].each do |range|
+      headers = HTTP::Headers{"Range" => range}
+      response = handle HTTP::Request.new("HEAD", "/test.txt", headers), ignore_body: true
+      response.status_code.should eq(200)
+      response.headers["Content-Length"].should eq(file_text.bytesize.to_s)
+      response.headers["Content-Range"]?.should be_nil
+      response.body.should eq("")
+    end
+  end
+
   it "adds Etag header" do
     response = handle HTTP::Request.new("GET", "/test.txt")
     response.headers["Etag"].should match(/W\/"\d+"$/)
