@@ -35,7 +35,7 @@ class Crystal::ABI
         end
 
         test "for pointer" do |abi, ctx|
-          abi.align(ctx.int8.pointer).should eq(1)
+          abi.align(ctx.pointer).should eq(1)
         end
 
         test "for float" do |abi, ctx|
@@ -71,7 +71,7 @@ class Crystal::ABI
         end
 
         test "for pointer" do |abi, ctx|
-          abi.size(ctx.int8.pointer).should eq(2)
+          abi.size(ctx.pointer).should eq(2)
         end
 
         test "for float" do |abi, ctx|

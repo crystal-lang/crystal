@@ -92,7 +92,7 @@ class LLVM::Builder
     bundle_ref = bundle.to_unsafe
     bundles = bundle_ref ? pointerof(bundle_ref) : Pointer(Void).null.as(LibLLVM::OperandBundleRef*)
     num_bundles = bundle_ref ? 1 : 0
-    Value.new {{ LibLLVM::IS_LT_180 ? LibLLVMExt : LibLLVM }}.build_call_with_operand_bundles(self, func.global_value_type, func, (args.to_unsafe.as(LibLLVM::ValueRef*)), args.size, bundles, num_bundles, name)
+    Value.new LibLLVM.build_call_with_operand_bundles(self, func.global_value_type, func, (args.to_unsafe.as(LibLLVM::ValueRef*)), args.size, bundles, num_bundles, name)
   end
 
   def call(type : LLVM::Type, func : LLVM::Function, args : Array(LLVM::Value), name : String = "")
@@ -111,7 +111,7 @@ class LLVM::Builder
     bundle_ref = bundle.to_unsafe
     bundles = bundle_ref ? pointerof(bundle_ref) : Pointer(Void).null.as(LibLLVM::OperandBundleRef*)
     num_bundles = bundle_ref ? 1 : 0
-    Value.new {{ LibLLVM::IS_LT_180 ? LibLLVMExt : LibLLVM }}.build_call_with_operand_bundles(self, type, func, (args.to_unsafe.as(LibLLVM::ValueRef*)), args.size, bundles, num_bundles, name)
+    Value.new LibLLVM.build_call_with_operand_bundles(self, type, func, (args.to_unsafe.as(LibLLVM::ValueRef*)), args.size, bundles, num_bundles, name)
   end
 
   def call(type : LLVM::Type, func : LLVM::Function, args : Array(LLVM::Value), bundle : LLVM::OperandBundleDef)
@@ -290,7 +290,7 @@ class LLVM::Builder
   end
 
   def build_operand_bundle_def(name, values : Array(LLVM::Value))
-    LLVM::OperandBundleDef.new {{ LibLLVM::IS_LT_180 ? LibLLVMExt : LibLLVM }}.create_operand_bundle(name, name.bytesize, values.to_unsafe.as(LibLLVM::ValueRef*), values.size)
+    LLVM::OperandBundleDef.new LibLLVM.create_operand_bundle(name, name.bytesize, values.to_unsafe.as(LibLLVM::ValueRef*), values.size)
   end
 
   def build_catch_ret(pad, basic_block)
@@ -304,7 +304,7 @@ class LLVM::Builder
     bundle_ref = bundle.to_unsafe
     bundles = bundle_ref ? pointerof(bundle_ref) : Pointer(Void).null.as(LibLLVM::OperandBundleRef*)
     num_bundles = bundle_ref ? 1 : 0
-    Value.new {{ LibLLVM::IS_LT_180 ? LibLLVMExt : LibLLVM }}.build_invoke_with_operand_bundles(self, fn.global_value_type, fn, (args.to_unsafe.as(LibLLVM::ValueRef*)), args.size, a_then, a_catch, bundles, num_bundles, name)
+    Value.new LibLLVM.build_invoke_with_operand_bundles(self, fn.global_value_type, fn, (args.to_unsafe.as(LibLLVM::ValueRef*)), args.size, a_then, a_catch, bundles, num_bundles, name)
   end
 
   def invoke(type : LLVM::Type, fn : LLVM::Function, args : Array(LLVM::Value), a_then, a_catch, *, name = "")
@@ -321,7 +321,7 @@ class LLVM::Builder
     bundle_ref = bundle.to_unsafe
     bundles = bundle_ref ? pointerof(bundle_ref) : Pointer(Void).null.as(LibLLVM::OperandBundleRef*)
     num_bundles = bundle_ref ? 1 : 0
-    Value.new {{ LibLLVM::IS_LT_180 ? LibLLVMExt : LibLLVM }}.build_invoke_with_operand_bundles(self, type, fn, (args.to_unsafe.as(LibLLVM::ValueRef*)), args.size, a_then, a_catch, bundles, num_bundles, name)
+    Value.new LibLLVM.build_invoke_with_operand_bundles(self, type, fn, (args.to_unsafe.as(LibLLVM::ValueRef*)), args.size, a_then, a_catch, bundles, num_bundles, name)
   end
 
   def switch(value, otherwise, cases)
@@ -350,17 +350,8 @@ class LLVM::Builder
     Value.new LibLLVM.build_va_arg(self, list, type, name)
   end
 
-  @[Deprecated("Call `#set_current_debug_location(metadata, context)` or `#clear_current_debug_location` instead")]
-  def set_current_debug_location(line, column, scope, inlined_at = nil)
-    LibLLVMExt.set_current_debug_location(self, line, column, scope, inlined_at)
-  end
-
   def set_current_debug_location(metadata : Metadata, context : Context)
-    {% if LibLLVM::IS_LT_90 %}
-      LibLLVM.set_current_debug_location(self, context.metadata_to_value(metadata))
-    {% else %}
-      LibLLVM.set_current_debug_location2(self, metadata)
-    {% end %}
+    LibLLVM.set_current_debug_location2(self, metadata)
   end
 
   @[Deprecated("Use a `LLVM::Metadata` for `metadata` instead")]
@@ -369,11 +360,7 @@ class LLVM::Builder
   end
 
   def clear_current_debug_location
-    {% if LibLLVM::IS_LT_90 %}
-      LibLLVMExt.clear_current_debug_location(self)
-    {% else %}
-      LibLLVM.set_current_debug_location2(self, nil)
-    {% end %}
+    LibLLVM.set_current_debug_location2(self, nil)
   end
 
   def set_metadata(value, kind, node)
@@ -385,11 +372,7 @@ class LLVM::Builder
   end
 
   def current_debug_location_metadata : Metadata
-    {% if LibLLVM::IS_LT_90 %}
-      Metadata.new(LibLLVM.value_as_metadata(LibLLVM.get_current_debug_location(self)))
-    {% else %}
-      Metadata.new(LibLLVM.get_current_debug_location2(self))
-    {% end %}
+    Metadata.new(LibLLVM.get_current_debug_location2(self))
   end
 
   def to_unsafe

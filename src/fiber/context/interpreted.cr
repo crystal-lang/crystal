@@ -12,6 +12,6 @@ class Fiber
 
   # :nodoc:
   @[Primitive(:interpreter_fiber_swapcontext)]
-  def self.swapcontext(current_context, new_context) : Nil
+  def self.swapcontext(current_context, new_context, dead : Bool) : Nil
   end
 end

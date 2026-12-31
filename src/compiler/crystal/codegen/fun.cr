@@ -17,7 +17,7 @@ class Crystal::CodeGenVisitor
     typed_fun?(mod, name) || add_typed_fun(mod, name, yield)
   end
 
-  def target_def_fun(target_def, self_type) : LLVMTypedFunction
+  def target_def_fun(target_def, self_type, *, direct_call = false) : LLVMTypedFunction
     mangled_name = target_def.mangled_name(@program, self_type)
 
     if target_def.is_a?(External)
@@ -39,8 +39,26 @@ class Crystal::CodeGenVisitor
     else
       self_type_mod = type_module(self_type).mod
       func = typed_fun?(self_type_mod, mangled_name) || codegen_fun(mangled_name, target_def, self_type)
-      check_mod_fun self_type_mod, mangled_name, func
+
+      if direct_call && @llvm_mod != self_type_mod && cross_module_inlinable_def?(target_def)
+        if (existing = typed_fun?(@llvm_mod, mangled_name)) && !existing.func.basic_blocks.empty?
+          existing
+        else
+          # Also codegen the function into the current module (once) and set
+          # linkage to available externally, so llvm can decide to inline it or
+          # to link the external symbol during optimizations; this allows to
+          # break the module boundary in optimized multi-module compilations.
+          info = ModuleInfo.new(@llvm_mod, @llvm_typer, @builder)
+          codegen_fun(mangled_name, target_def, self_type, fun_module_info: info, available_externally: true)
+        end
+      else
+        check_mod_fun self_type_mod, mangled_name, func
+      end
     end
+  end
+
+  private def cross_module_inlinable_def?(target_def)
+    !@single_module && !@program.optimization_mode.o0? && !@debug.variables? && target_def.always_inline?
   end
 
   def main_fun(name)
@@ -83,36 +101,22 @@ class Crystal::CodeGenVisitor
     end
   end
 
-  # TODO: add LLVM attribute wrapper (#15772)
   private def copy_attribute(attr)
-    if LibLLVM.is_enum_attribute(attr) != 0
-      kind = LLVM::AttributeKind.new(LibLLVM.get_enum_attribute_kind(attr))
-      value = LibLLVM.get_enum_attribute_value(attr)
-      return enum_attribute(kind, value)
+    case attr
+    when .enum?
+      enum_attribute(attr.enum_kind, attr.enum_value)
+    when .string?
+      string_attribute(attr.string_kind, attr.string_value)
+    when .type?
+      type_attribute(attr.enum_kind, @llvm_typer.copy_type(attr.type_value))
+    else
+      # this should not happen, because only LLVM intrinsics use constant range
+      # (list) attributes and Crystal defs do not
+      raise "BUG: unknown LLVM attribute kind #{attr.enum_kind}"
     end
-
-    if LibLLVM.is_string_attribute(attr) != 0
-      kind_ptr = LibLLVM.get_string_attribute_kind(attr, out kind_len)
-      kind = String.new(kind_ptr, kind_len)
-      value_ptr = LibLLVM.get_string_attribute_value(attr, out value_len)
-      value = String.new(value_ptr, value_len)
-      return string_attribute(kind, value)
-    end
-
-    {% if LibLLVM.has_method?(:is_type_attribute) %}
-      if LibLLVM.is_type_attribute(attr) != 0
-        kind = LLVM::AttributeKind.new(LibLLVM.get_enum_attribute_kind(attr))
-        value = @llvm_typer.copy_type(LLVM::Type.new(LibLLVM.get_type_attribute_value(attr)))
-        return type_attribute(kind, value)
-      end
-    {% end %}
-
-    # this should not happen, because only LLVM intrinsics use constant range
-    # (list) attributes and Crystal defs do not
-    raise "BUG: unknown LLVM attribute kind #{LibLLVM.get_enum_attribute_kind(attr)}"
   end
 
-  def codegen_fun(mangled_name, target_def, self_type, is_exported_fun = false, fun_module_info = type_module(self_type), is_fun_literal = false, is_closure = false)
+  def codegen_fun(mangled_name, target_def, self_type, is_exported_fun = false, fun_module_info = type_module(self_type), is_fun_literal = false, is_closure = false, available_externally = false)
     old_position = insert_block
     old_entry_block = @entry_block
     old_alloca_block = @alloca_block
@@ -132,6 +136,7 @@ class Crystal::CodeGenVisitor
       context.type = self_type
       context.vars = LLVMVars.new
       context.block_context = nil
+      context.proc_literal_counts = cross_module_inlinable_def?(target_def) ? Hash(UInt64, Int32).new(0) : nil
 
       @llvm_mod = fun_module_info.mod
       @llvm_context = @llvm_mod.context
@@ -145,17 +150,17 @@ class Crystal::CodeGenVisitor
 
       args = codegen_fun_signature(mangled_name, target_def, self_type, is_fun_literal, is_closure)
 
+      if available_externally
+        context.fun.linkage = LLVM::Linkage::AvailableExternally
+      end
+
       needs_body = !target_def.is_a?(External) || is_exported_fun
       if needs_body
         emit_def_debug_metadata target_def unless @debug.none?
         set_current_debug_location target_def if @debug.line_numbers?
 
-        {% if LibLLVM::IS_LT_150 %}
-          context.fun.add_attribute_at(LLVM::AttributeIndex::FunctionIndex, enum_attribute(:uw_table))
-        {% else %}
-          uw_table_kind = @program.codegen_target.aarch64? ? LLVM::UWTableKind::Sync : LLVM::UWTableKind::Async
-          context.fun.add_attribute_at(LLVM::AttributeIndex::FunctionIndex, enum_attribute(:uw_table, uw_table_kind.to_u64))
-        {% end %}
+        uw_table_kind = @program.codegen_target.aarch64? ? LLVM::UWTableKind::Sync : LLVM::UWTableKind::Async
+        context.fun.add_attribute_at(LLVM::AttributeIndex::FunctionIndex, enum_attribute(:uw_table, uw_table_kind.to_u64))
 
         if @frame_pointers.always?
           context.fun.add_attribute_at(LLVM::AttributeIndex::FunctionIndex, string_attribute("frame-pointer", "all"))
@@ -182,7 +187,7 @@ class Crystal::CodeGenVisitor
           clear_current_debug_location if @debug.line_numbers?
           void_ptr = context.fun.params.first
           closure_type = llvm_typer.copy_type(context.closure_type.not_nil!)
-          closure_ptr = pointer_cast void_ptr, closure_type.pointer
+          closure_ptr = void_ptr
           setup_closure_vars target_def, context.closure_vars.not_nil!, self.context, closure_type, closure_ptr
         else
           context.reset_closure
@@ -330,35 +335,26 @@ class Crystal::CodeGenVisitor
     llvm_args_types = args.map_with_index do |arg, i|
       arg_type = arg.type
       if arg_type.void?
-        llvm_arg_type = llvm_context.int8
-      else
-        llvm_arg_type = llvm_type(arg_type)
-
+        llvm_context.int8
+      elsif arg.special_var?
         # We need an extra pointer for special vars (they always have an extra pointer)
-        if arg.special_var?
-          llvm_arg_type = llvm_arg_type.pointer
-        end
-
+        llvm_context.pointer
+      elsif i == 0 && !is_fun_literal && self_type.passed_as_self? && (self_type.passed_by_value? || (is_primitive && arg_type.is_a?(PrimitiveType)))
         # Self is always passed by reference (pointer),
         # even if the type is passed by value (like a struct).
         # In case the body is a Primitive it means it's something like
         # `a = 1; ->a.+(Int32)` in which case we must use a pointer for
         # the first argument (because the closure data is a pointer).
-        if i == 0 && !is_fun_literal && self_type.passed_as_self? && (self_type.passed_by_value? || (is_primitive && arg_type.is_a?(PrimitiveType)))
-          llvm_arg_type = llvm_arg_type.pointer
-        end
+        llvm_context.pointer
+      else
+        llvm_type(arg_type)
       end
-      llvm_arg_type
     end
 
-    llvm_return_type = {% if LibLLVM::IS_LT_150 %}
-                         llvm_return_type(target_def.type)
-                       {% else %}
-                         target_def.llvm_intrinsic? ? llvm_intrinsic_return_type(target_def.type) : llvm_return_type(target_def.type)
-                       {% end %}
+    llvm_return_type = target_def.llvm_intrinsic? ? llvm_intrinsic_return_type(target_def.type) : llvm_return_type(target_def.type)
 
     if is_closure
-      llvm_args_types.insert(0, llvm_context.void_pointer)
+      llvm_args_types.insert(0, llvm_context.pointer)
       offset = 1
     else
       offset = 0
@@ -409,7 +405,7 @@ class Crystal::CodeGenVisitor
       in .direct?
         llvm_args_types << (arg_type.cast || arg_type.type)
       in .indirect?
-        llvm_args_types << arg_type.type.pointer
+        llvm_args_types << llvm_context.pointer
       in .ignore?
         # ignore
       end
@@ -422,7 +418,7 @@ class Crystal::CodeGenVisitor
         ret_type.cast || ret_type.type
       in .indirect?
         offset += 1
-        llvm_args_types.insert 0, ret_type.type.pointer
+        llvm_args_types.insert 0, llvm_context.pointer
         llvm_context.void
       in .ignore?
         llvm_context.void
@@ -449,7 +445,7 @@ class Crystal::CodeGenVisitor
 
       abi_arg_type = abi_info.arg_types[i]
 
-      if attr = abi_arg_attribute(abi_arg_type)
+      if attr = abi_arg_type.attr
         context.fun.add_attribute_at(i + offset + 1, attr)
       end
 
@@ -457,27 +453,11 @@ class Crystal::CodeGenVisitor
     end
 
     # This is for sret
-    if (attr = abi_info.return_type.attr) && attr == LLVM::Attribute::StructRet
+    if abi_info.sret?
       context.fun.add_attribute_at(1, type_attribute(:struct_ret, abi_info.return_type.type))
     end
 
     args
-  end
-
-  # TODO: remove when `Crystal::ABI::ArgType` uses an LLVM attribute wrapper
-  # type (#15772)
-  def abi_arg_attribute(abi_arg_type)
-    case attr = abi_arg_type.attr
-    when Nil
-      nil
-    when LLVM::Attribute::ByVal
-      type_attribute(:by_val, abi_arg_type.type)
-    else
-      # assume every other parameter attribute returned from the ABI info is
-      # a value-less enum attribute
-      kind = LLVM::AttributeKind.new(LLVM::Attribute.kind_for(attr))
-      enum_attribute(kind)
-    end
   end
 
   def abi_info(external : Def)
@@ -497,8 +477,15 @@ class Crystal::CodeGenVisitor
   end
 
   def setup_context_fun(mangled_name, target_def, llvm_args_types, llvm_return_type) : Nil
-    fun_type = LLVM::Type.function(llvm_args_types, llvm_return_type, target_def.varargs?)
-    typed_fun = add_typed_fun(@llvm_mod, mangled_name, fun_type)
+    unless target_def.is_a?(External)
+      # A proc pointer may have already declared this method in the caller's
+      # module. Reuse that LLVM function when emitting the body for inlining.
+      typed_fun = typed_fun?(@llvm_mod, mangled_name)
+    end
+    typed_fun ||= begin
+      fun_type = LLVM::Type.function(llvm_args_types, llvm_return_type, target_def.varargs?)
+      add_typed_fun(@llvm_mod, mangled_name, fun_type)
+    end
     context.fun = typed_fun.func
     context.fun_type = typed_fun.type
 
@@ -518,12 +505,10 @@ class Crystal::CodeGenVisitor
       context.fun.add_attribute_at(LLVM::AttributeIndex::FunctionIndex, enum_attribute(:no_inline)) if target_def.no_inline?
     end
 
-    {% unless LibLLVM::IS_LT_130 %}
-      case @program.optimization_mode
-      when .os? then context.fun.add_attribute_at(LLVM::AttributeIndex::FunctionIndex, enum_attribute(:optimize_for_size))
-      when .oz? then context.fun.add_attribute_at(LLVM::AttributeIndex::FunctionIndex, enum_attribute(:min_size))
-      end
-    {% end %}
+    case @program.optimization_mode
+    when .os? then context.fun.add_attribute_at(LLVM::AttributeIndex::FunctionIndex, enum_attribute(:optimize_for_size))
+    when .oz? then context.fun.add_attribute_at(LLVM::AttributeIndex::FunctionIndex, enum_attribute(:min_size))
+    end
 
     context.fun.add_attribute_at(LLVM::AttributeIndex::FunctionIndex, enum_attribute(:returns_twice)) if target_def.returns_twice?
     context.fun.add_attribute_at(LLVM::AttributeIndex::FunctionIndex, enum_attribute(:naked)) if target_def.naked?
@@ -564,7 +549,7 @@ class Crystal::CodeGenVisitor
          (parent_vars = closure_parent_context.closure_vars)
         parent_closure_type = llvm_typer.copy_type(closure_parent_context.closure_type.not_nil!)
         parent_closure_ptr = gep(closure_type, closure_ptr, 0, closure_vars.size, "parent_ptr")
-        parent_closure = load(parent_closure_type.pointer, parent_closure_ptr, "parent")
+        parent_closure = load(llvm_context.pointer, parent_closure_ptr, "parent")
         setup_closure_vars(target_def, parent_vars, closure_parent_context, parent_closure_type, parent_closure, seen)
       elsif closure_self = context.closure_self
         self_index = closure_vars.size + (context.closure_parent_context ? 1 : 0)
@@ -585,7 +570,7 @@ class Crystal::CodeGenVisitor
     offset = is_closure ? 1 : 0
 
     abi_info = target_def.abi_info? ? abi_info(target_def) : nil
-    sret = abi_info && sret?(abi_info)
+    sret = abi_info && abi_info.sret?
     offset += 1 if sret
 
     target_def_vars = target_def.vars
@@ -644,13 +629,13 @@ class Crystal::CodeGenVisitor
       # compatibility, and it's not passed byval, we must cast the value
       if target_def.c_calling_convention? && abi_info && !fun_proc && !context.fun.has_attribute_at?(index + 1, :by_val)
         # ... unless it's passed indirectly (ie. as a pointer to memory allocated by the caller)
-        sret = sret?(abi_info)
+        sret = abi_info.sret?
         if abi_info.arg_types[index - (sret ? 1 : 0)].kind.indirect?
           value = declare_debug_for_function_argument(arg.name, var_type, index + 1, value, location) unless target_def.naked?
           context.vars[arg.name] = LLVMVar.new(value, var_type)
         else
           pointer = alloca(llvm_type(var_type), arg.name)
-          casted_pointer = pointer_cast pointer, value.type.pointer
+          casted_pointer = pointer
           store value, casted_pointer
           pointer = declare_debug_for_function_argument(arg.name, var_type, index + 1, pointer, location) unless target_def.naked?
           context.vars[arg.name] = LLVMVar.new(pointer, var_type)
@@ -671,8 +656,7 @@ class Crystal::CodeGenVisitor
           pointer = declare_debug_for_function_argument(arg.name, var_type, index + 1, pointer, location) unless target_def.naked?
 
           if fun_proc
-            fun_ptr = cast_to_void_pointer(value)
-            value = make_fun(var_type, fun_ptr, llvm_context.void_pointer.null)
+            value = make_fun(var_type, value, llvm_context.pointer.null)
           end
 
           context.vars[arg.name] = LLVMVar.new(pointer, var_type)

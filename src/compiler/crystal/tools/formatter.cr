@@ -247,8 +247,14 @@ module Crystal
       elsif node.keyword.begin? && @token.keyword?(:begin)
         write "begin"
         @indent += 2
-        write_line
-        next_token
+        if @lexer.heredocs.empty? || @consuming_heredocs
+          write_line
+          next_token
+        else
+          # The heredoc's body starts on the next line, so a comment must stay on this one
+          next_token
+          skip_space_write_line
+        end
         # Corner case: an empty `begin ... end`.
         # In this case, we should not skip space because it will do in the below loop.
         unless empty_expressions

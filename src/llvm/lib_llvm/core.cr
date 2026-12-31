@@ -17,9 +17,7 @@ lib LibLLVM
 
   fun dispose_message = LLVMDisposeMessage(message : Char*)
 
-  {% unless LibLLVM::IS_LT_160 %}
-    fun get_version = LLVMGetVersion(major : UInt*, minor : UInt*, patch : UInt*) : Void
-  {% end %}
+  fun get_version = LLVMGetVersion(major : UInt*, minor : UInt*, patch : UInt*) : Void
 
   fun create_context = LLVMContextCreate : ContextRef
   fun dispose_context = LLVMContextDispose(c : ContextRef)
@@ -33,10 +31,8 @@ lib LibLLVM
   fun get_enum_attribute_kind = LLVMGetEnumAttributeKind(a : AttributeRef) : UInt
   fun get_enum_attribute_value = LLVMGetEnumAttributeValue(a : AttributeRef) : UInt64
 
-  {% unless LibLLVM::IS_LT_120 %}
-    fun create_type_attribute = LLVMCreateTypeAttribute(c : ContextRef, kind_id : UInt, type_ref : TypeRef) : AttributeRef
-    fun get_type_attribute_value = LLVMGetTypeAttributeValue(a : AttributeRef) : TypeRef
-  {% end %}
+  fun create_type_attribute = LLVMCreateTypeAttribute(c : ContextRef, kind_id : UInt, type_ref : TypeRef) : AttributeRef
+  fun get_type_attribute_value = LLVMGetTypeAttributeValue(a : AttributeRef) : TypeRef
 
   fun create_string_attribute = LLVMCreateStringAttribute(c : ContextRef, k : Char*, k_length : UInt, v : Char*, v_length : UInt) : AttributeRef
   fun get_string_attribute_kind = LLVMGetStringAttributeKind(a : AttributeRef, length : UInt*) : Char*
@@ -44,9 +40,7 @@ lib LibLLVM
 
   fun is_enum_attribute = LLVMIsEnumAttribute(a : AttributeRef) : Bool
   fun is_string_attribute = LLVMIsStringAttribute(a : AttributeRef) : Bool
-  {% unless LibLLVM::IS_LT_120 %}
-    fun is_type_attribute = LLVMIsTypeAttribute(a : AttributeRef) : Bool
-  {% end %}
+  fun is_type_attribute = LLVMIsTypeAttribute(a : AttributeRef) : Bool
 
   fun module_create_with_name_in_context = LLVMModuleCreateWithNameInContext(module_id : Char*, c : ContextRef) : ModuleRef
   fun dispose_module = LLVMDisposeModule(m : ModuleRef)
@@ -58,11 +52,7 @@ lib LibLLVM
   fun dump_module = LLVMDumpModule(m : ModuleRef)
   fun print_module_to_file = LLVMPrintModuleToFile(m : ModuleRef, filename : Char*, error_message : Char**) : Bool
   fun print_module_to_string = LLVMPrintModuleToString(m : ModuleRef) : Char*
-  {% if !LibLLVM::IS_LT_130 %}
-    fun get_inline_asm = LLVMGetInlineAsm(ty : TypeRef, asm_string : Char*, asm_string_size : SizeT, constraints : Char*, constraints_size : SizeT, has_side_effects : Bool, is_align_stack : Bool, dialect : LLVM::InlineAsmDialect, can_throw : Bool) : ValueRef
-  {% else %}
-    fun get_inline_asm = LLVMGetInlineAsm(t : TypeRef, asm_string : Char*, asm_string_size : SizeT, constraints : Char*, constraints_size : SizeT, has_side_effects : Bool, is_align_stack : Bool, dialect : LLVM::InlineAsmDialect) : ValueRef
-  {% end %}
+  fun get_inline_asm = LLVMGetInlineAsm(ty : TypeRef, asm_string : Char*, asm_string_size : SizeT, constraints : Char*, constraints_size : SizeT, has_side_effects : Bool, is_align_stack : Bool, dialect : LLVM::InlineAsmDialect, can_throw : Bool) : ValueRef
   fun get_module_context = LLVMGetModuleContext(m : ModuleRef) : ContextRef
 
   fun add_function = LLVMAddFunction(m : ModuleRef, name : Char*, function_ty : TypeRef) : ValueRef
@@ -112,9 +102,7 @@ lib LibLLVM
   fun array_type = LLVMArrayType(element_type : TypeRef, element_count : UInt) : TypeRef
   fun get_array_length = LLVMGetArrayLength(array_ty : TypeRef) : UInt
   fun pointer_type = LLVMPointerType(element_type : TypeRef, address_space : UInt) : TypeRef
-  {% unless LibLLVM::IS_LT_150 %}
-    fun pointer_type_in_context = LLVMPointerTypeInContext(c : ContextRef, address_space : UInt) : TypeRef
-  {% end %}
+  fun pointer_type_in_context = LLVMPointerTypeInContext(c : ContextRef, address_space : UInt) : TypeRef
   fun vector_type = LLVMVectorType(element_type : TypeRef, element_count : UInt) : TypeRef
   fun get_vector_size = LLVMGetVectorSize(vector_ty : TypeRef) : UInt
 
@@ -199,13 +187,8 @@ lib LibLLVM
   fun get_param = LLVMGetParam(fn : ValueRef, index : UInt) : ValueRef
   fun set_param_alignment = LLVMSetParamAlignment(arg : ValueRef, align : UInt)
 
-  {% if LibLLVM::IS_LT_90 %}
-    fun md_string_in_context = LLVMMDStringInContext(c : ContextRef, str : Char*, s_len : UInt) : ValueRef
-    fun md_node_in_context = LLVMMDNodeInContext(c : ContextRef, mds : ValueRef*, count : UInt) : ValueRef
-  {% else %}
-    fun md_string_in_context2 = LLVMMDStringInContext2(c : ContextRef, str : Char*, s_len : SizeT) : MetadataRef
-    fun md_node_in_context2 = LLVMMDNodeInContext2(c : ContextRef, mds : MetadataRef*, count : SizeT) : MetadataRef
-  {% end %}
+  fun md_string_in_context2 = LLVMMDStringInContext2(c : ContextRef, str : Char*, s_len : SizeT) : MetadataRef
+  fun md_node_in_context2 = LLVMMDNodeInContext2(c : ContextRef, mds : MetadataRef*, count : SizeT) : MetadataRef
   fun metadata_as_value = LLVMMetadataAsValue(c : ContextRef, md : MetadataRef) : ValueRef
   fun value_as_metadata = LLVMValueAsMetadata(val : ValueRef) : MetadataRef
   {% unless LibLLVM::IS_LT_240 %}
@@ -218,10 +201,8 @@ lib LibLLVM
 
   fun token_type_in_context = LLVMTokenTypeInContext(c : ContextRef) : TypeRef
 
-  {% unless LibLLVM::IS_LT_180 %}
-    fun create_operand_bundle = LLVMCreateOperandBundle(tag : Char*, tag_len : SizeT, args : ValueRef*, num_args : UInt) : OperandBundleRef
-    fun dispose_operand_bundle = LLVMDisposeOperandBundle(bundle : OperandBundleRef)
-  {% end %}
+  fun create_operand_bundle = LLVMCreateOperandBundle(tag : Char*, tag_len : SizeT, args : ValueRef*, num_args : UInt) : OperandBundleRef
+  fun dispose_operand_bundle = LLVMDisposeOperandBundle(bundle : OperandBundleRef)
 
   fun get_basic_block_name = LLVMGetBasicBlockName(bb : BasicBlockRef) : Char*
   fun get_basic_block_parent = LLVMGetBasicBlockParent(bb : BasicBlockRef) : ValueRef
@@ -250,12 +231,8 @@ lib LibLLVM
   fun get_insert_block = LLVMGetInsertBlock(builder : BuilderRef) : BasicBlockRef
   fun dispose_builder = LLVMDisposeBuilder(builder : BuilderRef)
 
-  {% if LibLLVM::IS_LT_90 %}
-    fun set_current_debug_location = LLVMSetCurrentDebugLocation(builder : BuilderRef, l : ValueRef)
-  {% else %}
-    fun get_current_debug_location2 = LLVMGetCurrentDebugLocation2(builder : BuilderRef) : MetadataRef
-    fun set_current_debug_location2 = LLVMSetCurrentDebugLocation2(builder : BuilderRef, loc : MetadataRef)
-  {% end %}
+  fun get_current_debug_location2 = LLVMGetCurrentDebugLocation2(builder : BuilderRef) : MetadataRef
+  fun set_current_debug_location2 = LLVMSetCurrentDebugLocation2(builder : BuilderRef, loc : MetadataRef)
   fun get_current_debug_location = LLVMGetCurrentDebugLocation(builder : BuilderRef) : ValueRef
 
   fun build_ret_void = LLVMBuildRetVoid(BuilderRef) : ValueRef
@@ -264,9 +241,7 @@ lib LibLLVM
   fun build_cond = LLVMBuildCondBr(BuilderRef, if : ValueRef, then : BasicBlockRef, else : BasicBlockRef) : ValueRef
   fun build_switch = LLVMBuildSwitch(BuilderRef, v : ValueRef, else : BasicBlockRef, num_cases : UInt) : ValueRef
   fun build_invoke2 = LLVMBuildInvoke2(BuilderRef, ty : TypeRef, fn : ValueRef, args : ValueRef*, num_args : UInt, then : BasicBlockRef, catch : BasicBlockRef, name : Char*) : ValueRef
-  {% unless LibLLVM::IS_LT_180 %}
-    fun build_invoke_with_operand_bundles = LLVMBuildInvokeWithOperandBundles(BuilderRef, ty : TypeRef, fn : ValueRef, args : ValueRef*, num_args : UInt, then : BasicBlockRef, catch : BasicBlockRef, bundles : OperandBundleRef*, num_bundles : UInt, name : Char*) : ValueRef
-  {% end %}
+  fun build_invoke_with_operand_bundles = LLVMBuildInvokeWithOperandBundles(BuilderRef, ty : TypeRef, fn : ValueRef, args : ValueRef*, num_args : UInt, then : BasicBlockRef, catch : BasicBlockRef, bundles : OperandBundleRef*, num_bundles : UInt, name : Char*) : ValueRef
   fun build_unreachable = LLVMBuildUnreachable(BuilderRef) : ValueRef
 
   fun build_landing_pad = LLVMBuildLandingPad(b : BuilderRef, ty : TypeRef, pers_fn : ValueRef, num_clauses : UInt, name : Char*) : ValueRef
@@ -332,9 +307,7 @@ lib LibLLVM
 
   fun build_phi = LLVMBuildPhi(BuilderRef, ty : TypeRef, name : Char*) : ValueRef
   fun build_call2 = LLVMBuildCall2(BuilderRef, TypeRef, fn : ValueRef, args : ValueRef*, num_args : UInt, name : Char*) : ValueRef
-  {% unless LibLLVM::IS_LT_180 %}
-    fun build_call_with_operand_bundles = LLVMBuildCallWithOperandBundles(BuilderRef, TypeRef, fn : ValueRef, args : ValueRef*, num_args : UInt, bundles : OperandBundleRef*, num_bundles : UInt, name : Char*) : ValueRef
-  {% end %}
+  fun build_call_with_operand_bundles = LLVMBuildCallWithOperandBundles(BuilderRef, TypeRef, fn : ValueRef, args : ValueRef*, num_args : UInt, bundles : OperandBundleRef*, num_bundles : UInt, name : Char*) : ValueRef
   fun build_select = LLVMBuildSelect(BuilderRef, if : ValueRef, then : ValueRef, else : ValueRef, name : Char*) : ValueRef
   fun build_va_arg = LLVMBuildVAArg(BuilderRef, list : ValueRef, ty : TypeRef, name : Char*) : ValueRef
   fun build_extract_value = LLVMBuildExtractValue(BuilderRef, agg_val : ValueRef, index : UInt, name : Char*) : ValueRef
@@ -346,18 +319,6 @@ lib LibLLVM
   fun get_buffer_start = LLVMGetBufferStart(mem_buf : MemoryBufferRef) : Char*
   fun get_buffer_size = LLVMGetBufferSize(mem_buf : MemoryBufferRef) : SizeT
   fun dispose_memory_buffer = LLVMDisposeMemoryBuffer(mem_buf : MemoryBufferRef)
-
-  {% if LibLLVM::IS_LT_170 %}
-    fun get_global_pass_registry = LLVMGetGlobalPassRegistry : PassRegistryRef
-
-    fun pass_manager_create = LLVMCreatePassManager : PassManagerRef
-    fun create_function_pass_manager_for_module = LLVMCreateFunctionPassManagerForModule(m : ModuleRef) : PassManagerRef
-    fun run_pass_manager = LLVMRunPassManager(pm : PassManagerRef, m : ModuleRef) : Bool
-    fun initialize_function_pass_manager = LLVMInitializeFunctionPassManager(fpm : PassManagerRef) : Bool
-    fun run_function_pass_manager = LLVMRunFunctionPassManager(fpm : PassManagerRef, f : ValueRef) : Bool
-    fun finalize_function_pass_manager = LLVMFinalizeFunctionPassManager(fpm : PassManagerRef) : Bool
-    fun dispose_pass_manager = LLVMDisposePassManager(pm : PassManagerRef)
-  {% end %}
 
   fun start_multithreaded = LLVMStartMultithreaded : Bool
   fun stop_multithreaded = LLVMStopMultithreaded

@@ -1488,7 +1488,7 @@ module Crystal
               end
             when '\r', '\n'
               handle_slash_r_slash_n_or_slash_n
-              incr_line_number
+              incr_line_number 0
               @token.line_number = @line_number
 
               # Skip until the next non-whitespace char. Only a single

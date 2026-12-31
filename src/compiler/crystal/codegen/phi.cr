@@ -95,8 +95,7 @@ class Crystal::CodeGenVisitor
         else
           if @exit_block
             node_type = @node_type.not_nil!
-            type = llvm_type(node_type)
-            type = type.pointer if node_type.passed_by_value?
+            type = node_type.passed_by_value? ? llvm_typer.llvm_context.pointer : llvm_type(node_type)
             @codegen.last = phi type, phi_table
           else
             @codegen.last = phi_table.values.first

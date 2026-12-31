@@ -58,13 +58,14 @@ enum Process::ExitReason
   #   `STATUS_ILLEGAL_INSTRUCTION` and `STATUS_PRIVILEGED_INSTRUCTION`.
   BadInstruction
 
-  # A hardware floating-point exception occurred.
+  # A hardware arithmetic exception occurred.
   #
   # * On Unix-like systems, this corresponds to `Signal::FPE`.
   # * On Windows, this corresponds to the `NTSTATUS` values
   #   `STATUS_FLOAT_DIVIDE_BY_ZERO`, `STATUS_FLOAT_INEXACT_RESULT`,
-  #   `STATUS_FLOAT_INVALID_OPERATION`, `STATUS_FLOAT_OVERFLOW`, and
-  #   `STATUS_FLOAT_UNDERFLOW`.
+  #   `STATUS_FLOAT_INVALID_OPERATION`, `STATUS_FLOAT_OVERFLOW`,
+  #   `STATUS_FLOAT_UNDERFLOW`, `STATUS_INTEGER_DIVIDE_BY_ZERO`, and
+  #   `STATUS_INTEGER_OVERFLOW`.
   FloatException
 
   # The process exited due to a POSIX signal.
@@ -203,7 +204,8 @@ class Process::Status
         ExitReason::BadMemoryAccess
       when LibC::STATUS_ILLEGAL_INSTRUCTION, LibC::STATUS_PRIVILEGED_INSTRUCTION
         ExitReason::BadInstruction
-      when LibC::STATUS_FLOAT_DIVIDE_BY_ZERO, LibC::STATUS_FLOAT_INEXACT_RESULT, LibC::STATUS_FLOAT_INVALID_OPERATION, LibC::STATUS_FLOAT_OVERFLOW, LibC::STATUS_FLOAT_UNDERFLOW
+      when LibC::STATUS_FLOAT_DIVIDE_BY_ZERO, LibC::STATUS_FLOAT_INEXACT_RESULT, LibC::STATUS_FLOAT_INVALID_OPERATION, LibC::STATUS_FLOAT_OVERFLOW, LibC::STATUS_FLOAT_UNDERFLOW,
+           LibC::STATUS_INTEGER_DIVIDE_BY_ZERO, LibC::STATUS_INTEGER_OVERFLOW
         ExitReason::FloatException
       else
         @system_exit_status & 0xC0000000_u32 == 0 ? ExitReason::Normal : ExitReason::Unknown

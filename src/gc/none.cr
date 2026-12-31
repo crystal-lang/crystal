@@ -161,7 +161,7 @@ module GC
 
   {% if !flag?(:without_mt) %}
     # :nodoc:
-    def self.set_stackbottom(thread : Thread, stack_bottom : Void*)
+    def self.set_stackbottom(thread_handle : Void*, stack_bottom : Void*)
       # NOTE we could store stack_bottom per thread,
       #      and return it in `#current_thread_stack_bottom`,
       #      but there is no actual use for that.

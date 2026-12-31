@@ -40,7 +40,7 @@ class Crystal::ABI
         end
 
         test "for pointer" do |abi, ctx|
-          abi.align(ctx.int8.pointer).should eq(8)
+          abi.align(ctx.pointer).should eq(8)
         end
 
         test "for float" do |abi, ctx|
@@ -76,7 +76,7 @@ class Crystal::ABI
         end
 
         test "for pointer" do |abi, ctx|
-          abi.size(ctx.int8.pointer).should eq(8)
+          abi.size(ctx.pointer).should eq(8)
         end
 
         test "for float" do |abi, ctx|
@@ -149,8 +149,8 @@ class Crystal::ABI
           info.arg_types.size.should eq(1)
 
           llvm_str = program.llvm_typer.llvm_type(str)
-          info.arg_types[0].should eq(ArgType.indirect(llvm_str, LLVM::Attribute::ByVal))
-          info.return_type.should eq(ArgType.indirect(llvm_str, LLVM::Attribute::StructRet))
+          info.arg_types[0].should eq(ArgType.indirect(llvm_str, ctx.type_attribute(:by_val, llvm_str)))
+          info.return_type.should eq(ArgType.indirect(llvm_str, ctx.type_attribute(:struct_ret, llvm_str)))
         end
 
         test "does with non-packed struct containing packed struct with unaligned fields" do |abi, ctx, program|
@@ -163,8 +163,8 @@ class Crystal::ABI
           info.arg_types.size.should eq(1)
 
           llvm_str = program.llvm_typer.llvm_type(str)
-          info.arg_types[0].should eq(ArgType.indirect(llvm_str, LLVM::Attribute::ByVal))
-          info.return_type.should eq(ArgType.indirect(llvm_str, LLVM::Attribute::StructRet))
+          info.arg_types[0].should eq(ArgType.indirect(llvm_str, ctx.type_attribute(:by_val, llvm_str)))
+          info.return_type.should eq(ArgType.indirect(llvm_str, ctx.type_attribute(:struct_ret, llvm_str)))
         end
 
         test "does with non-packed struct containing single-element array of packed struct with unaligned fields" do |abi, ctx, program|
@@ -177,8 +177,8 @@ class Crystal::ABI
           info.arg_types.size.should eq(1)
 
           llvm_str = program.llvm_typer.llvm_type(str)
-          info.arg_types[0].should eq(ArgType.indirect(llvm_str, LLVM::Attribute::ByVal))
-          info.return_type.should eq(ArgType.indirect(llvm_str, LLVM::Attribute::StructRet))
+          info.arg_types[0].should eq(ArgType.indirect(llvm_str, ctx.type_attribute(:by_val, llvm_str)))
+          info.return_type.should eq(ArgType.indirect(llvm_str, ctx.type_attribute(:struct_ret, llvm_str)))
         end
 
         test "does with structs less than 64 bits containing float followed-by non-float" do |abi, ctx, program|
@@ -222,8 +222,8 @@ class Crystal::ABI
           info.arg_types.size.should eq(1)
 
           llvm_str = program.llvm_typer.llvm_type(str)
-          info.arg_types[0].should eq(ArgType.indirect(llvm_str, LLVM::Attribute::ByVal))
-          info.return_type.should eq(ArgType.indirect(llvm_str, LLVM::Attribute::StructRet))
+          info.arg_types[0].should eq(ArgType.indirect(llvm_str, ctx.type_attribute(:by_val, llvm_str)))
+          info.return_type.should eq(ArgType.indirect(llvm_str, ctx.type_attribute(:struct_ret, llvm_str)))
         end
 
         test "does with structs larger than 128 bits", win64: true do |abi, ctx, program|
@@ -235,8 +235,8 @@ class Crystal::ABI
           info.arg_types.size.should eq(1)
 
           llvm_str = program.llvm_typer.llvm_type(str)
-          info.arg_types[0].should eq(ArgType.indirect(llvm_str, LLVM::Attribute::ByVal))
-          info.return_type.should eq(ArgType.indirect(llvm_str, LLVM::Attribute::StructRet))
+          info.arg_types[0].should eq(ArgType.indirect(llvm_str, ctx.type_attribute(:by_val, llvm_str)))
+          info.return_type.should eq(ArgType.indirect(llvm_str, ctx.type_attribute(:struct_ret, llvm_str)))
         end
 
         test "does with packed struct containing unaligned fields (#9873)" do |abi, ctx, program|
@@ -248,8 +248,8 @@ class Crystal::ABI
           info.arg_types.size.should eq(1)
 
           llvm_str = program.llvm_typer.llvm_type(str)
-          info.arg_types[0].should eq(ArgType.indirect(llvm_str, LLVM::Attribute::ByVal))
-          info.return_type.should eq(ArgType.indirect(llvm_str, LLVM::Attribute::StructRet))
+          info.arg_types[0].should eq(ArgType.indirect(llvm_str, ctx.type_attribute(:by_val, llvm_str)))
+          info.return_type.should eq(ArgType.indirect(llvm_str, ctx.type_attribute(:struct_ret, llvm_str)))
         end
 
         test "does with packed struct not containing unaligned fields" do |abi, ctx, program|
@@ -274,8 +274,8 @@ class Crystal::ABI
           info.arg_types.size.should eq(1)
 
           llvm_str = program.llvm_typer.llvm_type(str)
-          info.arg_types[0].should eq(ArgType.indirect(llvm_str, LLVM::Attribute::ByVal))
-          info.return_type.should eq(ArgType.indirect(llvm_str, LLVM::Attribute::StructRet))
+          info.arg_types[0].should eq(ArgType.indirect(llvm_str, ctx.type_attribute(:by_val, llvm_str)))
+          info.return_type.should eq(ArgType.indirect(llvm_str, ctx.type_attribute(:struct_ret, llvm_str)))
 
           str = extern_array(program, program.extern_struct_of([program.int8, program.int16], packed: true), 2)
           arg_types = [str]
@@ -285,8 +285,8 @@ class Crystal::ABI
           info.arg_types.size.should eq(1)
 
           llvm_str = program.llvm_typer.llvm_type(str)
-          info.arg_types[0].should eq(ArgType.indirect(llvm_str, LLVM::Attribute::ByVal))
-          info.return_type.should eq(ArgType.indirect(llvm_str, LLVM::Attribute::StructRet))
+          info.arg_types[0].should eq(ArgType.indirect(llvm_str, ctx.type_attribute(:by_val, llvm_str)))
+          info.return_type.should eq(ArgType.indirect(llvm_str, ctx.type_attribute(:struct_ret, llvm_str)))
 
           str = extern_array(program, program.extern_struct_of([program.int16, program.int8], packed: true), 2)
           arg_types = [str]
@@ -296,8 +296,8 @@ class Crystal::ABI
           info.arg_types.size.should eq(1)
 
           llvm_str = program.llvm_typer.llvm_type(str)
-          info.arg_types[0].should eq(ArgType.indirect(llvm_str, LLVM::Attribute::ByVal))
-          info.return_type.should eq(ArgType.indirect(llvm_str, LLVM::Attribute::StructRet))
+          info.arg_types[0].should eq(ArgType.indirect(llvm_str, ctx.type_attribute(:by_val, llvm_str)))
+          info.return_type.should eq(ArgType.indirect(llvm_str, ctx.type_attribute(:struct_ret, llvm_str)))
         end
 
         test "does with array of packed struct not containing unaligned fields (#16312)" do |abi, ctx, program|

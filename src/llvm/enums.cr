@@ -147,20 +147,7 @@ module LLVM
     end
 
     private def self.load_llvm_typed_attributes
-      typed_attrs = [] of Attribute
-
-      unless LibLLVM::IS_LT_120
-        # LLVM 12 introduced mandatory type parameters for byval and sret
-        typed_attrs << ByVal
-        typed_attrs << StructRet
-      end
-
-      unless LibLLVM::IS_LT_130
-        # LLVM 13 mandates type params for inalloca
-        typed_attrs << InAlloca
-      end
-
-      typed_attrs
+      [ByVal, StructRet, InAlloca]
     end
 
     def self.kind_for(member)
@@ -390,17 +377,15 @@ module LLVM
     RenderScript
     BLISS
 
-    {% unless LibLLVM::IS_LT_160 %}
-      Kotlin
-      Zig
-      Crystal
-      C_plus_plus_17
-      C_plus_plus_20
-      C17
-      Fortran18
-      Ada2005
-      Ada2012
-    {% end %}
+    Kotlin
+    Zig
+    Crystal
+    C_plus_plus_17
+    C_plus_plus_20
+    C17
+    Fortran18
+    Ada2005
+    Ada2012
 
     # Vendor extensions:
 
@@ -410,18 +395,13 @@ module LLVM
   end
 
   enum DIFlags : UInt32
-    Zero       = 0
-    Private    = 1
-    Protected  = 2
-    Public     = 3
-    FwdDecl    = 1 << 2
-    AppleBlock = 1 << 3
-
-    {% if LibLLVM::IS_LT_100 %}
-      BlockByrefStruct = 1 << 4
-    {% else %}
-      ReservedBit4 = 1 << 4
-    {% end %}
+    Zero         = 0
+    Private      = 1
+    Protected    = 2
+    Public       = 3
+    FwdDecl      = 1 << 2
+    AppleBlock   = 1 << 3
+    ReservedBit4 = 1 << 4
 
     Virtual             = 1 << 5
     Artificial          = 1 << 6
@@ -441,20 +421,12 @@ module LLVM
     BitField            = 1 << 19
     NoReturn            = 1 << 20
 
-    {% if LibLLVM::IS_LT_90 %}
-      MainSubprogram = 1 << 21
-    {% end %}
-
     PassByValue         = 1 << 22
     TypePassByReference = 1 << 23
     EnumClass           = 1 << 24
     Thunk               = 1 << 25
 
-    {% if LibLLVM::IS_LT_90 %}
-      Trivial = 1 << 26
-    {% else %}
-      NonTrivial = 1 << 26
-    {% end %}
+    NonTrivial = 1 << 26
 
     BigEndian    = 1 << 27
     LittleEndian = 1 << 28

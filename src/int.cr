@@ -105,16 +105,107 @@ struct Int
   # -5    -3       1        -2
   # ```
   #
-  # Raises if *other* is zero, or if *other* is -1 and
-  # `self` is signed and is the minimum value for that
-  # integer type.
+  # Raises `DivisionByZeroError` if *other* is zero, or `OverflowError` if the
+  # result does not fit into `self`'s type.
   def //(other : Int::Primitive)
-    check_div_argument other
+    check_division_by_zero other
+
+    {% if @type < Int::Signed %}
+      if self == {{@type}}::MIN && other == -1
+        # -128_i8 // -1 == -128
+        raise OverflowError.new "Overflow: {{@type}}::MIN / -1"
+      end
+
+      if other > {{@type}}::MAX
+        # -128_i8 // 128 == -1
+        # 127_i8 // 128 == 0
+        return self.class.new(self < 0 ? -1 : 0)
+      end
+    {% elsif @type < Int::Unsigned %}
+      if other < 0
+        if self > 0
+          # 1_u8 // -128 == -1
+          raise OverflowError.new "Overflow: unsigned / negative"
+        end
+        # 0_u8 // -128 == 0
+        return self.class.new(0)
+      end
+    {% end %}
 
     div = unsafe_div other
     mod = unsafe_mod other
-    div -= 1 if other > 0 ? mod < 0 : mod > 0
+    div &-= 1 if other > 0 ? mod < 0 : mod > 0
     div
+  end
+
+  # Returns `self` modulo *other*.
+  #
+  # This uses floored division.
+  #
+  # See `Int#//` for more details.
+  def %(other : Int)
+    check_division_by_zero other
+
+    {% if @type < Int::Signed %}
+      if self == {{@type}}::MIN && other == -1
+        # -128_i8 % -1 == 0
+        return self.class.new(0)
+      end
+
+      if other > {{@type}}::MAX
+        # -1_i8 % 128 == 127
+        # 1_i8 % 128 == 1
+        # (this addition may overflow, e.g. -1_i8 % 255 == 254)
+        return self < 0 ? self + other : self
+      end
+    {% elsif @type < Int::Unsigned %}
+      if other < 0
+        unless self.unsafe_mod(other.abs_unsigned) == 0
+          # 255_u8 % -2 = 1
+          raise OverflowError.new "Overflow: unsigned % negative"
+        end
+        # 255_u8 % -15 == 0
+        return self.class.new(0)
+      end
+    {% end %}
+
+    mod = self.unsafe_mod(other)
+    mod &+= other if other > 0 ? mod < 0 : mod > 0
+    mod
+  end
+
+  # :inherit:
+  def divmod(other : Int)
+    check_division_by_zero other
+
+    {% if @type < Int::Signed %}
+      if self == {{@type}}::MIN && other == -1
+        raise OverflowError.new "Overflow: {{@type}}::MIN / -1"
+      end
+
+      if other > {{@type}}::MAX
+        if self < 0
+          return {self.class.new(-1), self + other}
+        else
+          return {self.class.new(0), self}
+        end
+      end
+    {% elsif @type < Int::Unsigned %}
+      if other < 0
+        if self > 0
+          raise OverflowError.new "Overflow: unsigned / negative"
+        end
+        return {self.class.new(0), self.class.new(0)}
+      end
+    {% end %}
+
+    div = unsafe_div other
+    mod = unsafe_mod other
+    if other > 0 ? mod < 0 : mod > 0
+      div &-= 1
+      mod &+= other
+    end
+    {div, mod}
   end
 
   # Divides `self` by *other* using truncated division.
@@ -134,25 +225,67 @@ struct Int
   # -5    -3       1        -2
   # ```
   #
-  # Raises if *other* is `0`, or if *other* is `-1` and
-  # `self` is signed and is the minimum value for that
-  # integer type.
+  # Raises `DivisionByZeroError` if *other* is zero, or `OverflowError` if the
+  # result does not fit into `self`'s type.
   def tdiv(other : Int)
-    check_div_argument other
+    check_division_by_zero other
+
+    {% if @type < Int::Signed %}
+      if self == {{@type}}::MIN
+        if other == -1
+          # -128_i8 / -1 == 128
+          raise OverflowError.new "Overflow: {{@type}}::MIN / -1"
+        elsif other == {{@type}}::MIN.abs_unsigned
+          # -128_i8 / 128 == -1
+          return self.class.new(-1)
+        end
+      end
+
+      if other > {{@type}}::MAX
+        # 1_i8 / 128 == 0
+        return self.class.new(0)
+      end
+    {% elsif @type < Int::Unsigned %}
+      if other < 0
+        if self >= other.abs_unsigned
+          # 128_u8 / -128 == -1
+          raise OverflowError.new "Overflow: unsigned / negative"
+        end
+        # 1_u8 / -128 == 0
+        return self.class.new(0)
+      end
+    {% end %}
 
     unsafe_div other
   end
 
-  private def check_div_argument(other)
-    if other == 0
-      raise DivisionByZeroError.new
-    end
+  # Returns `self` remainder *other*.
+  #
+  # This uses truncated division.
+  #
+  # See `Int#tdiv` for more details.
+  def remainder(other : Int)
+    check_division_by_zero other
 
-    {% begin %}
-      if self < 0 && self == {{@type}}::MIN && other == -1
-        raise ArgumentError.new "Overflow: {{@type}}::MIN / -1"
+    {% if @type < Int::Signed %}
+      if self == {{@type}}::MIN
+        if other.in?(-1, {{@type}}::MIN.abs_unsigned)
+          # -128_i8 % -1 == 0
+          # -128_i8 % -1128 == 0
+          return self.class.new(0)
+        end
       end
+
+      if other > {{@type}}::MAX
+        # 1_i8 % 128 == 1
+        return self
+      end
+    {% elsif @type < Int::Unsigned %}
+      # 255_u8 % -128_i8 == 255 % 128
+      other = other.abs_unsigned
     {% end %}
+
+    unsafe_mod other
   end
 
   # Returns a `Tuple` of two elements containing the quotient
@@ -179,54 +312,46 @@ struct Int
   # -5    -3       1        -2
   # ```
   #
-  # Raises if *other* is `0`, or if *other* is `-1` and
-  # `self` is signed and is the minimum value for that
-  # integer type.
+  # Raises `DivisionByZeroError` if *other* is zero, or `OverflowError` if the
+  # result does not fit into `self`'s type.
   def tdivmod(other : Int)
-    check_div_argument other
+    check_division_by_zero other
+
+    {% if @type < Int::Signed %}
+      if self == {{@type}}::MIN
+        if other == -1
+          raise OverflowError.new "Overflow: {{@type}}::MIN / -1"
+        elsif other == {{@type}}::MIN.abs_unsigned
+          return {self.class.new(-1), self.class.new(0)}
+        end
+      end
+
+      if other > {{@type}}::MAX
+        return {self.class.new(0), self}
+      end
+    {% elsif @type < Int::Unsigned %}
+      if other < 0
+        other = other.abs_unsigned
+        if self >= other
+          raise OverflowError.new "Overflow: unsigned / negative"
+        end
+        return {self.class.new(0), unsafe_mod(other)}
+      end
+
+      other = other.abs_unsigned
+    {% end %}
 
     {unsafe_div(other), unsafe_mod(other)}
   end
 
+  private def check_division_by_zero(other)
+    if other == 0
+      raise DivisionByZeroError.new
+    end
+  end
+
   def fdiv(other) : Float64
     to_f / other
-  end
-
-  # Returns `self` modulo *other*.
-  #
-  # This uses floored division.
-  #
-  # See `Int#//` for more details.
-  def %(other : Int)
-    {% begin %}
-      if other == 0
-        raise DivisionByZeroError.new
-      elsif self < 0 && self == {{@type}}::MIN && other == -1
-        self.class.new(0)
-      elsif (self < 0) == (other < 0)
-        self.unsafe_mod(other)
-      else
-        me = self.unsafe_mod(other)
-        me == 0 ? me : me + other
-      end
-    {% end %}
-  end
-
-  # Returns `self` remainder *other*.
-  #
-  # This uses truncated division.
-  #
-  # See `Int#tdiv` for more details.
-  def remainder(other : Int)
-    {% begin %}
-      if other == 0
-        raise DivisionByZeroError.new
-      elsif self < 0 && self == {{@type}}::MIN && other == -1
-        self.class.new(0)
-      else
-        unsafe_mod other
-      end
-    {% end %}
   end
 
   # :nodoc:
