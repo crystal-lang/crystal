@@ -19,7 +19,8 @@ module MIME
         io << "; "
         io << key.downcase << '='
 
-        if MIME::MediaType.token? value
+        # `token?` accepts spaces and empty strings, but such values must be quoted
+        if MIME::MediaType.token?(value) && !value.empty? && !value.includes?(' ')
           io << value
         else
           io << '"'
