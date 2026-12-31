@@ -45,6 +45,21 @@ describe "`crystal build`" do
       .error.should(contain("Error: undefined method 'frobulate' for Int32"))
   end
 
+  it "reports object file reuse with --stats" do
+    with_tempdir("build-stats", chdir: false) do |dir|
+      args = {"build", "--prelude=empty", "--stats", "-o", dir, fixture_path("empty-hello-world.cr")}
+      env = {"CRYSTAL_CACHE_DIR" => File.join(dir, "cache")}
+
+      crystal(*args, env: env)
+        .should(be_success)
+        .output.should(contain("no previous .o files were reused"))
+
+      crystal(*args, env: env)
+        .should(be_success)
+        .output.should(contain("all previous .o files were reused"))
+    end
+  end
+
   it "cross-compiles with explicit output filename" do
     with_tempfile "hello-world.o" do |output_path|
       fixture = fixture_path("empty-hello-world.cr")
