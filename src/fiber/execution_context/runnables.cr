@@ -35,6 +35,17 @@ module Fiber::ExecutionContext
       @buffer = uninitialized Fiber[N]
     end
 
+    # :nodoc:
+    #
+    # We can't cleanup Fiber references from the buffer, which means that every
+    # Runnables instance can leak upto N fibers and we don't need the GC to scan
+    # the buffer or any other pointer (global queue).
+    def self.allocate
+      ptr = GC.malloc_atomic(instance_sizeof(self)).as(self)
+      set_crystal_type_id(ptr)
+      ptr
+    end
+
     @[AlwaysInline]
     def capacity : Int32
       N
