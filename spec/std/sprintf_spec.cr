@@ -729,6 +729,26 @@ describe "::sprintf" do
             assert_sprintf "%#15.6g", 12345, "        12345.0"
             assert_sprintf "%#15.10g", 12345, "    12345.00000"
           end
+
+          it "prints decimal point and trailing zeros for zero" do
+            assert_sprintf "%#g", 0.0, "0.00000"
+            assert_sprintf "%#g", -0.0, "-0.00000"
+            assert_sprintf "%#G", 0.0, "0.00000"
+
+            assert_sprintf "%#.0g", 0.0, "0."
+            assert_sprintf "%#.1g", 0.0, "0."
+            assert_sprintf "%#.3g", 0.0, "0.00"
+            assert_sprintf "%#.20g", 0.0, "0.#{"0" * 19}"
+            assert_sprintf "%#.100g", 0.0, "0.#{"0" * 99}"
+            assert_sprintf "%#.1000g", 0.0, "0.#{"0" * 999}"
+
+            assert_sprintf "%+#g", 0.0, "+0.00000"
+            assert_sprintf "%# g", 0.0, " 0.00000"
+            assert_sprintf "%#15.6g", 0.0, "        0.00000"
+            assert_sprintf "%#-15.6g", 0.0, "0.00000        "
+            assert_sprintf "%#015.6g", 0.0, "000000000.00000"
+            assert_sprintf "%#015.6g", -0.0, "-00000000.00000"
+          end
         end
 
         context "plus flag" do

@@ -26,6 +26,41 @@ describe "Block inference" do
     comparison.obj.not_nil!.type.should eq(result.program.int32)
   end
 
+  it "preserves nested block arguments across captured and non-captured overloads (#18204)" do
+    result = semantic(<<-CRYSTAL, inject_primitives: true)
+      class Parent
+        def register(&block : Int32 -> Int32)
+          block.call(40)
+        end
+      end
+
+      class Child < Parent
+        def register(&block : Int32 -> Int32)
+          0
+        end
+      end
+
+      def with_item(&)
+        yield 2
+      end
+
+      def run(receiver : Parent)
+        receiver.register do |n|
+          with_item do |i|
+            n + i
+          end
+        end
+      end
+
+      run(true ? Parent.new : Child.new)
+      CRYSTAL
+
+    register = result.node.as(Expressions).last.as(Call).target_def.body.as(Call)
+    proc_literal = register.block.not_nil!.fun_literal.as(ProcLiteral)
+    nested = proc_literal.def.body.as(Call).block.not_nil!
+    nested.vars.not_nil!["i"].type.should eq(result.program.int32)
+  end
+
   it "includes assignments from earlier yields in a block read" do
     assert_type(<<-CRYSTAL) { union_of(int32, int64) }
       def invoke

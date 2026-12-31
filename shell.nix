@@ -4,12 +4,8 @@
 # You can choose which llvm version use and, on Linux, choose to use musl.
 #
 # $ nix-shell --pure
-# $ nix-shell --pure --arg llvm 10
-# $ nix-shell --pure --arg llvm 10 --arg musl true
-# $ nix-shell --pure --arg llvm 9
-# $ nix-shell --pure --arg llvm 9 --argstr system i686-linux
-# ...
-# $ nix-shell --pure --arg llvm 6
+# $ nix-shell --pure --arg llvm 21
+# $ nix-shell --pure --arg llvm 21 --arg musl true
 #
 # If needed, you can use https://app.cachix.org/cache/crystal-ci to avoid building
 # packages that are not available in Nix directly. This is mostly useful for musl.

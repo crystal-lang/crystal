@@ -5,6 +5,8 @@ require "../support/win32"
 require "../support/wasm32"
 require "../support/interpreted"
 
+STD_SPEC_CACHE_DIR = File.join(SPEC_TEMPFILE_PATH, "crystal-cache")
+
 def datapath(*components)
   File.join("spec", "std", "data", *components)
 end
@@ -98,7 +100,7 @@ def compile_file(source_file, *, bin_name = "executable_file", flags = %w(), fil
     status = Process.run(compiler, args, env: {
       "CRYSTAL_PATH"         => Crystal::PATH,
       "CRYSTAL_LIBRARY_PATH" => Crystal::LIBRARY_PATH,
-      "CRYSTAL_CACHE_DIR"    => Crystal::CACHE_DIR,
+      "CRYSTAL_CACHE_DIR"    => STD_SPEC_CACHE_DIR,
     }, output: output, error: output)
 
     unless status.success?
@@ -126,7 +128,7 @@ def assert_compile_error(source, expected_error, *, flags = %w(), file = __FILE_
       status = Process.run(compiler, args, env: {
         "CRYSTAL_PATH"         => Crystal::PATH,
         "CRYSTAL_LIBRARY_PATH" => Crystal::LIBRARY_PATH,
-        "CRYSTAL_CACHE_DIR"    => Crystal::CACHE_DIR,
+        "CRYSTAL_CACHE_DIR"    => STD_SPEC_CACHE_DIR,
         "NO_COLOR"             => "1",
       }, output: output, error: output)
 

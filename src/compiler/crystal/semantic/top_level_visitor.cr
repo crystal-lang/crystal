@@ -997,6 +997,7 @@ class Crystal::TopLevelVisitor < Crystal::SemanticVisitor
 
     external = External.new(node.name, external_args, node.body, node.real_name).at(node)
     external.name_location = node.name_location
+    external.fun_def = node
 
     call_convention = nil
     process_def_annotations(external, annotations) do |annotation_type, ann|
@@ -1026,7 +1027,6 @@ class Crystal::TopLevelVisitor < Crystal::SemanticVisitor
     external.doc = node.doc
     external.call_convention = call_convention
     external.varargs = node.varargs?
-    external.fun_def = node
     external.return_type = node.return_type
     node.external = external
 
@@ -1288,6 +1288,26 @@ class Crystal::TopLevelVisitor < Crystal::SemanticVisitor
       else
         yield annotation_type, ann
       end
+    end
+
+    if node.always_inline?
+      validate_always_inline_conflicts(node)
+    end
+  end
+
+  private def validate_always_inline_conflicts(node)
+    if node.no_inline?
+      node.raise "can't combine AlwaysInline with NoInline"
+    elsif node.naked?
+      node.raise "can't combine AlwaysInline with Naked"
+    elsif node.returns_twice?
+      node.raise "can't combine AlwaysInline with ReturnsTwice"
+    elsif node.target_features || node.target_cpu
+      node.raise "can't combine AlwaysInline with TargetFeature"
+    elsif node.abstract?
+      node.raise "can't use AlwaysInline on an abstract def"
+    elsif node.is_a?(External) && !node.fun_def.body
+      node.raise "can't use AlwaysInline on a fun without a body"
     end
   end
 

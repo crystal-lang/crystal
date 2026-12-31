@@ -33,7 +33,7 @@ class LLVM::TargetMachine
   end
 
   def enable_global_isel=(enable : Bool)
-    {{ LibLLVM::IS_LT_180 ? LibLLVMExt : LibLLVM }}.set_target_machine_global_isel(self, enable ? 1 : 0)
+    LibLLVM.set_target_machine_global_isel(self, enable ? 1 : 0)
     enable
   end
 

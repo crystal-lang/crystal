@@ -621,6 +621,7 @@ module Crystal
 
             # Go back to the +/-, advance one char and continue from there
             self.current_pos = @token.start + 1
+            incr_column_number(@token.column_number + 1 - @column_number)
             next_token
 
             right = parse_mul_or_div
@@ -923,7 +924,7 @@ module Crystal
         next_token_skip_space
       else
         type = parse_union_type
-        end_location = token_end_location
+        end_location = type.end_location
       end
 
       klass.new(atomic, type).at_end(end_location)
@@ -1707,16 +1708,16 @@ module Crystal
             next_token_skip_space
             exp = parse_op_assign
             check :OP_RPAREN
-            next_token_skip_space
             call.make_setter(exp)
+            call.at_end(token_end_location)
+            next_token_skip_space
             call = parse_atomic_method_suffix call, location
           else
             skip_space
             exp = parse_op_assign
             call.make_setter(exp)
+            call.at_end(exp)
           end
-
-          call.at_end(exp)
         else
           call = parse_atomic_method_suffix call, location
 
@@ -3244,6 +3245,38 @@ module Crystal
       @is_macro_def = false
     end
 
+    # Checks the parameters of setter methods:
+    #
+    # * A regular setter (`foo=`) must have exactly one positional parameter,
+    #   without a default value, and no block.
+    # * `[]=` must have at least one positional parameter (a splat counts,
+    #   as it's used for forwarding), none of them with a default value.
+    #   The last positional argument is always the assigned value, so in
+    #   `def []=(a, b = 0)` the call `x[] = 1` would assign `1` to `a`.
+    def check_setter_params(name, location, params, splat_index, double_splat, found_block)
+      if Lexer.setter?(name)
+        if params.size != 1 || splat_index || double_splat || params.first.default_value || found_block
+          raise "setter method '#{name}' must have exactly one required positional parameter and no block", location
+        end
+      elsif name == "[]="
+        positional_params =
+          if splat_index
+            # A bare `*` only separates named parameters
+            params[splat_index].name.empty? ? params[0...splat_index] : params[0..splat_index]
+          else
+            params
+          end
+
+        if positional_params.empty?
+          raise "setter method '[]=' must have at least one positional parameter", location
+        end
+
+        if param = positional_params.find(&.default_value)
+          raise "setter method '[]=' cannot have default values for positional parameters", param.location || location
+        end
+      end
+    end
+
     def parse_macro
       doc = @token.doc
 
@@ -3722,8 +3755,6 @@ module Crystal
       # not to calls that might have this def as a macro argument.
       @stop_on_do = false
 
-      next_token
-
       consume_def_or_macro_name
 
       receiver = nil
@@ -3844,14 +3875,6 @@ module Crystal
 
         end_location = token_end_location
 
-        if Lexer.setter?(name)
-          if params.size > 1 || found_splat || found_double_splat
-            raise "setter method '#{name}' cannot have more than one parameter"
-          elsif found_block
-            raise "setter method '#{name}' cannot have a block"
-          end
-        end
-
         if splat_index == params.size - 1 && params.last.name.empty?
           raise "named parameters must follow bare *", params.last.location.not_nil!
         end
@@ -3883,6 +3906,8 @@ module Crystal
           unexpected_token
         end
       end
+
+      check_setter_params name, name_location, params, splat_index, found_double_splat, found_block
 
       if @token.type.op_colon?
         unless last_was_space
@@ -4001,6 +4026,7 @@ module Crystal
       end
 
       if @token.type.op_amp?
+        amp_location = @token.location
         next_token
         space_after_amp = @token.type.space?
         skip_space_or_newline
@@ -4009,7 +4035,7 @@ module Crystal
           warnings.add_warning_at @token.location, "space required before colon in type restriction (run `crystal tool format` to fix this)"
         end
 
-        block_param = parse_def_block_param(extra_assigns, annotations)
+        block_param = parse_def_block_param(amp_location, extra_assigns, annotations)
         skip_space_or_newline
         # When block_param.name is empty, this is an anonymous parameter.
         # An anonymous parameter should not conflict other parameters names.
@@ -4152,12 +4178,12 @@ module Crystal
       ArgExtras.new(nil, !!default_value, splat, !!double_splat)
     end
 
-    def parse_def_block_param(extra_assigns, annotations : Array(Annotation)?)
-      name_location = @token.location
-
+    def parse_def_block_param(amp_location, extra_assigns, annotations : Array(Annotation)?)
       if @token.type.op_rparen? || @token.type.newline? || @token.type.op_colon?
         param_name = ""
+        name_location = name_end_location = amp_location
       else
+        name_location = @token.location
         param_name, _external_name, found_space, uses_param, param_name_location, name_end_location = parse_param_name(name_location, extra_assigns, allow_external_name: false)
         @uses_block_arg = true if uses_param
       end
@@ -4909,11 +4935,10 @@ module Crystal
         CallArgs.new args, nil, nil, nil, false, end_location, has_parentheses: true
       when .space?
         slash_is_not_regex!
-        end_location = token_end_location
         next_token
 
         if stop_on_do_after_space && @token.keyword?(:do)
-          return CallArgs.new nil, nil, nil, nil, true, end_location, has_parentheses: false
+          return CallArgs.new nil, nil, nil, nil, true, nil, has_parentheses: false
         end
 
         if control && @token.keyword?(:do)
@@ -5876,7 +5901,7 @@ module Crystal
 
       if call_args
         args = call_args.args
-        end_location = nil
+        end_location = call_args.has_parentheses ? call_args.end_location : nil
       end
 
       block_arity = (@block_arity ||= 0)
@@ -5918,6 +5943,7 @@ module Crystal
         node = klass.new.at_end(end_location)
       end
 
+      node.at_end(call_args.end_location) if call_args && call_args.has_parentheses
       node
     end
 

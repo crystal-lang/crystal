@@ -524,61 +524,261 @@ describe "Int" do
     end
   end
 
-  describe "divmod" do
-    it "returns a Tuple of two elements containing the quotient and modulus obtained by dividing self by argument" do
-      5.divmod(3).should eq({1, 2})
-      -5.divmod(3).should eq({-2, 1})
-      5.divmod(-3).should eq({-2, -1})
-      -5.divmod(-3).should eq({1, -2})
+  describe "integer division" do
+    describe "#//" do
+      it { (123 // 10).should(be_a(Int32)).should eq(12) }
+      it { (123 // -10).should(be_a(Int32)).should eq(-13) }
+      it { (-123 // 10).should(be_a(Int32)).should eq(-13) }
+      it { (-123 // -10).should(be_a(Int32)).should eq(12) }
+
+      it { (Int32::MAX // 1).should(be_a(Int32)).should eq(Int32::MAX) }
+      it { (Int32::MAX // -1).should(be_a(Int32)).should eq(-Int32::MAX) }
+      it { (-Int32::MAX // 1).should(be_a(Int32)).should eq(-Int32::MAX) }
+      it { (-Int32::MAX // -1).should(be_a(Int32)).should eq(Int32::MAX) }
+
+      it "raises on signed MIN / -1" do
+        {% for type in Int::Signed.union_types %}
+          expect_raises(OverflowError) { {{type}}::MIN // -1 }
+        {% end %}
+      end
+
+      it "doesn't wrap on signed / (unsigned > MAX)" do
+        (Int32::MAX // (Int32::MAX.to_u32 + 1)).should eq(0)
+        (Int32::MIN // (Int32::MAX.to_u32 + 1)).should eq(-1)
+        (Int32::MIN // UInt32::MAX).should eq(-1)
+        (Int32::MAX // UInt64::MAX).should eq(0)
+        (Int32::MIN // UInt64::MAX).should eq(-1)
+      end
+
+      it "doesn't wrap on unsigned / negative" do
+        (0_u32 // -1).should eq(0)
+        (0_u32 // Int32::MIN).should eq(0)
+      end
+
+      it "raises on unsigned / negative" do
+        {% for type in Int::Unsigned.union_types %}
+          expect_raises(OverflowError) { {{type}}.new(1) // -1 }
+        {% end %}
+      end
+
+      it "preserves type of lhs for non-integer division" do
+        {% for type in BUILTIN_INTEGER_TYPES %}
+          ({{type}}.new(7) // 2.0).should be_a({{type}})
+          ({{type}}.new(7) // 2.0_f32).should be_a({{type}})
+        {% end %}
+      end
     end
 
-    it "preserves type of lhs" do
-      {% for type in [UInt8, UInt16, UInt32, UInt64, Int8, Int16, Int32, Int64, UInt128, Int128] %}
-        {{type}}.new(7).divmod(2).should be_a(Tuple({{type}}, {{type}}))
+    describe "#%" do
+      it { (123 % 10).should(be_a(Int32)).should eq(3) }
+      it { (123 % -10).should(be_a(Int32)).should eq(-7) }
+      it { (-123 % 10).should(be_a(Int32)).should eq(7) }
+      it { (-123 % -10).should(be_a(Int32)).should eq(-3) }
+
+      it { (Int32::MAX % 1).should(be_a(Int32)).should eq(0) }
+      it { (Int32::MAX % -1).should(be_a(Int32)).should eq(0) }
+      it { (-Int32::MAX % 1).should(be_a(Int32)).should eq(0) }
+      it { (-Int32::MAX % -1).should(be_a(Int32)).should eq(0) }
+
+      it "doesn't raise on signed MIN / -1" do
+        {% for type in Int::Signed.union_types %}
+          ({{type}}::MIN % -1).should eq(0)
+        {% end %}
+      end
+
+      it "doesn't wrap on signed / (unsigned > MAX)" do
+        (Int32::MAX % (Int32::MAX.to_u32 + 1)).should eq(Int32::MAX)
+        (Int32::MIN % (Int32::MAX.to_u32 + 1)).should eq(0)
+        (Int32::MIN % (Int32::MAX.to_u32 + 2)).should eq(1)
+        (Int32::MIN % UInt32::MAX).should eq(Int32::MAX)
+        (Int32::MAX % UInt64::MAX).should eq(Int32::MAX)
+      end
+
+      it "raises on signed / (unsigned > MAX)" do
+        expect_raises(OverflowError) { -1 % (Int32::MAX.to_u32 + 2) } # 0x80000000
+        expect_raises(OverflowError) { -Int32::MAX % UInt32::MAX }    # 0x80000000
+        expect_raises(OverflowError) { Int32::MIN % UInt64::MAX }     # 0xffffffff7fffffff
+      end
+
+      it "doesn't wrap on unsigned / negative" do
+        (UInt32::MAX % -1_i8).should eq(0)
+        (UInt32::MAX % -1).should eq(0)
+        (UInt32::MAX % -0xFF).should eq(0)
+        (UInt32::MAX % -UInt32::MAX.to_i64).should eq(0)
+      end
+
+      it "raises on unsigned / negative" do
+        expect_raises(OverflowError) { UInt32::MAX % -2 }
+        expect_raises(OverflowError) { UInt32::MAX % -Int32::MAX }
+      end
+
+      it "doesn't overflow (#7979)" do
+        (53 % 532_000_782_588_491_410).should eq(53)
+      end
+    end
+
+    describe "#divmod" do
+      it { 123.divmod(10).should(be_a(Tuple(Int32, Int32))).should eq({12, 3}) }
+      it { 123.divmod(-10).should(be_a(Tuple(Int32, Int32))).should eq({-13, -7}) }
+      it { -123.divmod(10).should(be_a(Tuple(Int32, Int32))).should eq({-13, 7}) }
+      it { -123.divmod(-10).should(be_a(Tuple(Int32, Int32))).should eq({12, -3}) }
+
+      it { Int32::MAX.divmod(1).should(be_a(Tuple(Int32, Int32))).should eq({Int32::MAX, 0}) }
+      it { Int32::MAX.divmod(-1).should(be_a(Tuple(Int32, Int32))).should eq({-Int32::MAX, 0}) }
+      it { (-Int32::MAX).divmod(1).should(be_a(Tuple(Int32, Int32))).should eq({-Int32::MAX, 0}) }
+      it { (-Int32::MAX).divmod(-1).should(be_a(Tuple(Int32, Int32))).should eq({Int32::MAX, 0}) }
+
+      it "raises on signed MIN / -1" do
+        {% for type in Int::Signed.union_types %}
+          expect_raises(OverflowError) { {{type}}::MIN.divmod(-1) }
+        {% end %}
+      end
+
+      it "doesn't wrap on signed / (unsigned > MAX)" do
+        Int32::MAX.divmod(Int32::MAX.to_u32 + 1).should eq({0, Int32::MAX})
+        Int32::MIN.divmod(Int32::MAX.to_u32 + 1).should eq({-1, 0})
+        Int32::MIN.divmod(Int32::MAX.to_u32 + 2).should eq({-1, 1})
+        Int32::MIN.divmod(UInt32::MAX).should eq({-1, Int32::MAX})
+        Int32::MAX.divmod(UInt64::MAX).should eq({0, Int32::MAX})
+      end
+
+      it "raises on signed / (unsigned > MAX)" do
+        expect_raises(OverflowError) { (-1).divmod(Int32::MAX.to_u32 + 2) }
+        expect_raises(OverflowError) { (-Int32::MAX).divmod(UInt32::MAX) }
+        expect_raises(OverflowError) { Int32::MIN.divmod(UInt64::MAX) }
+      end
+
+      it "doesn't wrap on unsigned / negative" do
+        0_u32.divmod(-1).should eq({0, 0})
+        0_u32.divmod(Int32::MIN).should eq({0, 0})
+      end
+
+      it "raises on unsigned / negative" do
+        {% for type in Int::Unsigned.union_types %}
+          expect_raises(OverflowError) { {{type}}.new(1).divmod(-1) }
+        {% end %}
+      end
+    end
+
+    describe "#tdiv" do
+      it { 123.tdiv(10).should(be_a(Int32)).should eq(12) }
+      it { 123.tdiv(-10).should(be_a(Int32)).should eq(-12) }
+      it { -123.tdiv(10).should(be_a(Int32)).should eq(-12) }
+      it { -123.tdiv(-10).should(be_a(Int32)).should eq(12) }
+
+      it { Int32::MAX.tdiv(1).should(be_a(Int32)).should eq(Int32::MAX) }
+      it { Int32::MAX.tdiv(-1).should(be_a(Int32)).should eq(-Int32::MAX) }
+      it { (-Int32::MAX).tdiv(1).should(be_a(Int32)).should eq(-Int32::MAX) }
+      it { (-Int32::MAX).tdiv(-1).should(be_a(Int32)).should eq(Int32::MAX) }
+
+      it "raises on signed MIN / -1" do
+        {% for type in Int::Signed.union_types %}
+          expect_raises(OverflowError) { {{type}}::MIN.tdiv(-1) }
+        {% end %}
+      end
+
+      it "doesn't wrap on signed / (unsigned > MAX)" do
+        Int32::MIN.tdiv(Int32::MAX.to_u32 + 1).should eq(-1)
+        Int32::MIN.tdiv(Int32::MAX.to_u32 + 2).should eq(0)
+        Int32::MIN.tdiv(UInt32::MAX).should eq(0)
+        Int32::MAX.tdiv(Int32::MAX.to_u32 + 1).should eq(0)
+        Int32::MAX.tdiv(Int32::MAX.to_u32 + 2).should eq(0)
+        Int32::MAX.tdiv(UInt32::MAX).should eq(0)
+      end
+
+      it "doesn't wrap on unsigned / negative" do
+        1_u32.tdiv(-2).should eq(0)
+        1_u32.tdiv(Int32::MIN).should eq(0)
+        Int32::MAX.to_u32.tdiv(Int32::MIN).should eq(0)
+      end
+
+      it "raises on unsigned / negative" do
+        {% for type in Int::Signed.union_types %}
+          expect_raises(OverflowError) { {{type}}.new(1).to_unsigned.tdiv(-1) }
+          expect_raises(OverflowError) { ({{type}}::MAX.to_unsigned + 1).tdiv({{type}}::MIN) }
+        {% end %}
+      end
+    end
+
+    describe "#remainder" do
+      it { 123.remainder(10).should(be_a(Int32)).should eq(3) }
+      it { 123.remainder(-10).should(be_a(Int32)).should eq(3) }
+      it { -123.remainder(10).should(be_a(Int32)).should eq(-3) }
+      it { -123.remainder(-10).should(be_a(Int32)).should eq(-3) }
+
+      it { Int32::MAX.remainder(1).should(be_a(Int32)).should eq(0) }
+      it { Int32::MAX.remainder(-1).should(be_a(Int32)).should eq(0) }
+      it { (-Int32::MAX).remainder(1).should(be_a(Int32)).should eq(0) }
+      it { (-Int32::MAX).remainder(-1).should(be_a(Int32)).should eq(0) }
+
+      it "doesn't raise on signed MIN / -1" do
+        {% for type in Int::Signed.union_types %}
+          {{type}}::MIN.remainder(-1).should eq(0)
+        {% end %}
+      end
+
+      it "doesn't wrap on signed / (unsigned > MAX)" do
+        Int32::MIN.remainder(Int32::MAX.to_u32 + 1).should eq(0)
+        Int32::MIN.remainder(Int32::MAX.to_u32 + 2).should eq(Int32::MIN)
+        Int32::MIN.remainder(UInt32::MAX).should eq(Int32::MIN)
+        Int32::MAX.remainder(Int32::MAX.to_u32 + 1).should eq(Int32::MAX)
+        Int32::MAX.remainder(Int32::MAX.to_u32 + 2).should eq(Int32::MAX)
+        Int32::MAX.remainder(UInt32::MAX).should eq(Int32::MAX)
+      end
+
+      it "doesn't wrap on unsigned / negative" do
+        1_u32.remainder(-1).should eq(0)
+        1_u32.remainder(-2).should eq(1)
+        1_u32.remainder(Int32::MIN).should eq(1)
+        UInt32::MAX.remainder(-0xFF).should eq(0)
+        UInt32::MAX.remainder(-Int32::MAX).should eq(1)
+      end
+    end
+
+    describe "#tdivmod" do
+      it { 123.tdivmod(10).should(be_a(Tuple(Int32, Int32))).should eq({12, 3}) }
+      it { 123.tdivmod(-10).should(be_a(Tuple(Int32, Int32))).should eq({-12, 3}) }
+      it { -123.tdivmod(10).should(be_a(Tuple(Int32, Int32))).should eq({-12, -3}) }
+      it { -123.tdivmod(-10).should(be_a(Tuple(Int32, Int32))).should eq({12, -3}) }
+
+      it { Int32::MAX.tdivmod(1).should(be_a(Tuple(Int32, Int32))).should eq({Int32::MAX, 0}) }
+      it { Int32::MAX.tdivmod(-1).should(be_a(Tuple(Int32, Int32))).should eq({-Int32::MAX, 0}) }
+      it { (-Int32::MAX).tdivmod(1).should(be_a(Tuple(Int32, Int32))).should eq({-Int32::MAX, 0}) }
+      it { (-Int32::MAX).tdivmod(-1).should(be_a(Tuple(Int32, Int32))).should eq({Int32::MAX, 0}) }
+
+      it "raises on signed MIN / -1" do
+        {% for type in Int::Signed.union_types %}
+          expect_raises(OverflowError) { {{type}}::MIN.tdivmod(-1) }
+        {% end %}
+      end
+
+      it "doesn't wrap on signed / (unsigned > MAX)" do
+        Int32::MIN.tdivmod(Int32::MAX.to_u32 + 1).should eq({-1, 0})
+        Int32::MIN.tdivmod(Int32::MAX.to_u32 + 2).should eq({0, Int32::MIN})
+        Int32::MIN.tdivmod(UInt32::MAX).should eq({0, Int32::MIN})
+        Int32::MAX.tdivmod(Int32::MAX.to_u32 + 1).should eq({0, Int32::MAX})
+        Int32::MAX.tdivmod(Int32::MAX.to_u32 + 2).should eq({0, Int32::MAX})
+        Int32::MAX.tdivmod(UInt32::MAX).should eq({0, Int32::MAX})
+      end
+
+      it "doesn't wrap on unsigned / negative" do
+        1_u32.tdivmod(-2).should eq({0, 1})
+        1_u32.tdivmod(Int32::MIN).should eq({0, 1})
+        Int32::MAX.to_u32.tdivmod(Int32::MIN).should eq({0, Int32::MAX})
+      end
+
+      it "raises on unsigned / negative" do
+        {% for type in Int::Signed.union_types %}
+          expect_raises(OverflowError) { {{type}}.new(1).to_unsigned.tdiv(-1) }
+          expect_raises(OverflowError) { ({{type}}::MAX.to_unsigned + 1).tdiv({{type}}::MIN) }
+        {% end %}
+      end
+    end
+
+    it "raises on division by zero" do
+      {% for op in %w(// % divmod tdiv remainder tdivmod) %}
+        expect_raises(DivisionByZeroError) { 123.{{ op.id }}(0) }
       {% end %}
-    end
-
-    it "raises when divides by zero" do
-      expect_raises(DivisionByZeroError) { 5.divmod(0) }
-    end
-
-    it "raises when divides Int::MIN by -1" do
-      expect_raises(ArgumentError) { Int8::MIN.divmod(-1) }
-      expect_raises(ArgumentError) { Int16::MIN.divmod(-1) }
-      expect_raises(ArgumentError) { Int32::MIN.divmod(-1) }
-      expect_raises(ArgumentError) { Int64::MIN.divmod(-1) }
-      expect_raises(ArgumentError) { Int128::MIN.divmod(-1) }
-
-      (UInt8::MIN.divmod(-1)).should eq({0, 0})
-    end
-  end
-
-  describe "tdivmod" do
-    it "returns a Tuple of two elements containing the quotient and modulus obtained by dividing self by argument using truncated division" do
-      5.tdivmod(3).should eq({1, 2})
-      -5.tdivmod(3).should eq({-1, -2})
-      5.tdivmod(-3).should eq({-1, 2})
-      -5.tdivmod(-3).should eq({1, -2})
-    end
-
-    it "preserves type of lhs" do
-      {% for type in [UInt8, UInt16, UInt32, UInt64, Int8, Int16, Int32, Int64, UInt128, Int128] %}
-        {{type}}.new(7).tdivmod(2).should be_a(Tuple({{type}}, {{type}}))
-      {% end %}
-    end
-
-    it "raises when divides by zero" do
-      expect_raises(DivisionByZeroError) { 5.tdivmod(0) }
-    end
-
-    it "raises when divides Int::MIN by -1" do
-      expect_raises(ArgumentError) { Int8::MIN.tdivmod(-1) }
-      expect_raises(ArgumentError) { Int16::MIN.tdivmod(-1) }
-      expect_raises(ArgumentError) { Int32::MIN.tdivmod(-1) }
-      expect_raises(ArgumentError) { Int64::MIN.tdivmod(-1) }
-      expect_raises(ArgumentError) { Int128::MIN.tdivmod(-1) }
-
-      (UInt8::MIN.tdivmod(-1)).should eq({0, 0})
     end
   end
 
@@ -813,121 +1013,8 @@ describe "Int" do
     end
   end
 
-  describe "floor division //" do
-    it "preserves type of lhs" do
-      {% for type in [UInt8, UInt16, UInt32, UInt64, Int8, Int16, Int32, Int64, UInt128, Int128] %}
-        ({{type}}.new(7) // 2).should be_a({{type}})
-        ({{type}}.new(7) // 2.0).should be_a({{type}})
-        ({{type}}.new(7) // 2.0_f32).should be_a({{type}})
-      {% end %}
-    end
-
-    it "divides negative numbers" do
-      (7 // 2).should eq(3)
-      (-7 // 2).should eq(-4)
-      (7 // -2).should eq(-4)
-      (-7 // -2).should eq(3)
-
-      (6 // 2).should eq(3)
-      (-6 // 2).should eq(-3)
-      (6 // -2).should eq(-3)
-      (-6 // -2).should eq(3)
-    end
-  end
-
-  describe "tdiv" do
-    it "divides self by argument using truncated division" do
-      5.tdiv(3).should eq(1)
-      -5.tdiv(3).should eq(-1)
-      5.tdiv(-3).should eq(-1)
-      -5.tdiv(-3).should eq(1)
-    end
-
-    it "preserves type of lhs" do
-      {% for type in [UInt8, UInt16, UInt32, UInt64, Int8, Int16, Int32, Int64, UInt128, Int128] %}
-        {{type}}.new(7).tdiv(2).should be_a({{type}})
-      {% end %}
-    end
-
-    it "raises when divides by zero" do
-      expect_raises(DivisionByZeroError) { 5.tdiv(0) }
-    end
-
-    it "raises when divides Int::MIN by -1" do
-      expect_raises(ArgumentError) { Int8::MIN.tdiv(-1) }
-      expect_raises(ArgumentError) { Int16::MIN.tdiv(-1) }
-      expect_raises(ArgumentError) { Int32::MIN.tdiv(-1) }
-      expect_raises(ArgumentError) { Int64::MIN.tdiv(-1) }
-      expect_raises(ArgumentError) { Int128::MIN.tdiv(-1) }
-
-      (UInt8::MIN.tdiv(-1)).should eq(0)
-    end
-  end
-
-  it "holds true that x == q*y + r" do
-    [5, -5, 6, -6, 10, -10].each do |x|
-      [3, -3].each do |y|
-        q = x // y
-        r = x % y
-        (q*y + r).should eq(x)
-      end
-    end
-  end
-
-  it "raises when divides by zero" do
-    expect_raises(DivisionByZeroError) { 1 // 0 }
-    (4 // 2).should eq(2)
-  end
-
-  it "raises when divides Int::MIN by -1" do
-    expect_raises(ArgumentError) { Int8::MIN // -1 }
-    expect_raises(ArgumentError) { Int16::MIN // -1 }
-    expect_raises(ArgumentError) { Int32::MIN // -1 }
-    expect_raises(ArgumentError) { Int64::MIN // -1 }
-    expect_raises(ArgumentError) { Int128::MIN // -1 }
-
-    (UInt8::MIN // -1).should eq(0)
-  end
-
-  it "raises when mods by zero" do
-    expect_raises(DivisionByZeroError) { 1 % 0 }
-    (4 % 2).should eq(0)
-  end
-
-  it "% doesn't overflow (#7979)" do
-    (53 % 532_000_782_588_491_410).should eq(53)
-  end
-
   it_iterates "#times", [0, 1, 2], 3.times
   it_iterates "#times for UInt32 (#5019)", [0_u32, 1_u32, 2_u32, 3_u32], 4_u32.times
-
-  it "does %" do
-    (7 % 5).should eq(2)
-    (-7 % 5).should eq(3)
-
-    (13 % -4).should eq(-3)
-    (-13 % -4).should eq(-1)
-  end
-
-  it "returns 0 when doing IntN::MIN % -1 (#8306)" do
-    {% for n in [8, 16, 32, 64, 128] %}
-      (Int{{n}}::MIN % -1.to_i{{n}}).should eq(0)
-    {% end %}
-  end
-
-  it "does remainder" do
-    7.remainder(5).should eq(2)
-    -7.remainder(5).should eq(-2)
-
-    13.remainder(-4).should eq(1)
-    -13.remainder(-4).should eq(-1)
-  end
-
-  it "returns 0 when doing IntN::MIN.remainder(-1) (#8306)" do
-    {% for n in [8, 16, 32, 64, 128] %}
-      (Int{{n}}::MIN.remainder(-1.to_i{{n}})).should eq(0)
-    {% end %}
-  end
 
   it "does upto" do
     i = sum = 0

@@ -1646,7 +1646,9 @@ class Crystal::Repl::Compiler < Crystal::Visitor
         ] of ASTNode,
         global: true,
       )
-      @context.program.semantic(call)
+      # Resolve the synthetic call in the already analyzed program. Running
+      # full semantic analysis here would recheck every type for each cast.
+      @context.program.visit_main(call, process_finished_hooks: true)
 
       target_def = call.target_def
 
@@ -3372,16 +3374,7 @@ class Crystal::Repl::Compiler < Crystal::Visitor
   end
 
   private def put_string(value : String, *, node : ASTNode?)
-    cached_string = @context.program.string_pool.get(value)
-
-    # Compute size so that it's also available on the program.
-    # TODO: maybe we shouldn't use these strings for the interpreted
-    # program and instead put memory for them somehow that would
-    # match their actual memory representation (for example the TYPE_ID
-    # might not match)
-    cached_string.size
-
-    put_i64 cached_string.object_id.unsafe_as(Int64), node: node
+    put_i64 @context.cache_string(value).to_i64!, node: node
   end
 
   private def put_type(type : Type, *, node : ASTNode?)

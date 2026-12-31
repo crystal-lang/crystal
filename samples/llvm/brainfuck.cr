@@ -208,8 +208,8 @@ class Program
   end
 
   def declare_c_functions(mod)
-    declare_c_function mod, "calloc", [@ctx.int32, @ctx.int32], @ctx.void_pointer
-    declare_c_function mod, "free", [@ctx.void_pointer], @ctx.void
+    declare_c_function mod, "calloc", [@ctx.int32, @ctx.int32], @ctx.pointer
+    declare_c_function mod, "free", [@ctx.pointer], @ctx.void
     declare_c_function mod, "putchar", [@ctx.int32], @ctx.int32
     declare_c_function mod, "getchar", ([] of LLVM::Type), @ctx.int32
   end

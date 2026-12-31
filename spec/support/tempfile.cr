@@ -102,7 +102,7 @@ def with_temp_c_object_file(c_code, *, filename = "temp_c", file = __FILE__, &)
 end
 
 if SPEC_TEMPFILE_CLEANUP
-  at_exit do
+  Spec.after_suite do
     FileUtils.rm_rf(SPEC_TEMPFILE_PATH) if Dir.exists?(SPEC_TEMPFILE_PATH)
   end
 end
