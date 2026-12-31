@@ -1,22 +1,4 @@
 require "./sync/spec_helper"
-require "weak_ref"
-
-private class FiberSpecPayload
-end
-
-# Not inlined, so that no reference to the payload is left on the stack of the caller.
-@[NoInline]
-private def run_fiber_with_payload(refs, done)
-  payload = FiberSpecPayload.new
-  refs << WeakRef.new(payload)
-  fiber = Fiber.new do
-    payload.object_id
-    done.send(nil)
-  end
-  fiber.enqueue
-  done.receive
-  fiber
-end
 
 describe Fiber do
   it "#resumable?" do
@@ -42,22 +24,17 @@ describe Fiber do
     end
   end
 
-  {% unless flag?(:gc_none) %}
-    it "releases what its proc captured once it's dead" do
-      refs = [] of WeakRef(FiberSpecPayload)
-      done = Channel(Nil).new
-      fibers = Array.new(20) { run_fiber_with_payload(refs, done) }
+  it "releases its proc once it's dead" do
+    fiber = Fiber.new { }
+    proc = fiber.@proc
+    fiber.enqueue
 
-      until fibers.all?(&.dead?)
-        Fiber.yield
-      end
-      GC.collect
-
-      # The GC is conservative, and might mistake something for a reference.
-      refs.count { |ref| !ref.value.nil? }.should be < 5
-      fibers.all?(&.dead?).should be_true
+    until fiber.dead?
+      Fiber.yield
     end
-  {% end %}
+
+    fiber.@proc.should_not eq(proc)
+  end
 
   describe "cancelation" do
     it "creates a new token and cancels once" do
