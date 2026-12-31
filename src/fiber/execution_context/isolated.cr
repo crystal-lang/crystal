@@ -81,6 +81,24 @@ module Fiber::ExecutionContext
       ExecutionContext.execution_contexts.push(self)
     end
 
+    # Starts an isolated execution context to isolate the main thread's
+    # fiber. There can be only one for the whole process. Must be called
+    # from the main thread's main user code fiber. Associates the current
+    # thread and fiber to the created execution context. Fibers will be
+    # spawned into the default context.
+    protected def self.main : self
+      new("MAIN", ExecutionContext.default, Thread.current)
+    end
+
+    private def initialize(@name : String, @spawn_context : ExecutionContext, @thread : Thread)
+      @func = Proc(Nil).new { }
+      # Startup has already switched to the user code fiber.
+      @main_fiber = @thread.current_fiber
+      @thread.internal_name = @name
+      ExecutionContext.thread_pool.attach(@thread, self)
+      ExecutionContext.execution_contexts.push(self)
+    end
+
     private def allocate_stack : Stack
       # no stack pool: we directly allocate a stack; it will be automatically
       # released when the thread is returned to the thread pool
