@@ -226,7 +226,7 @@ class Crystal::CodeGenVisitor
 
   def create_read_virtual_class_var_ptr_function(fun_name, class_var, owner)
     in_main do
-      define_main_function(fun_name, [llvm_context.int32], llvm_type(class_var.type).pointer) do |func|
+      define_main_function(fun_name, [llvm_context.int32], llvm_context.pointer) do |func|
         set_internal_fun_debug_location(func, fun_name)
 
         self_type_id = func.params[0]
@@ -273,7 +273,7 @@ class Crystal::CodeGenVisitor
 
   def create_read_virtual_metaclass_var_ptr_function(fun_name, class_var, owner)
     in_main do
-      define_main_function(fun_name, [llvm_context.int32], llvm_type(class_var.type).pointer) do |func|
+      define_main_function(fun_name, [llvm_context.int32], llvm_context.pointer) do |func|
         set_internal_fun_debug_location(func, fun_name)
 
         self_type_id = func.params[0]
@@ -320,7 +320,7 @@ class Crystal::CodeGenVisitor
     global, initialized_flag = declare_class_var_and_initialized_flag(class_var)
 
     in_main do
-      define_main_function(fun_name, ([] of LLVM::Type), llvm_type(class_var.type).pointer) do |func|
+      define_main_function(fun_name, ([] of LLVM::Type), llvm_context.pointer) do |func|
         set_internal_fun_debug_location(func, fun_name, initializer.node.location)
         init_func = check_main_fun init_func.func.name, init_func
         ret lazy_initialize_class_var(initializer.node, init_func, global, initialized_flag)

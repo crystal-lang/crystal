@@ -20,22 +20,17 @@ require "crystal/tracing"
   @[Link("pthread")]
 {% end %}
 
-{% if flag?(:freebsd) || flag?(:dragonfly) %}
-  {% if flag?(:interpreted) %}
-    # FIXME: We're not using the pkg-config name here because that would resolve the
-    # lib flags for libgc including `-lpthread` which the interpreter is not able
-    # to load on systems with modern libc where libpthread is only available as an
-    # (empty) static library.
-    @[Link("gc-threaded")]
-  {% else %}
-    @[Link("gc-threaded", pkg_config: "bdw-gc-threaded")]
-  {% end %}
-{% elsif flag?(:interpreted) %}
-  # FIXME: We're not using the pkg-config name here because that would resolve the
-  # lib flags for libgc including `-lpthread` which the interpreter is not able
-  # to load on systems with modern libc where libpthread is only available as an
-  # (empty) static library.
-  @[Link("gc")]
+{% if flag?(:interpreted) && !flag?(:windows) %}
+  # The interpreter is not able to load libgc on Unix systems with modern libc
+  # where libpthread is only available as an (empty) static library.
+  # We can skip linking libgc entirely as the symbols are already loaded in the
+  # interpreter process.
+  # See FIXME part 2 in `Crystal::Interpreter::Context#loader` for details.
+  #
+  # On Windows there's no link to libpthread, and the symbol space is not shared
+  # with the interpreter process, so we must link libgc.
+{% elsif flag?(:freebsd) || flag?(:dragonfly) %}
+  @[Link("gc-threaded", pkg_config: "bdw-gc-threaded")]
 {% else %}
   @[Link("gc", pkg_config: "bdw-gc")]
 {% end %}

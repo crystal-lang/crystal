@@ -46,17 +46,7 @@ class Crystal::CodeGenVisitor
     unless global
       global = @main_mod.globals.add(@main_llvm_typer.llvm_type(const.value.type), global_name)
 
-      type = const.value.type
-      # TODO: LLVM < 9.0.0 has a bug that prevents us from having internal globals of type i128 or u128:
-      # https://bugs.llvm.org/show_bug.cgi?id=42932
-      # so we just use global in that case.
-      {% if compare_versions(Crystal::LLVM_VERSION, "9.0.0") < 0 %}
-        if @single_module && !(type.is_a?(IntegerType) && (type.kind.i128? || type.kind.u128?))
-          global.linkage = LLVM::Linkage::Internal
-        end
-      {% else %}
-        global.linkage = LLVM::Linkage::Internal if @single_module
-      {% end %}
+      global.linkage = LLVM::Linkage::Internal if @single_module
 
       declare_const_debug_info(global, const) if @debug.variables?
     end
@@ -262,7 +252,7 @@ class Crystal::CodeGenVisitor
 
   def create_read_const_function(fun_name, const)
     in_main do
-      define_main_function(fun_name, ([] of LLVM::Type), llvm_type(const.value.type).pointer) do |func|
+      define_main_function(fun_name, ([] of LLVM::Type), llvm_context.pointer) do |func|
         set_internal_fun_debug_location(func, fun_name, const.locations.try &.first?)
         global = initialize_const(const)
         ret global

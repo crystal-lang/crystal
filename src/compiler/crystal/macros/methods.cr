@@ -395,6 +395,12 @@ module Crystal
     end
 
     def interpret(method : String, args : Array(ASTNode), named_args : Hash(String, ASTNode)?, block : Crystal::Block?, interpreter : Crystal::MacroInterpreter, name_loc : Location?)
+      # NOTE: Widening type to reduce code duplication (#18183)
+      # Subclasses reach this shared dispatch via `super`.
+      self.as(ASTNode).interpret_common(method, args, named_args, block, interpreter, name_loc)
+    end
+
+    protected def interpret_common(method, args, named_args, block, interpreter, name_loc)
       case method
       when "id"
         interpret_check_args { MacroId.new(to_macro_id) }
@@ -2808,7 +2814,11 @@ module Crystal
     def interpret(method : String, args : Array(ASTNode), named_args : Hash(String, ASTNode)?, block : Crystal::Block?, interpreter : Crystal::MacroInterpreter, name_loc : Location?)
       case method
       when "name"
-        interpret_check_args { name }
+        interpret_check_args(named_params: ["generic_args"]) do
+          # parse the argument, but ignore it otherwise
+          parse_generic_args_argument(self, method, named_args, default: true)
+          name
+        end
       when "type_vars"
         interpret_check_args { ArrayLiteral.map(type_vars, &.itself) }
       when "named_args"

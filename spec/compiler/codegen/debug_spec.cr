@@ -384,10 +384,6 @@ describe "Code gen: debug" do
 
   it "attributes branches to their body, and merges and def epilogue to no line" do
     mod = codegen(<<-CRYSTAL, debug: Crystal::Debug::All, single_module: true)
-      lib LibC
-        fun exit(status : Int32) : NoReturn
-      end
-
       struct Int32
         def ===(other : Int32)
           self == other
@@ -404,7 +400,7 @@ describe "Code gen: debug" do
           when 2
             20
           else
-            LibC.exit(@status)
+            @status
           end
         end
       end
@@ -417,10 +413,8 @@ describe "Code gen: debug" do
     foo = str[/^define [^\n]+ %self, i32 %value\).+?^}/m]
     debug_line_of(str, foo, / = phi /).should eq(0)
     debug_line_of(str, foo, /^\s+ret /).should eq(0)
-    debug_line_of(str, foo, /^\s+br label %exit, /).should eq(17)
-    debug_line_of(str, foo, /^\s+br label %exit3, /).should eq(19)
-    debug_line_of(str, foo, /getelementptr inbounds %Foo,/).should eq(21)
-    debug_line_of(str, foo, /call void @exit/).should eq(21)
+    # Code in the branch bodies (13, 15, 17) doesn't set its own location, so their lines show up only if each branch is attributed to its body
+    debug_lines_of(str, foo).should eq([0, 10, 12, 13, 14, 15, 17])
   end
 
   it "attributes a def's epilogue to its last expression if that has no code on its own line" do
@@ -654,14 +648,16 @@ describe "Code gen: debug" do
       end
 
       foo = Foo.new
-      a = foo.x
-      b = a &* 2
+      a =
+        foo.x
+      b =
+        a &* 2
       CRYSTAL
 
     str = mod.to_s
     main = str[/^define [^\n]+ @__crystal_main\(.+?^}/m]
-    debug_line_of(str, main, /getelementptr inbounds %Foo,/).should eq(10)
-    debug_line_of(str, main, / = mul i32 /).should eq(11)
+    # The inlined call (11) and the primitive (13) are on lines of their own, so those show up only if each sets its location
+    debug_lines_of(str, main).should eq([0, 1, 9, 10, 11, 12, 13])
   end
 
   it "doesn't fail if Proc self is closured (#16382)" do
