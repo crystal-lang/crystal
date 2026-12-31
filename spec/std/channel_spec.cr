@@ -963,3 +963,93 @@ describe "buffered" do
     end.should be(ch)
   end
 end
+
+# interpreter doesn't support threads yet (#14287)
+{% unless flag?(:without_mt) %}
+  pending_interpreted describe: "Channel from bare threads" do
+    {0, 4}.each do |capacity|
+      it "sends and receives with a capacity of #{capacity}" do
+        channel = Channel(Int32).new(capacity)
+        sum = Atomic(Int32).new(0)
+
+        senders = Array.new(2) do
+          Thread.new { 1_000.times { |i| channel.send(i) } }
+        end
+        receivers = Array.new(2) do
+          Thread.new { 1_000.times { sum.add(channel.receive) } }
+        end
+        (senders + receivers).each(&.join)
+
+        sum.get.should eq(999_000)
+      end
+    end
+
+    it "exchanges values with fibers" do
+      requests = Channel(Int32).new
+      replies = Channel(Int32).new
+
+      thread = Thread.new do
+        while value = requests.receive?
+          replies.send(value * 2)
+        end
+      end
+
+      1_000.times do |i|
+        requests.send(i)
+        replies.receive.should eq(i * 2)
+      end
+      requests.close
+      thread.join
+    end
+
+    it "wakes on close" do
+      channel = Channel(Int32).new
+      threads = Array.new(4) { Thread.new { channel.receive?.should be_nil } }
+      Thread.sleep(10.milliseconds)
+      channel.close
+      threads.each(&.join)
+    end
+
+    it "selects" do
+      a = Channel(Int32).new
+      b = Channel(Int32).new
+      sum = 0
+
+      thread = Thread.new do
+        2_000.times do
+          select
+          when x = a.receive then sum += x
+          when y = b.receive then sum -= y
+          end
+        end
+      end
+      senders = {a, b}.map do |channel|
+        Thread.new { 1_000.times { |i| channel.send(i) } }
+      end
+      thread.join
+      senders.each(&.join)
+
+      sum.should eq(0)
+    end
+
+    it "can't select with a timeout" do
+      channel = Channel(Int32).new
+
+      Thread.new do
+        expect_raises(RuntimeError, "Can't select with a timeout in a thread without an execution context") do
+          select
+          when channel.receive
+          when timeout(1.second)
+          end
+        end
+      end.join
+
+      # the receiver isn't waiting anymore
+      select
+      when channel.send(1)
+        fail "Expected no receiver"
+      else
+      end
+    end
+  end
+{% end %}

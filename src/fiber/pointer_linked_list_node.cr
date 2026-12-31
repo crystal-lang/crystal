@@ -11,5 +11,9 @@ class Fiber
     def enqueue : Nil
       @fiber.enqueue
     end
+
+    def unpark : Nil
+      @fiber.unpark
+    end
   end
 end

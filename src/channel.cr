@@ -49,7 +49,7 @@ class Channel(T)
       return unless claim?
 
       self.state = DeliveryState::Closed
-      self.fiber.enqueue
+      self.fiber.unpark
     end
   end
 
@@ -155,7 +155,7 @@ class Channel(T)
       @senders.push pointerof(sender)
       @lock.unlock
 
-      Fiber.suspend
+      Fiber.park
 
       case sender.state
       in .delivered?
@@ -176,7 +176,7 @@ class Channel(T)
     elsif receiver_ptr = dequeue_receiver
       receiver_ptr.value.data = value
       receiver_ptr.value.state = DeliveryState::Delivered
-      receiver_ptr.value.fiber.enqueue
+      receiver_ptr.value.fiber.unpark
 
       DeliveryState::Delivered
     elsif (queue = @queue) && queue.size < @capacity
@@ -238,7 +238,7 @@ class Channel(T)
       @receivers.push pointerof(receiver)
       @lock.unlock
 
-      Fiber.suspend
+      Fiber.park
 
       case receiver.state
       in .delivered?
@@ -257,14 +257,14 @@ class Channel(T)
       if sender_ptr = dequeue_sender
         queue << sender_ptr.value.data
         sender_ptr.value.state = DeliveryState::Delivered
-        sender_ptr.value.fiber.enqueue
+        sender_ptr.value.fiber.unpark
       end
 
       {DeliveryState::Delivered, deque_value}
     elsif sender_ptr = dequeue_sender
       value = sender_ptr.value.data
       sender_ptr.value.state = DeliveryState::Delivered
-      sender_ptr.value.fiber.enqueue
+      sender_ptr.value.fiber.unpark
 
       {DeliveryState::Delivered, value}
     elsif @closed

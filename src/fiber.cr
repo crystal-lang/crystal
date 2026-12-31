@@ -59,6 +59,9 @@ class Fiber
   @context : Context
   @stack : Stack
 
+  # The thread that this is the main fiber of.
+  @thread : Thread?
+
   # The name of the fiber, used as internal reference.
   property name : String?
 
@@ -147,7 +150,7 @@ class Fiber
   {% end %}
 
   # :nodoc:
-  def initialize(stack : Void*, thread)
+  def initialize(stack : Void*, @thread)
     @proc = Proc(Nil).new { }
 
     # TODO: should creating a new context for the main fiber also be platform specific?
@@ -402,6 +405,42 @@ class Fiber
       Crystal::Scheduler.reschedule
     {% end %}
   end
+
+  # :nodoc:
+  #
+  # Same as `.suspend` but also supports bare threads: their main fiber has no
+  # execution context, hence no scheduler to suspend the fiber, so we suspend
+  # the thread instead.
+  #
+  # The fiber must be resumed with `#unpark`.
+  def self.park : Nil
+    {% unless flag?(:without_mt) %}
+      return Thread.current.wait if current.bare_thread?
+    {% end %}
+    suspend
+  end
+
+  # :nodoc:
+  #
+  # Same as `#enqueue` but also resumes the thread of a fiber that `.park`
+  # suspended in a bare thread.
+  def unpark : Nil
+    {% unless flag?(:without_mt) %}
+      if thread = bare_thread?
+        return thread.wake
+      end
+    {% end %}
+    enqueue
+  end
+
+  {% unless flag?(:without_mt) %}
+    # :nodoc:
+    #
+    # Returns the thread when there is no execution context to run the fiber.
+    def bare_thread? : Thread?
+      @thread unless @execution_context
+    end
+  {% end %}
 
   # :nodoc:
   def self.syscall(&)

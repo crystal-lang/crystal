@@ -96,7 +96,7 @@ class WaitGroup
 
     @lock.sync do
       @waiting.consume_each do |node|
-        node.value.enqueue
+        node.value.unpark
       end
     end
 
@@ -129,7 +129,7 @@ class WaitGroup
       @waiting.push(pointerof(waiting))
     end
 
-    Fiber.suspend
+    Fiber.park
 
     return if done?
     raise RuntimeError.new("Positive WaitGroup counter (early wake up?)")

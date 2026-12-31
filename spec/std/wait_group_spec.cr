@@ -1,4 +1,4 @@
-require "spec"
+require "./spec_helper"
 require "wait_group"
 
 private def block_until_pending_waiter(wg)
@@ -196,3 +196,40 @@ describe WaitGroup do
     end
   {% end %}
 end
+
+# interpreter doesn't support threads yet (#14287)
+{% unless flag?(:without_mt) %}
+  pending_interpreted describe: "WaitGroup from bare threads" do
+    it "waits" do
+      200.times do
+        wg = WaitGroup.new(2)
+        value = Atomic(Int32).new(0)
+
+        waiters = Array.new(2) do
+          Thread.new do
+            wg.wait
+            value.get.should eq(2)
+          end
+        end
+        workers = Array.new(2) do
+          Thread.new do
+            value.add(1)
+            wg.done
+          end
+        end
+        (waiters + workers).each(&.join)
+      end
+    end
+
+    it "waits for fibers" do
+      wg = WaitGroup.new
+      value = Atomic(Int32).new(0)
+      10.times { wg.spawn { value.add(1) } }
+      thread = Thread.new { wg.wait }
+
+      wg.wait
+      thread.join
+      value.get.should eq(10)
+    end
+  end
+{% end %}

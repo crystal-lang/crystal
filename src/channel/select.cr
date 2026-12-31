@@ -91,6 +91,15 @@ class Channel(T)
       end
     end
 
+    {% unless flag?(:without_mt) %}
+      if timeout && fiber.bare_thread?
+        # there is no event loop to wait for the timeout
+        ops.each(&.unwait)
+        each_skip_duplicates(ops_locks, &.unlock)
+        raise RuntimeError.new("Can't select with a timeout in a thread without an execution context")
+      end
+    {% end %}
+
     each_skip_duplicates(ops_locks, &.unlock)
 
     # A channel may already own the wakeup. Still suspend to consume its enqueue.
@@ -99,7 +108,7 @@ class Channel(T)
       if timeout
         expired = Fiber.timeout(timeout, cancelation_token).expired?
       else
-        Fiber.suspend
+        Fiber.park
       end
     ensure
       ops.each do |op|
