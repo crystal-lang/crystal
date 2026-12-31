@@ -505,10 +505,10 @@ private module ConsoleUtils
       end
     end
 
-    @@read_mtx = ::Thread::Mutex.new
-    @@read_cv = ::Thread::ConditionVariable.new
+    @@read_mtx = Crystal::System::Thread::Mutex.new
+    @@read_cv = Crystal::System::Thread::ConditionVariable.new
     @@read_requests = Deque(ReadRequest).new
-    @@read_thread = ::Thread.new { reader_loop }
+    @@read_thread = Crystal::System::Thread.new { reader_loop }
 
     private def self.read_console(handle : LibC::HANDLE, slice : Slice(UInt16)) : Int32
       request = ReadRequest.new(handle, slice)
