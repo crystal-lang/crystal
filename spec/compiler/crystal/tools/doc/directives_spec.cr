@@ -27,6 +27,25 @@ describe Crystal::Doc::Generator do
       generator = Doc::Generator.new program, [""]
       generator.must_include?(program.types["Foo"]).should be_false
     end
+
+    it "hides documentation for a class reopened with :nodoc: (#16718)" do
+      program = top_level_semantic(<<-CRYSTAL, wants_doc: true).program
+        # Some docs
+        class Foo
+        end
+
+        # :nodoc:
+        class Foo
+        end
+
+        # More docs
+        class Foo
+        end
+        CRYSTAL
+
+      generator = Doc::Generator.new program, [""]
+      generator.must_include?(program.types["Foo"]).should be_false
+    end
   end
 
   context ":showdoc:" do
