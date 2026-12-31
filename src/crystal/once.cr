@@ -17,14 +17,14 @@ module Crystal
     struct Waiter
       include PointerLinkedList::Node
 
-      def initialize(@object : Fiber | Thread)
+      def initialize(@object : Fiber | Crystal::System::Thread)
       end
 
       def suspend : Nil
         case object = @object
         in Fiber
           Fiber.suspend
-        in Thread
+        in Crystal::System::Thread
           object.wait
         end
       end
@@ -33,7 +33,7 @@ module Crystal
         case object = @object
         in Fiber
           object.enqueue
-        in Thread
+        in Crystal::System::Thread
           object.wake
         end
       end
@@ -111,7 +111,7 @@ module Crystal
             # to an execution context, or the thread got detached (thread pool),
             # and there is no scheduler to suspend/enqueue the fiber; instead we
             # suspend/resume the thread
-            Waiter.new(Thread.current)
+            Waiter.new(Crystal::System::Thread.current)
           end
         {% else %}
           Waiter.new(fiber)

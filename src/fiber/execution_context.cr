@@ -151,7 +151,7 @@ module Fiber::ExecutionContext
   end
 
   # :nodoc:
-  protected class_getter execution_contexts = Thread::LinkedList(ExecutionContext).new
+  protected class_getter execution_contexts = Crystal::System::Thread::LinkedList(ExecutionContext).new
 
   # :nodoc:
   property next : ExecutionContext?
@@ -172,11 +172,11 @@ module Fiber::ExecutionContext
   # Returns the `ExecutionContext` the current fiber is running in.
   @[AlwaysInline]
   def self.current : ExecutionContext
-    Thread.current.execution_context
+    Crystal::System::Thread.current.execution_context
   end
 
   def self.current? : ExecutionContext?
-    Thread.current?.try(&.execution_context?)
+    Crystal::System::Thread.current?.try(&.execution_context?)
   end
 
   # :nodoc:

@@ -1,5 +1,5 @@
 # TODO: Implement
-class Thread
+class Crystal::System::Thread
   class Mutex
     def lock
     end

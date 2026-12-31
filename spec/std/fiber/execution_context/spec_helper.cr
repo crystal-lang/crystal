@@ -30,7 +30,7 @@ module Fiber::ExecutionContext
   #
   # Returns after every thread has been joined.
   def self.stress_test(n, *, iteration, publish, name = "STRESS", timeout = 5.seconds)
-    ready = Thread::WaitGroup.new(n)
+    ready = Crystal::System::Thread::WaitGroup.new(n)
 
     threads = Array.new(n) do |i|
       new_thread("#{name}-#{i}") do
@@ -54,7 +54,7 @@ module Fiber::ExecutionContext
             break
           else
             # don't burn CPU
-            attempts = Thread.delay(attempts)
+            attempts = Crystal::System::Thread.delay(attempts)
           end
         end
       end

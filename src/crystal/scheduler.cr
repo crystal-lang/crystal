@@ -16,22 +16,22 @@ class Crystal::Scheduler
   @stack_pool = Fiber::StackPool.new
 
   def self.stack_pool : Fiber::StackPool
-    Thread.current.scheduler.@stack_pool
+    System::Thread.current.scheduler.@stack_pool
   end
 
   def self.event_loop
-    Thread.current.scheduler.@event_loop
+    System::Thread.current.scheduler.@event_loop
   end
 
   def self.event_loop?
-    if scheduler = Thread.current?.try(&.scheduler?)
+    if scheduler = System::Thread.current?.try(&.scheduler?)
       scheduler.@event_loop
     end
   end
 
   def self.enqueue(fiber : Fiber) : Nil
     Crystal.trace :sched, "enqueue", fiber: fiber do
-      Thread.current.scheduler.enqueue(fiber)
+      System::Thread.current.scheduler.enqueue(fiber)
     end
   end
 
@@ -43,11 +43,11 @@ class Crystal::Scheduler
 
   def self.reschedule : Nil
     Crystal.trace :sched, "reschedule"
-    Thread.current.scheduler.reschedule
+    System::Thread.current.scheduler.reschedule
   end
 
   def self.resume(fiber : Fiber) : Nil
-    Thread.current.scheduler.resume(fiber)
+    System::Thread.current.scheduler.resume(fiber)
   end
 
   @main : Fiber
@@ -55,7 +55,7 @@ class Crystal::Scheduler
   @sleeping = false
 
   # :nodoc:
-  def initialize(@thread : Thread)
+  def initialize(@thread : System::Thread)
     @main = thread.main_fiber
     @runnables = Deque(Fiber).new
   end
@@ -120,7 +120,7 @@ class Crystal::Scheduler
 
   def self.init : Nil
     {% unless flag?(:interpreted) %}
-      Thread.current.scheduler.spawn_stack_pool_collector
+      System::Thread.current.scheduler.spawn_stack_pool_collector
     {% end %}
   end
 

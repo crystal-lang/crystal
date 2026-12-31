@@ -53,9 +53,9 @@ module Fiber::ExecutionContext
 
     getter name : String
 
-    @mutex = Thread::Mutex.new
-    @condition = Thread::ConditionVariable.new
-    protected getter thread : Thread
+    @mutex = Crystal::System::Thread::Mutex.new
+    @condition = Crystal::System::Thread::ConditionVariable.new
+    protected getter thread : Crystal::System::Thread
     protected getter main_fiber : Fiber
 
     # :nodoc:
@@ -74,7 +74,7 @@ module Fiber::ExecutionContext
     # Starts a new thread named *name* to execute *func*. Once *func* returns
     # the thread will terminate.
     def initialize(@name : String, @spawn_context : ExecutionContext = ExecutionContext.default, &@func : ->)
-      @thread = uninitialized Thread
+      @thread = uninitialized Crystal::System::Thread
       @main_fiber = uninitialized Fiber
       @main_fiber = Fiber.new(@name, allocate_stack, self) { run }
       @thread = start_thread
@@ -88,7 +88,7 @@ module Fiber::ExecutionContext
       Stack.new(pointer, StackPool::STACK_SIZE, reusable: true)
     end
 
-    private def start_thread : Thread
+    private def start_thread : Crystal::System::Thread
       ExecutionContext.thread_pool.checkout(self)
     end
 
@@ -285,7 +285,7 @@ module Fiber::ExecutionContext
 
     # :nodoc:
     #
-    # Simple alias to ease the transition from Thread.
+    # Simple alias to ease the transition from Crystal::System::Thread.
     def join
       wait
     end

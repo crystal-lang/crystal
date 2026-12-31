@@ -12,10 +12,11 @@ module Fiber::ExecutionContext
   # Unbounded.
   # Shared by all schedulers in an execution context.
   #
-  # Basically a `Fiber::List` protected by a `Thread::Mutex`, at the exception of
-  # the `#grab?` method that tries to grab 1/Nth of the queue at once.
+  # Basically a `Fiber::List` protected by a `Crystal::System::Thread::Mutex`,
+  # at the exception of the `#grab?` method that tries to grab 1/Nth of the
+  # queue at once.
   class GlobalQueue
-    def initialize(@mutex : Thread::Mutex)
+    def initialize(@mutex : Crystal::System::Thread::Mutex)
       @list = Fiber::List.new
     end
 

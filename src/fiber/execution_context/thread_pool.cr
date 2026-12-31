@@ -10,10 +10,10 @@ class Fiber
       struct Parked
         include Crystal::PointerLinkedList::Node
 
-        getter thread : Thread
+        getter thread : Crystal::System::Thread
 
-        def initialize(@thread : Thread)
-          @condition_variable = Thread::ConditionVariable.new
+        def initialize(@thread : Crystal::System::Thread)
+          @condition_variable = Crystal::System::Thread::ConditionVariable.new
         end
 
         def wake
@@ -33,9 +33,9 @@ class Fiber
       end
 
       def initialize
-        @mutex = Thread::Mutex.new
+        @mutex = Crystal::System::Thread::Mutex.new
         @pool = Crystal::PointerLinkedList(Parked).new
-        @main_thread = Thread.current
+        @main_thread = Crystal::System::Thread.current
       end
 
       protected def checkout(scheduler)
@@ -50,7 +50,7 @@ class Fiber
           end
         end
 
-        thread ||= Thread.new do |thread|
+        thread ||= Crystal::System::Thread.new do |thread|
           Crystal.trace :thread, "start"
 
           attach(thread, scheduler)
@@ -75,10 +75,10 @@ class Fiber
       protected def checkin : Nil
         Crystal.trace :thread, "checkin"
 
-        thread = Thread.current
+        thread = Crystal::System::Thread.current
         detach(thread)
 
-        Thread.name = "" unless thread == @main_thread
+        Crystal::System::Thread.name = "" unless thread == @main_thread
         thread.internal_name = "?"
 
         resume(thread.main_fiber)
@@ -113,13 +113,13 @@ class Fiber
             return
           end
 
-          Thread.name = scheduler.name unless thread == @main_thread
+          Crystal::System::Thread.name = scheduler.name unless thread == @main_thread
           thread.internal_name = scheduler.name
 
           resume(scheduler.main_fiber)
 
           {% unless flag?(:interpreted) %}
-            if (stack = Thread.current.dead_fiber_stack?) && stack.reusable?
+            if (stack = Crystal::System::Thread.current.dead_fiber_stack?) && stack.reusable?
               # release pending fiber stack left after swapcontext; we don't
               # know which stack pool to return it to, and it may not even
               # have one (e.g. isolated fiber stack)
@@ -194,11 +194,11 @@ class Fiber
         attempts = 0
         until fiber.resumable?
           raise "BUG: tried to resume dead fiber #{fiber} (#{inspect})" if fiber.dead?
-          attempts = Thread.delay(attempts)
+          attempts = Crystal::System::Thread.delay(attempts)
         end
 
         # FIXME: duplicates Fiber::ExecutionContext::Scheduler#swapcontext:
-        thread = Thread.current
+        thread = Crystal::System::Thread.current
         current_fiber = thread.current_fiber
 
         GC.lock_read

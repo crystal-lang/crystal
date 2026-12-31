@@ -1,7 +1,7 @@
 require "./thread_mutex"
 
 # :nodoc:
-class Thread
+class Crystal::System::Thread
   # :nodoc:
   #
   # Thread-safe doubly linked list of `T` objects that must implement

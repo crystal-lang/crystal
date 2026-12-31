@@ -63,8 +63,8 @@ module Fiber::ExecutionContext
 
     getter name : String
 
-    @mutex : Thread::Mutex
-    @condition : Thread::ConditionVariable
+    @mutex : Crystal::System::Thread::Mutex
+    @condition : Crystal::System::Thread::ConditionVariable
     protected getter global_queue : GlobalQueue
 
     # :nodoc:
@@ -108,8 +108,8 @@ module Fiber::ExecutionContext
     protected def initialize(@name : String, capacity : Int32, hijack : Bool)
       raise ArgumentError.new("Parallelism can't be less than one.") if capacity < 1
 
-      @mutex = Thread::Mutex.new
-      @condition = Thread::ConditionVariable.new
+      @mutex = Crystal::System::Thread::Mutex.new
+      @condition = Crystal::System::Thread::ConditionVariable.new
 
       @global_queue = GlobalQueue.new(@mutex)
       @schedulers = Array(Scheduler).new(capacity)
@@ -163,10 +163,10 @@ module Fiber::ExecutionContext
       scheduler
     end
 
-    # Attaches *scheduler* to the current `Thread`, usually the process' main
-    # thread. Starts a `Fiber` to run the scheduler loop.
+    # Attaches *scheduler* to the current `Crystal::System::Thread`, usually the
+    # process' main thread. Starts a `Fiber` to run the scheduler loop.
     private def hijack_current_thread(scheduler) : Nil
-      thread = Thread.current
+      thread = Crystal::System::Thread.current
       thread.internal_name = scheduler.name
       thread.execution_context = self
       thread.scheduler = scheduler
@@ -174,8 +174,8 @@ module Fiber::ExecutionContext
       scheduler.running!
     end
 
-    # Starts a new `Thread` and attaches *scheduler*. Runs the scheduler loop
-    # directly in the thread's main `Fiber`.
+    # Starts a new `Crystal::System::Thread` and attaches *scheduler*. Runs the
+    # scheduler loop directly in the thread's main `Fiber`.
     private def start_thread(scheduler) : Nil
       ExecutionContext.thread_pool.checkout(scheduler)
     end

@@ -3,7 +3,7 @@
     {% if Fiber.has_constant?(:ExecutionContext) %}
       Fiber::ExecutionContext::Isolated.new(name: name || "SPEC") { block.call }
     {% else %}
-      Thread.new(name) { block.call }
+      Crystal::System::Thread.new(name) { block.call }
     {% end %}
   end
 {% end %}

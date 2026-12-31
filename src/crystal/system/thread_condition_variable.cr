@@ -1,4 +1,4 @@
-class Thread
+class Crystal::System::Thread
   class ConditionVariable
     # Creates a new condition variable.
     # def initialize

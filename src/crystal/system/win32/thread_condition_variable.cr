@@ -1,7 +1,7 @@
 require "c/synchapi"
 
 # :nodoc:
-class Thread
+class Crystal::System::Thread
   # :nodoc:
   class ConditionVariable
     def initialize
@@ -17,7 +17,7 @@ class Thread
       LibC.WakeAllConditionVariable(self)
     end
 
-    def wait(mutex : Thread::Mutex) : Nil
+    def wait(mutex : Mutex) : Nil
       ret = 0
       GC.syscall(pointerof(ret), self, mutex) do |ret_ptr, self_, mutex_|
         ret_ptr.value = LibC.SleepConditionVariableCS(self_, mutex_, LibC::INFINITE)
@@ -25,7 +25,7 @@ class Thread
       raise RuntimeError.from_winerror("SleepConditionVariableCS") if ret == 0
     end
 
-    def wait(mutex : Thread::Mutex, time : Time::Span, & : ->)
+    def wait(mutex : Mutex, time : ::Time::Span, & : ->)
       ret, error = 0, WinError::ERROR_SUCCESS
       timeout = time.to_milliseconds
 

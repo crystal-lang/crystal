@@ -120,7 +120,7 @@ class Context
   end
 
   def yield
-    Thread.current.main_fiber.resume
+    Crystal::System::Thread.current.main_fiber.resume
   end
 
   def pick_and_resume_fiber(queue_index)
@@ -140,7 +140,7 @@ class Context
   end
 
   def create_thread(queue_index)
-    Thread.new do
+    Crystal::System::Thread.new do
       # this loop will iterate once per #run_until_depth
       while true
         # wait for queues to be ready
@@ -163,7 +163,7 @@ class Context
 
   def log(s)
     if @log
-      t = Thread.current.to_s rescue "Unknown"
+      t = Crystal::System::Thread.current.to_s rescue "Unknown"
       f = Fiber.current.to_s rescue "Unknown"
       LibC.printf("%s::%s >>> %s\n", t, f, s)
       LibC.fflush(nil)

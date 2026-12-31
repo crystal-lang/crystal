@@ -239,7 +239,7 @@ module GC
         end
 
         {% unless flag?(:without_mt) %}
-          Thread.unsafe_each do |thread|
+          Crystal::System::Thread.unsafe_each do |thread|
             if fiber = thread.current_fiber?
               GC.set_stackbottom(thread.gc_thread_handler, fiber.@stack.bottom)
             end

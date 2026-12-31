@@ -83,7 +83,7 @@ module Crystal
           write value.name || '?'
         end
 
-        def write(value : Thread) : Nil
+        def write(value : System::Thread) : Nil
           {% if flag?(:linux) %}
             write Pointer(Void).new(value.@system_handle)
           {% else %}
@@ -257,7 +257,7 @@ module Crystal
           # been allocated, they're lazily allocated and since we trace GC.malloc we
           # must skip the objects until they're allocated (otherwise we hit infinite
           # recursion): malloc -> trace -> malloc -> trace -> ...
-          thread = ::Thread.current?
+          thread = System::Thread.current?
 
           buf.write " thread="
           {% if flag?(:linux) %}

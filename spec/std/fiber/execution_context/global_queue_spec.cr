@@ -4,7 +4,7 @@ require "../../../support/thread"
 
 describe Fiber::ExecutionContext::GlobalQueue do
   it "#initialize" do
-    q = Fiber::ExecutionContext::GlobalQueue.new(Thread::Mutex.new)
+    q = Fiber::ExecutionContext::GlobalQueue.new(Crystal::System::Thread::Mutex.new)
     q.empty?.should be_true
   end
 
@@ -13,7 +13,7 @@ describe Fiber::ExecutionContext::GlobalQueue do
     f2 = new_fake_fiber("f2")
     f3 = new_fake_fiber("f3")
 
-    q = Fiber::ExecutionContext::GlobalQueue.new(Thread::Mutex.new)
+    q = Fiber::ExecutionContext::GlobalQueue.new(Crystal::System::Thread::Mutex.new)
     q.unsafe_push(f1)
     q.size.should eq(1)
 
@@ -33,13 +33,13 @@ describe Fiber::ExecutionContext::GlobalQueue do
 
   describe "#unsafe_grab?" do
     it "can't grab from empty queue" do
-      q = Fiber::ExecutionContext::GlobalQueue.new(Thread::Mutex.new)
+      q = Fiber::ExecutionContext::GlobalQueue.new(Crystal::System::Thread::Mutex.new)
       runnables = Fiber::ExecutionContext::Runnables(6).new(q)
       q.unsafe_grab?(runnables, 4).should be_nil
     end
 
     it "grabs fibers" do
-      q = Fiber::ExecutionContext::GlobalQueue.new(Thread::Mutex.new)
+      q = Fiber::ExecutionContext::GlobalQueue.new(Crystal::System::Thread::Mutex.new)
       fibers = Array.new(10) { |i| new_fake_fiber("f#{i}") }
       fibers.each { |f| q.unsafe_push(f) }
 
@@ -62,7 +62,7 @@ describe Fiber::ExecutionContext::GlobalQueue do
 
     it "can't grab more than available" do
       f = new_fake_fiber
-      q = Fiber::ExecutionContext::GlobalQueue.new(Thread::Mutex.new)
+      q = Fiber::ExecutionContext::GlobalQueue.new(Crystal::System::Thread::Mutex.new)
       q.unsafe_push(f)
 
       # dequeues the unique fiber
@@ -76,7 +76,7 @@ describe Fiber::ExecutionContext::GlobalQueue do
 
     it "clamps divisor to 1" do
       f = new_fake_fiber
-      q = Fiber::ExecutionContext::GlobalQueue.new(Thread::Mutex.new)
+      q = Fiber::ExecutionContext::GlobalQueue.new(Crystal::System::Thread::Mutex.new)
       q.unsafe_push(f)
 
       # dequeues the unique fiber
@@ -103,7 +103,7 @@ describe Fiber::ExecutionContext::GlobalQueue do
       n = 7
       increments = 15
 
-      queue = Fiber::ExecutionContext::GlobalQueue.new(Thread::Mutex.new)
+      queue = Fiber::ExecutionContext::GlobalQueue.new(Crystal::System::Thread::Mutex.new)
 
       Fiber::ExecutionContext.stress_test(
         n,
@@ -122,7 +122,7 @@ describe Fiber::ExecutionContext::GlobalQueue do
         publish: -> {
           fibers.each_with_index do |fc, i|
             queue.push(fc.@fiber)
-            Thread.sleep(10.nanoseconds) if i % 10 == 9
+            Crystal::System::Thread.sleep(10.nanoseconds) if i % 10 == 9
           end
         },
       )
@@ -139,7 +139,7 @@ describe Fiber::ExecutionContext::GlobalQueue do
         Fiber::ExecutionContext::FiberCounter.new(new_fake_fiber("f#{i}"))
       end
 
-      queue = Fiber::ExecutionContext::GlobalQueue.new(Thread::Mutex.new)
+      queue = Fiber::ExecutionContext::GlobalQueue.new(Crystal::System::Thread::Mutex.new)
 
       runnables = Array.new(n) { Fiber::ExecutionContext::Runnables(3).new(queue) }
       batches = Array.new(n) { Fiber::List.new }
@@ -191,7 +191,7 @@ describe Fiber::ExecutionContext::GlobalQueue do
             list = Fiber::List.new
             5.times { |j| list.push(fibers[i + j].@fiber) }
             queue.bulk_push(pointerof(list))
-            Thread.sleep(10.nanoseconds) if i % 4 == 3
+            Crystal::System::Thread.sleep(10.nanoseconds) if i % 4 == 3
           end
         }
       )

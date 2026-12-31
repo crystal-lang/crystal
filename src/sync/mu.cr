@@ -201,7 +201,7 @@ module Sync
         # yield the thread, not the fiber, because the above CAS are fighting
         # against fibers running in parallel threads, trying to (spin)lock /
         # unlock.
-        attempts = Thread.delay(attempts)
+        attempts = Crystal::System::Thread.delay(attempts)
       end
     end
 
@@ -299,7 +299,7 @@ module Sync
           end
         end
 
-        attempts = Thread.delay(attempts)
+        attempts = Crystal::System::Thread.delay(attempts)
       end
     end
 
@@ -358,7 +358,7 @@ module Sync
           return if success
         end
 
-        attempts = Thread.delay(attempts)
+        attempts = Crystal::System::Thread.delay(attempts)
       end
     end
 

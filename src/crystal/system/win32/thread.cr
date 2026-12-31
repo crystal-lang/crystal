@@ -2,7 +2,7 @@ require "c/processthreadsapi"
 require "c/synchapi"
 require "../panic"
 
-module Crystal::System::Thread
+class Crystal::System::Thread
   alias Handle = LibC::HANDLE
 
   @semaphore : LibC::HANDLE = LibC::HANDLE.new(-1.to_u64!) # LibC::INVALID_HANDLE_VALUE
@@ -23,6 +23,8 @@ module Crystal::System::Thread
   end
 
   def self.init : Nil
+    previous_def
+
     {% if flag?(:gnu) %}
       current_key = LibC.TlsAlloc
       if current_key == LibC::TLS_OUT_OF_INDEXES
@@ -36,10 +38,10 @@ module Crystal::System::Thread
     # ensure that even in the case of stack overflow there is enough reserved
     # stack space for recovery (for the main thread this is done in
     # `Exception::CallStack.setup_crash_handler`)
-    stack_size = Crystal::System::Fiber::RESERVED_STACK_SIZE
+    stack_size = Fiber::RESERVED_STACK_SIZE
     LibC.SetThreadStackGuarantee(pointerof(stack_size))
 
-    data.as(::Thread).start
+    data.as(Thread).start
     LibC::UInt.zero
   end
 
@@ -61,26 +63,26 @@ module Crystal::System::Thread
   {% if flag?(:gnu) %}
     @@current_key = uninitialized LibC::DWORD
 
-    def self.current_thread : ::Thread
+    def self.current_thread : Thread
       th = current_thread?
       return th if th
 
       # Thread#start sets `Thread.current` as soon it starts. Thus we know
       # that if `Thread.current` is not set then we are in the main thread
-      self.current_thread = ::Thread.new
+      self.current_thread = Thread.new
     end
 
-    def self.current_thread? : ::Thread?
+    def self.current_thread? : Thread?
       ptr = LibC.TlsGetValue(@@current_key)
       err = WinError.value
       unless err == WinError::ERROR_SUCCESS
         Crystal::System.panic("TlsGetValue()", err)
       end
 
-      ptr.as(::Thread?)
+      ptr.as(Thread?)
     end
 
-    def self.current_thread=(thread : ::Thread)
+    def self.current_thread=(thread : Thread)
       if LibC.TlsSetValue(@@current_key, thread.as(Void*)) == 0
         Crystal::System.panic("TlsSetValue()", WinError.value)
       end
@@ -88,17 +90,17 @@ module Crystal::System::Thread
     end
   {% else %}
     @[ThreadLocal]
-    @@current_thread : ::Thread?
+    @@current_thread : Thread?
 
-    def self.current_thread : ::Thread
-      @@current_thread ||= ::Thread.new
+    def self.current_thread : Thread
+      @@current_thread ||= Thread.new
     end
 
-    def self.current_thread? : ::Thread?
+    def self.current_thread? : Thread?
       @@current_thread
     end
 
-    def self.current_thread=(@@current_thread : ::Thread)
+    def self.current_thread=(@@current_thread : Thread)
     end
   {% end %}
 

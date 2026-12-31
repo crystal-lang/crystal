@@ -17,8 +17,8 @@ class Fiber
     # pointer value) rather than downwards, so *protect* must be false.
     #
     # Interpreter keeps an internal list of stacks and musn't consider
-    # `Thread.current.dead_fiber_stack` for recycle which is handled by the
-    # scheduler's fiber stack pool where the interpreter runs.
+    # `Crystal::System::Thread.current.dead_fiber_stack` for recycle which is
+    # handled by the scheduler's fiber stack pool where the interpreter runs.
     def initialize(@protect : Bool = true, @reuse_dead_fiber_stack : Bool = true)
       @deque = Deque(Stack).new
     end
@@ -94,7 +94,7 @@ class Fiber
 
     private def pop?
       {% if !flag?(:without_mt) %}
-        if @reuse_dead_fiber_stack && (stack = Thread.current.dead_fiber_stack?) && stack.reusable?
+        if @reuse_dead_fiber_stack && (stack = Crystal::System::Thread.current.dead_fiber_stack?) && stack.reusable?
           return stack
         end
         @lock.sync { @deque.pop? } unless @deque.empty?

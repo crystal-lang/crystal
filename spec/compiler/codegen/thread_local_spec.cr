@@ -19,7 +19,7 @@ describe "Codegen: thread local" do
       end
     end
 
-    Thread.new { Foo.var = 456 }.join
+    Crystal::System::Thread.new { Foo.var = 456 }.join
 
     Foo.var
     CRYSTAL

@@ -1,7 +1,7 @@
 require "c/synchapi"
 
 # :nodoc:
-class Thread
+class Crystal::System::Thread
   # :nodoc:
   # for Win32 condition variable interop we must use either a critical section
   # or a slim reader/writer lock, not a Win32 mutex

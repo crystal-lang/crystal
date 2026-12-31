@@ -2,13 +2,15 @@
   require "c/pthread"
 {% end %}
 
-module Crystal::System::Thread
+# :nodoc:
+class Crystal::System::Thread
   alias Handle = Nil
 
   def self.init : Nil
+    previous_def
   end
 
-  def self.new_handle(thread_obj : ::Thread) : Handle
+  def self.new_handle(thread_obj : Thread) : Handle
     raise NotImplementedError.new("Crystal::System::Thread.new_handle")
   end
 
@@ -20,15 +22,15 @@ module Crystal::System::Thread
     raise NotImplementedError.new("Crystal::System::Thread.yield_current")
   end
 
-  def self.current_thread : ::Thread
-    @@current_thread ||= ::Thread.new
+  def self.current_thread : Thread
+    @@current_thread ||= Thread.new
   end
 
-  def self.current_thread? : ::Thread?
+  def self.current_thread? : Thread?
     @@current_thread
   end
 
-  def self.current_thread=(@@current_thread : ::Thread)
+  def self.current_thread=(@@current_thread : Thread)
   end
 
   def self.sleep(time : ::Time::Span) : Nil

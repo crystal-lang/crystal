@@ -1,20 +1,21 @@
-# :nodoc:
-module Crystal::System::Thread
+class Crystal::System::Thread
   # alias Handle
 
   # def self.init : Nil
+  #   previous_def
+  # end
 
-  # def self.new_handle(thread_obj : ::Thread) : Handle
+  # def self.new_handle(thread_obj : Thread) : Handle
 
   # def self.current_handle : Handle
 
   # def self.yield_current : Nil
 
-  # def self.current_thread : ::Thread
+  # def self.current_thread : Thread
 
-  # def self.current_thread? : ::Thread?
+  # def self.current_thread? : Thread?
 
-  # def self.current_thread=(thread : ::Thread)
+  # def self.current_thread=(thread : Thread)
 
   # def self.sleep(time : ::Time::Span) : Nil
 
@@ -48,21 +49,6 @@ module Crystal::System::Thread
   # Wake a waiting thread. Synchronizes with #wait so it won't block if #wake
   # has been called before (race).
   # def wake : Nil
-end
-
-{% if flag?(:wasi) %}
-  require "./wasi/thread"
-{% elsif flag?(:unix) %}
-  require "./unix/pthread"
-{% elsif flag?(:win32) %}
-  require "./win32/thread"
-{% else %}
-  {% raise "Thread not supported" %}
-{% end %}
-
-# :nodoc:
-class Thread
-  include Crystal::System::Thread
 
   # all thread objects, so the GC can see them (it doesn't scan thread locals)
   @@threads = uninitialized Thread::LinkedList(Thread)
@@ -73,7 +59,6 @@ class Thread
 
   def self.init : Nil
     @@threads = Thread::LinkedList(Thread).new
-    Crystal::System::Thread.init
   end
 
   @system_handle : Crystal::System::Thread::Handle
@@ -81,10 +66,10 @@ class Thread
   @detached = Atomic(Bool).new(false)
 
   # Returns the Fiber representing the thread's main stack.
-  getter! main_fiber : Fiber
+  getter! main_fiber : ::Fiber
 
   # Returns the Fiber currently running on the thread.
-  property! current_fiber : Fiber
+  property! current_fiber : ::Fiber
 
   # :nodoc:
   property next : Thread?
@@ -96,33 +81,33 @@ class Thread
 
   {% if !flag?(:without_mt) %}
     # :nodoc:
-    getter! execution_context : Fiber::ExecutionContext
+    getter! execution_context : ::Fiber::ExecutionContext
 
     # :nodoc:
-    def execution_context=(@execution_context : Fiber::ExecutionContext?)
+    def execution_context=(@execution_context : ::Fiber::ExecutionContext?)
     end
 
     # :nodoc:
-    getter! scheduler : Fiber::ExecutionContext::Scheduler
+    getter! scheduler : ::Fiber::ExecutionContext::Scheduler
 
     # :nodoc:
-    def scheduler=(@scheduler : Fiber::ExecutionContext::Scheduler?)
+    def scheduler=(@scheduler : ::Fiber::ExecutionContext::Scheduler?)
     end
 
     # When a fiber terminates we can't release its stack until we swap context
     # to another fiber. We can't free/unmap nor push it to a shared stack pool,
     # that would result in a segfault.
-    @dead_fiber_stack : Fiber::Stack?
+    @dead_fiber_stack : ::Fiber::Stack?
 
     # :nodoc:
-    def dying_fiber(fiber : Fiber) : Fiber::Stack?
+    def dying_fiber(fiber : ::Fiber) : ::Fiber::Stack?
       stack = @dead_fiber_stack
       @dead_fiber_stack = fiber.@stack
       stack
     end
 
     # :nodoc:
-    def dead_fiber_stack? : Fiber::Stack?
+    def dead_fiber_stack? : ::Fiber::Stack?
       if stack = @dead_fiber_stack
         @dead_fiber_stack = nil
         stack
@@ -168,7 +153,7 @@ class Thread
   def initialize
     @func = ->(t : Thread) { }
     @system_handle = Crystal::System::Thread.current_handle
-    @current_fiber = @main_fiber = Fiber.new(stack_address, self)
+    @current_fiber = @main_fiber = ::Fiber.new(stack_address, self)
     init_semaphore
 
     Thread.threads.push(self)
@@ -210,7 +195,7 @@ class Thread
 
   # Blocks the current thread for the duration of *time*. Clock precision is
   # dependent on the operating system and hardware.
-  def self.sleep(time : Time::Span) : Nil
+  def self.sleep(time : ::Time::Span) : Nil
     Crystal::System::Thread.sleep(time)
   end
 
@@ -258,7 +243,7 @@ class Thread
   protected def start
     Thread.threads.push(self)
     Thread.current = self
-    @current_fiber = @main_fiber = fiber = Fiber.new(stack_address, self)
+    @current_fiber = @main_fiber = fiber = ::Fiber.new(stack_address, self)
 
     if name = @name
       self.system_name = name
@@ -270,7 +255,7 @@ class Thread
       @exception = ex
     ensure
       Thread.threads.delete(self)
-      Fiber.inactive(fiber)
+      ::Fiber.inactive(fiber)
       close_semaphore
       detach { system_close }
     end
@@ -308,6 +293,16 @@ class Thread
     GC.start_world
   end
 end
+
+{% if flag?(:wasi) %}
+  require "./wasi/thread"
+{% elsif flag?(:unix) %}
+  require "./unix/pthread"
+{% elsif flag?(:win32) %}
+  require "./win32/thread"
+{% else %}
+  {% raise "Thread not supported" %}
+{% end %}
 
 require "./thread_linked_list"
 require "./thread_condition_variable"

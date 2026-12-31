@@ -37,7 +37,7 @@ class Crystal::EventLoop::IOCP < Crystal::EventLoop
     @@global = System::IOCP.new
 
     def self.start_forwarder_thread : Nil
-      Thread.new("IOCP") do
+      System::Thread.new("IOCP") do
         buffer = uninitialized LibC::OVERLAPPED_ENTRY[64]
 
         while true
@@ -70,7 +70,7 @@ class Crystal::EventLoop::IOCP < Crystal::EventLoop
   @closed = Atomic(Bool).new(false)
 
   def initialize(parallelism : Int32)
-    @timers_mutex = Thread::Mutex.new
+    @timers_mutex = System::Thread::Mutex.new
     @timers = Timers(Timer).new
 
     # the local completion port

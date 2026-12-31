@@ -45,15 +45,15 @@ end
 # notifications that IO is ready or a timeout reached. When a fiber can be woken,
 # the event loop enqueues it in the scheduler
 class Fiber
-  @@fibers = uninitialized Thread::LinkedList(Fiber)
+  @@fibers = uninitialized Crystal::System::Thread::LinkedList(Fiber)
 
-  protected def self.fibers : Thread::LinkedList(Fiber)
+  protected def self.fibers : Crystal::System::Thread::LinkedList(Fiber)
     @@fibers
   end
 
   # :nodoc:
   def self.init : Nil
-    @@fibers = Thread::LinkedList(Fiber).new
+    @@fibers = Crystal::System::Thread::LinkedList(Fiber).new
   end
 
   @context : Context
@@ -197,7 +197,7 @@ class Fiber
     {% unless flag?(:interpreted) %}
       {% if !flag?(:without_mt) %}
         # do not prematurely release the stack before we switch to another fiber
-        if stack = Thread.current.dying_fiber(self)
+        if stack = Crystal::System::Thread.current.dying_fiber(self)
           # we can however release the stack of a previously dying fiber (we
           # since swapped context)
           if stack_pool = execution_context.stack_pool?
@@ -216,12 +216,12 @@ class Fiber
 
   # Returns the current fiber.
   def self.current : Fiber
-    Thread.current.current_fiber
+    Crystal::System::Thread.current.current_fiber
   end
 
   # :nodoc:
   def self.current? : Fiber?
-    Thread.current?.try &.current_fiber?
+    Crystal::System::Thread.current?.try &.current_fiber?
   end
 
   # The fiber's proc is currently running or didn't fully save its context. The

@@ -2,13 +2,13 @@ require "../spec_helper"
 require "../../support/thread"
 
 # interpreter doesn't support threads yet (#14287)
-pending_interpreted describe: Thread::ConditionVariable do
+pending_interpreted describe: Crystal::System::Thread::ConditionVariable do
   it "signals" do
-    mutex = Thread::Mutex.new
-    cond = Thread::ConditionVariable.new
+    mutex = Crystal::System::Thread::Mutex.new
+    cond = Crystal::System::Thread::ConditionVariable.new
 
     mutex.synchronize do
-      Thread.new do
+      Crystal::System::Thread.new do
         mutex.synchronize { cond.signal }
       end
 
@@ -17,13 +17,13 @@ pending_interpreted describe: Thread::ConditionVariable do
   end
 
   it "signals & broadcasts" do
-    mutex = Thread::Mutex.new
-    cv1 = Thread::ConditionVariable.new
-    cv2 = Thread::ConditionVariable.new
+    mutex = Crystal::System::Thread::Mutex.new
+    cv1 = Crystal::System::Thread::ConditionVariable.new
+    cv2 = Crystal::System::Thread::ConditionVariable.new
     waiting = 0
 
     5.times do
-      Thread.new do
+      Crystal::System::Thread.new do
         mutex.synchronize do
           waiting += 1
           cv1.wait(mutex)
@@ -42,7 +42,7 @@ pending_interpreted describe: Thread::ConditionVariable do
     # guaranteed to be waiting when waiting is 5, which is enough for further
     # tests to never hangup.
     until waiting == 5
-      Thread.yield
+      Crystal::System::Thread.yield
     end
 
     # wakes up at least 1 thread:
@@ -64,8 +64,8 @@ pending_interpreted describe: Thread::ConditionVariable do
 
   it "timeouts" do
     timedout = false
-    mutex = Thread::Mutex.new
-    cond = Thread::ConditionVariable.new
+    mutex = Crystal::System::Thread::Mutex.new
+    cond = Crystal::System::Thread::ConditionVariable.new
 
     mutex.synchronize do
       cond.wait(mutex, 1.microsecond) { timedout = true }
@@ -75,11 +75,11 @@ pending_interpreted describe: Thread::ConditionVariable do
 
   it "resumes before timeout" do
     timedout = false
-    mutex = Thread::Mutex.new
-    cond = Thread::ConditionVariable.new
+    mutex = Crystal::System::Thread::Mutex.new
+    cond = Crystal::System::Thread::ConditionVariable.new
 
     mutex.synchronize do
-      Thread.new do
+      Crystal::System::Thread.new do
         mutex.synchronize { cond.signal }
       end
 

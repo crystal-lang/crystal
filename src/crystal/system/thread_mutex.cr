@@ -1,4 +1,4 @@
-class Thread
+class Crystal::System::Thread
   class Mutex
     # Creates a new mutex.
     # def initialize
