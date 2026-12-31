@@ -4,6 +4,13 @@ require "../../support/tempfile"
 require "compiler/crystal/codegen/cache_dir"
 
 describe Crystal::CacheDir do
+  it "returns the value of the block" do
+    with_tempdir("cachedir-result", chdir: false) do |dir|
+      cache = Crystal::CacheDir.new(dir)
+      cache.lock("spec") { 42 }.should eq(42)
+    end
+  end
+
   it "locks multiple compilation directories" do
     with_tempdir("cachedir-multi-lock", chdir: false) do |dir|
       cache = Crystal::CacheDir.new(dir)

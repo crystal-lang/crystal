@@ -58,7 +58,8 @@ module Crystal
     # be stored.
     # The directory will be created if it doesn't exist.
     # The directory is owned by the current fiber for the duration of the block.
-    def lock(filename : String, *, shared = false, &) : Nil
+    # Returns the value of the block.
+    def lock(filename : String, *, shared = false, &)
       loop do
         try_lock?(filename, shared: shared) { |dir| return yield dir }
         sleep 100.milliseconds
