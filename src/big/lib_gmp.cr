@@ -113,6 +113,9 @@ lib LibGMP
   fun tdiv_qr = __gmpz_tdiv_qr(q : MPZ*, r : MPZ*, n : MPZ*, d : MPZ*)
   fun tdiv_qr_ui = __gmpz_tdiv_qr_ui(q : MPZ*, r : MPZ*, n : MPZ*, d : UI) : UI
 
+  fun cdiv_q = __gmpz_cdiv_q(rop : MPZ*, op1 : MPZ*, op2 : MPZ*)
+  fun cdiv_q_ui = __gmpz_cdiv_q_ui(rop : MPZ*, op1 : MPZ*, op2 : UI)
+
   fun divisible_p = __gmpz_divisible_p(n : MPZ*, d : MPZ*) : Int
   fun divisible_ui_p = __gmpz_divisible_ui_p(n : MPZ*, d : UI) : Int
 
