@@ -397,7 +397,7 @@ describe "Codegen: const" do
       CONST
       CRYSTAL
 
-    mod.to_s.should_not contain("CONST")
+    mod.globals["CONST"]?.should be_nil
   end
 
   it "inlines enum value" do
@@ -409,7 +409,7 @@ describe "Codegen: const" do
       Foo::CONST
       CRYSTAL
 
-    mod.to_s.should_not contain("CONST")
+    mod.globals["CONST"]?.should be_nil
   end
 
   it "inlines const with math" do
@@ -428,7 +428,7 @@ describe "Codegen: const" do
 
       foo
       CRYSTAL
-    mod.to_s.should_not contain("CONST")
+    mod.globals["CONST"]?.should be_nil
     mod.to_s.should contain("42005")
   end
 
@@ -440,8 +440,8 @@ describe "Codegen: const" do
       CONST
       CRYSTAL
 
-    mod.to_s.should_not contain("CONST")
-    mod.to_s.should_not contain("OTHER")
+    mod.globals["CONST"]?.should be_nil
+    mod.globals["OTHER"]?.should be_nil
   end
 
   it "inlines bool const" do
@@ -450,7 +450,7 @@ describe "Codegen: const" do
       CONST
       CRYSTAL
 
-    mod.to_s.should_not contain("CONST")
+    mod.globals["CONST"]?.should be_nil
   end
 
   it "inlines char const" do
@@ -459,7 +459,7 @@ describe "Codegen: const" do
       CONST
       CRYSTAL
 
-    mod.to_s.should_not contain("CONST")
+    mod.globals["CONST"]?.should be_nil
   end
 
   it "synchronizes initialization of constants" do

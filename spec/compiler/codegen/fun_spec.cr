@@ -77,7 +77,8 @@ describe "Codegen: fun" do
       Foo.new
       CRYSTAL
 
-    mod.to_s.should contain("define void @__crystal_main")
+    f = mod.functions["__crystal_main"]?.should_not be_nil
+    f.return_type.kind.should eq(LLVM::Type::Kind::Void)
   end
 
   describe "inlining" do
