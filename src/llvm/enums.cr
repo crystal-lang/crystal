@@ -1,4 +1,5 @@
 module LLVM
+  @[Deprecated("Use `LLVM::AttributeKind` instead")]
   @[Flags]
   enum Attribute : UInt64
     Alignment
@@ -73,6 +74,7 @@ module LLVM
       @@typed_attrs ||= load_llvm_typed_attributes
     end
 
+    @[Deprecated("Use `LLVM::AttributeKind` instead")]
     def each_kind(& : UInt32 ->)
       kind_ids = Attribute.kind_ids
       each do |member|
@@ -150,14 +152,17 @@ module LLVM
       [ByVal, StructRet, InAlloca]
     end
 
+    @[Deprecated("Use `LLVM::AttributeKind` instead")]
     def self.kind_for(member)
       kind_ids[member]
     end
 
+    @[Deprecated("Use `LLVM::AttributeKind` instead")]
     def self.from_kind(kind)
       kind_ids.key_for(kind)
     end
 
+    @[Deprecated("Use `LLVM::AttributeKind` instead")]
     def self.requires_type?(kind)
       member = from_kind(kind)
       typed_attrs.includes?(member)
