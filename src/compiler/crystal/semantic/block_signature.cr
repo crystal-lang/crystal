@@ -10,6 +10,8 @@ module Crystal
 
     # The return restriction: unresolved syntax for proc notation, a resolved
     # type for an alias/typedef, or nil when no return restriction is specified.
+    # This keeps a declared Void intact. BlockReturn normalizes it to Nil when
+    # deriving a captured proc's expected return type, not in the restriction itself.
     getter output : ASTNode | Type | Nil
 
     # Type lookup is supplied by the call to preserve its exception context.
