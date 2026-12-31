@@ -49,7 +49,7 @@ struct Crystal::System::IOCP
     property previous : CompletionKey?
 
     # Data structure to extend the lifetime of completion keys
-    @@pending = ::Thread::LinkedList(CompletionKey).new
+    @@pending = System::Thread::LinkedList(CompletionKey).new
 
     def self.unregister(key : self) : Nil
       @@pending.delete(key)
@@ -74,8 +74,8 @@ struct Crystal::System::IOCP
     # resume or must suspend).
     #
     # Setting the fiber to nil also avoids to keep a @@pending -> CompletionKey
-    # -> ::Fiber -> ::Thread indirect reference that leads to a GC finalization
-    # cycle.
+    # -> ::Fiber -> ::Crystal::System::Thread indirect reference that leads to a
+    # GC finalization cycle.
     def reset_fiber?
       @fiber.swap(nil, :relaxed)
     end
