@@ -111,9 +111,19 @@ describe JSON::Lexer do
   it_lexes_string "\"\\uD840\\uDC00\"", 0x20000.unsafe_chr.to_s
   it_lexes_string "\"\\uDBFF\\uDFFF\"", 0x10ffff.unsafe_chr.to_s
   it_lexes_string "\"\\uD834\\uDD1E\"", "𝄞"
-  it_errors_to_lex %("\\uD800")
-  it_errors_to_lex %("\\uDC00")
-  it_errors_to_lex %("\\uD800\\u0020")
+  it_lexes_string %q("\uD800"), "\uFFFD"
+  it_lexes_string %q("\uDC00"), "\uFFFD"
+  it_lexes_string %q("a\uD800b"), "a\uFFFDb"
+  it_lexes_string %q("a\uDC00b"), "a\uFFFDb"
+  it_lexes_string %q("\uD800\u0020"), "\uFFFD "
+  it_lexes_string %q("\uD800\n"), "\uFFFD\n"
+  it_lexes_string %q("\uD800\"b"), "\uFFFD\"b"
+  it_lexes_string %q("\uDC00\uD800"), "\uFFFD\uFFFD"
+  it_lexes_string %q("\uD800\uD834\uDD1E"), "\uFFFD𝄞"
+  it_errors_to_lex %q("\uD800)
+  it_errors_to_lex %q("\uD800\)
+  it_errors_to_lex %q("\uD800\x")
+  it_errors_to_lex %q("\uD800\u12")
   it_errors_to_lex "2\x003"
   it_lexes_int "0", 0
   it_lexes_int "1", 1

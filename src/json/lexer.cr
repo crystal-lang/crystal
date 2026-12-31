@@ -133,7 +133,11 @@ abstract class JSON::Lexer
       when '\0'
         raise "Unterminated string"
       when '\\'
-        consume_string_escape_sequence
+        if next_char == 'u'
+          read_hex_number
+        else
+          unescape_char(current_char)
+        end
       when '"'
         next_char
         break
@@ -146,18 +150,23 @@ abstract class JSON::Lexer
   end
 
   private def consume_string_with_buffer
-    consume_string_with_buffer { }
+    consume_string_with_buffer { next_char }
   end
 
+  # Yields to get the first char to consume.
   private def consume_string_with_buffer(&)
     @buffer.clear
-    yield
+    char = yield
     while true
-      case char = next_char
+      case char
       when '\0'
         raise "Unterminated string"
       when '\\'
-        @buffer << consume_string_escape_sequence
+        if next_char == 'u'
+          char = consume_unicode_escape_sequence
+          next
+        end
+        @buffer << unescape_char(current_char)
       when '"'
         next_char
         break
@@ -168,6 +177,7 @@ abstract class JSON::Lexer
           @buffer << char
         end
       end
+      char = next_char
     end
     if @expects_object_key
       @token.string_value = @string_pool.get(@buffer)
@@ -176,8 +186,8 @@ abstract class JSON::Lexer
     end
   end
 
-  private def consume_string_escape_sequence
-    case char = next_char
+  private def unescape_char(char)
+    case char
     when '\\', '"', '/'
       char
     when 'b'
@@ -190,25 +200,42 @@ abstract class JSON::Lexer
       '\r'
     when 't'
       '\t'
-    when 'u'
-      hexnum1 = read_hex_number
-      if hexnum1 < 0xd800 || hexnum1 >= 0xe000
-        hexnum1.unsafe_chr
-      elsif hexnum1 < 0xdc00
-        if next_char != '\\' || next_char != 'u'
-          raise "Unterminated UTF-16 sequence"
-        end
-        hexnum2 = read_hex_number
-        unless 0xdc00 <= hexnum2 <= 0xdfff
-          raise "Invalid UTF-16 sequence"
-        end
-        ((hexnum1 << 10) &+ hexnum2 &- 0x35fdc00).unsafe_chr
-      else
-        raise "Invalid UTF-16 sequence"
-      end
     else
       raise "Unknown escape char: #{char}"
     end
+  end
+
+  # Appends the value of a `\uXXXX` escape sequence, or a surrogate pair of them,
+  # to the buffer and returns the char that follows it.
+  #
+  # Lone surrogates are syntactically valid but can't be represented in a
+  # `String`, so they are replaced with `Char::REPLACEMENT`.
+  private def consume_unicode_escape_sequence
+    hexnum = read_hex_number
+
+    while 0xd800 <= hexnum < 0xdc00
+      if next_char != '\\'
+        @buffer << Char::REPLACEMENT
+        return current_char
+      end
+
+      if next_char != 'u'
+        @buffer << Char::REPLACEMENT << unescape_char(current_char)
+        return next_char
+      end
+
+      hexnum2 = read_hex_number
+      if 0xdc00 <= hexnum2 < 0xe000
+        @buffer << ((hexnum << 10) &+ hexnum2 &- 0x35fdc00).unsafe_chr
+        return next_char
+      end
+
+      @buffer << Char::REPLACEMENT
+      hexnum = hexnum2
+    end
+
+    @buffer << (0xdc00 <= hexnum < 0xe000 ? Char::REPLACEMENT : hexnum.unsafe_chr)
+    next_char
   end
 
   private def read_hex_number
