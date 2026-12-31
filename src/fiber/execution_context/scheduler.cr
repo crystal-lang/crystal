@@ -3,7 +3,7 @@ module Fiber::ExecutionContext
   module Scheduler
     @[AlwaysInline]
     def self.current : Scheduler
-      Thread.current.scheduler
+      Thread.current.scheduler? || ExecutionContext.raise_bare_thread
     end
 
     @[AlwaysInline]

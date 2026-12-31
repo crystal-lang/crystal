@@ -172,11 +172,19 @@ module Fiber::ExecutionContext
   # Returns the `ExecutionContext` the current fiber is running in.
   @[AlwaysInline]
   def self.current : ExecutionContext
-    Thread.current.execution_context
+    Thread.current.execution_context? || raise_bare_thread
   end
 
   def self.current? : ExecutionContext?
     Thread.current?.try(&.execution_context?)
+  end
+
+  # :nodoc:
+  #
+  # Bare threads have no scheduler to switch fibers and no event loop.
+  @[NoInline]
+  def self.raise_bare_thread : NoReturn
+    raise RuntimeError.new("Can't run fibers or wait for events in a thread without an execution context, use Fiber::ExecutionContext::Isolated instead of Thread")
   end
 
   # :nodoc:
