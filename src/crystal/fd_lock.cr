@@ -121,7 +121,7 @@ struct Crystal::FdLock
           # release spinlock before suspending the fiber
           @m.and(~xspin, :release)
 
-          Fiber.suspend
+          Fiber.park
 
           # the designated waker has woken: clear the flag
           clear |= xwaker
@@ -161,7 +161,7 @@ struct Crystal::FdLock
           clear |= xwait if waiters.value.empty? # no more waiters
           @m.and(~clear, :release)
 
-          waiter.value.enqueue if waiter
+          waiter.value.unpark if waiter
 
           # return the m that decremented ref (for #handle_last_ref)
           return m
@@ -202,7 +202,7 @@ struct Crystal::FdLock
 
     # the last ref after close is responsible to resume the closing fiber
     if fiber = @closing
-      fiber.enqueue
+      fiber.unpark
     else
       raise NilAssertionError.new("BUG: expected a closing fiber to resume.")
     end
@@ -246,8 +246,8 @@ struct Crystal::FdLock
 
     # resume waiters so they can fail (the fdlock is closed); this is safe
     # because we acquired the spinlocks above:
-    @readers.consume_each(&.value.enqueue)
-    @writers.consume_each(&.value.enqueue)
+    @readers.consume_each(&.value.unpark)
+    @writers.consume_each(&.value.unpark)
 
     begin
       yield
@@ -256,7 +256,7 @@ struct Crystal::FdLock
       m = @m.sub(REF, :release)
 
       # wait for the last ref... unless we're the last ref!
-      Fiber.suspend unless (m & MASK) == REF
+      Fiber.park unless (m & MASK) == REF
     end
 
     @closing = nil

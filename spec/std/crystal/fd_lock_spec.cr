@@ -1,4 +1,4 @@
-require "spec"
+require "../spec_helper"
 require "crystal/fd_lock"
 require "wait_group"
 
@@ -277,3 +277,55 @@ describe Crystal::FdLock do
     lock.try_close? { }.should be_true
   end
 end
+
+# interpreter doesn't support threads yet (#14287)
+{% unless flag?(:without_mt) %}
+  pending_interpreted describe: "Crystal::FdLock from bare threads" do
+    it "acquires read and write locks" do
+      lock = Crystal::FdLock.new
+      reads = writes = 0
+
+      threads = Array.new(4) do
+        Thread.new do
+          5_000.times do
+            lock.read { reads += 1 }
+            lock.write { writes += 1 }
+          end
+        end
+      end
+      threads.each(&.join)
+
+      reads.should eq(20_000)
+      writes.should eq(20_000)
+    end
+
+    it "resumes waiters on close" do
+      lock = Crystal::FdLock.new
+      waiting = Atomic(Int32).new(0)
+      threads = [] of Thread
+
+      lock.write do
+        4.times do
+          threads << Thread.new do
+            waiting.add(1)
+            expect_raises(IO::Error, "Closed") { lock.write { } }
+          end
+        end
+        until waiting.get == 4
+          Thread.yield
+        end
+        # gives them time to wait
+        Thread.sleep(10.milliseconds)
+
+        # waits for the end of the block
+        threads << Thread.new { lock.try_close? { }.should be_true }
+        until lock.closed?
+          Thread.yield
+        end
+        Thread.sleep(10.milliseconds)
+      end
+
+      threads.each(&.join)
+    end
+  end
+{% end %}
