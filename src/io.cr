@@ -1228,7 +1228,10 @@ abstract class IO
 
     buffer = uninitialized UInt8[DEFAULT_BUFFER_SIZE]
     remaining = limit
-    while (len = src.read(buffer.to_slice[0, Math.min(buffer.size, Math.max(remaining, 0))])) > 0
+    while remaining > 0
+      len = src.read(buffer.to_slice[0, Math.min(buffer.size, remaining)])
+      break if len == 0
+
       dst.write buffer.to_slice[0, len]
       remaining &-= len
     end

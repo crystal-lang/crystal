@@ -79,6 +79,15 @@ private class SimpleIOMemory < IO
   end
 end
 
+private class ReadCountIO < SimpleIOMemory
+  getter read_count = 0
+
+  def read(slice : Bytes)
+    @read_count += 1
+    super
+  end
+end
+
 private class OneByOneIO < IO
   @bytes : Bytes
 
@@ -157,6 +166,29 @@ describe IO do
     src = SimpleIOMemory.new(string)
     dst = SimpleIOMemory.new
     IO.copy(src, dst, 3).should eq(3)
+    dst.to_s.should eq("abc")
+  end
+
+  it "doesn't read again after copying up to the limit" do
+    src = ReadCountIO.new("abc")
+    dst = SimpleIOMemory.new
+    IO.copy(src, dst, 3).should eq(3)
+    dst.to_s.should eq("abc")
+    src.read_count.should eq(1)
+  end
+
+  it "doesn't read when copying with limit zero" do
+    src = ReadCountIO.new("abc")
+    dst = SimpleIOMemory.new
+    IO.copy(src, dst, 0).should eq(0)
+    dst.to_s.should eq("")
+    src.read_count.should eq(0)
+  end
+
+  it "copies less than limit when source ends" do
+    src = SimpleIOMemory.new("abc")
+    dst = SimpleIOMemory.new
+    IO.copy(src, dst, 10).should eq(3)
     dst.to_s.should eq("abc")
   end
 
