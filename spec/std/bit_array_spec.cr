@@ -448,8 +448,34 @@ describe "BitArray" do
     end
   end
 
+  it "checks wide indices before narrowing them" do
+    ba = BitArray.new(65)
+    ba[64_u64] = true
+    ba[64_u64].should be_true
+    ba.index(true, 64_u64).should eq(64)
+    ba.rindex(true, 64_u64).should eq(64)
+
+    index = 0x1_0000_0040_u64
+    ba[index]?.should be_nil
+    expect_raises(IndexError) { ba[index] }
+    expect_raises(IndexError) { ba[index] = false }
+    ba.index(true, index).should be_nil
+    ba.rindex(true, index).should be_nil
+  end
+
   describe "#index" do
     context "without block" do
+      it "searches across exact word boundaries" do
+        ba = BitArray.new(65)
+        ba.index(true, 31).should be_nil
+
+        ba[32] = ba[64] = true
+        ba.index(true, 31).should eq(32)
+        ba.index(true, 32).should eq(32)
+        ba.index(true, 63).should eq(64)
+        ba.index(true, 64).should eq(64)
+      end
+
       it "returns index of first bit set" do
         from_int(0, 0).index(true).should be_nil
         from_int(1, 0b0).index(true).should be_nil
