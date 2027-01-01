@@ -73,7 +73,7 @@ describe "Backtrace" do
     # FIXME: the segfault handler doesn't work on OpenBSD
     pending "prints crash backtrace to stderr"
   {% else %}
-    it "prints crash backtrace to stderr", tags: %w[slow] do
+    pending_interpreted "prints crash backtrace to stderr", tags: %w[slow] do
       sample = datapath("crash_backtrace_sample")
 
       _, output, error = compile_and_run_file(sample)

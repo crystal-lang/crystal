@@ -90,9 +90,6 @@ def spawn_and_check(before : Proc(_), file = __FILE__, line = __LINE__, &block :
 end
 
 def compile_file(source_file, *, bin_name = "executable_file", flags = %w(), file = __FILE__, &)
-  # can't use backtick in interpreted code (#12241)
-  pending_interpreted! "Unable to compile Crystal code in interpreted code"
-
   with_temp_executable(bin_name, file: file) do |executable_file|
     compiler = ENV["CRYSTAL_SPEC_COMPILER_BIN"]? || "bin/crystal"
     args = ["build"] + flags + ["-o", executable_file, source_file]
@@ -114,9 +111,6 @@ def compile_file(source_file, *, bin_name = "executable_file", flags = %w(), fil
 end
 
 def assert_compile_error(source, expected_error, *, flags = %w(), file = __FILE__, line = __LINE__)
-  # can't use backtick in interpreted code (#12241)
-  pending_interpreted! "Unable to compile Crystal code in interpreted code"
-
   with_tempfile("source_file", file: file) do |source_file|
     File.write(source_file, source)
 
@@ -150,16 +144,27 @@ def compile_source(source, flags = %w(), file = __FILE__, &)
 end
 
 def compile_and_run_file(source_file, flags = %w(), runtime_args = %w(), file = __FILE__)
-  compile_file(source_file, flags: flags, file: file) do |executable_file|
-    output, error = IO::Memory.new, IO::Memory.new
-    {% if flag?(:wasm32) %}
-      pending! "Executing a process is not supported on this platform"
-    {% else %}
-      status = Process.run executable_file, args: runtime_args, output: output, error: error
+  {% if flag?(:wasm32) %}
+    pending! "Executing a process is not supported on this platform"
+  {% end %}
 
-      {status, output.to_s, error.to_s}
+  output, error = IO::Memory.new, IO::Memory.new
+  status =
+    {% if flag?(:interpreted) %}
+      compiler = ENV["CRYSTAL_SPEC_COMPILER_BIN"]? || Process.executable_path.not_nil!
+      interpreter_flags = flags.reject { |flag| flag.in?("--debug", "--no-debug", "--release") }
+      Process.run(compiler, ["i"] + interpreter_flags + [source_file, "--"] + runtime_args, env: {
+        "CRYSTAL_PATH"         => Crystal::PATH,
+        "CRYSTAL_LIBRARY_PATH" => Crystal::LIBRARY_PATH,
+        "CRYSTAL_CACHE_DIR"    => STD_SPEC_CACHE_DIR,
+      }, output: output, error: error)
+    {% else %}
+      compile_file(source_file, flags: flags, file: file) do |executable_file|
+        Process.run executable_file, args: runtime_args, output: output, error: error
+      end
     {% end %}
-  end
+
+  {status, output.to_s, error.to_s}
 end
 
 def compile_and_run_source(source, flags = %w(), runtime_args = %w(), file = __FILE__)
@@ -176,6 +181,6 @@ def compile_and_run_source_with_c(c_code, crystal_code, flags = %w(--debug), fil
 
     @[Link(ldflags: #{o_filename.inspect})]
     #{crystal_code}
-    ))
+    ), flags: flags, file: file)
   end
 end
