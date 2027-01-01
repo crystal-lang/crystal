@@ -477,7 +477,11 @@ private module ConsoleUtils
     @@buffer = appender.to_slice
   end
 
-  {% if !flag?(:without_mt) %}
+  {% if !flag?(:without_mt) || flag?(:interpreted) %}
+    # the interpreter and gc/interpreted don't support threads, so don't start a
+    # thread loop and instead rely on blocking ReadConsoleW (Fiber.syscall
+    # merely yields)
+
     private def self.read_console(handle : LibC::HANDLE, slice : Slice(UInt16)) : Int32
       units_read = LibC::DWORD.zero
 
