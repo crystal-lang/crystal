@@ -1982,6 +1982,16 @@ require "./repl"
         push:       true,
         code:       LibM.log10_f64(value),
       },
+      libm_nearbyint_f32: {
+        pop_values: [value : Float32],
+        push:       true,
+        code:       LibM.nearbyint_f32(value),
+      },
+      libm_nearbyint_f64: {
+        pop_values: [value : Float64],
+        push:       true,
+        code:       LibM.nearbyint_f64(value),
+      },
       libm_round_f32: {
         pop_values: [value : Float32],
         push:       true,
@@ -1991,6 +2001,16 @@ require "./repl"
         pop_values: [value : Float64],
         push:       true,
         code:       LibM.round_f64(value),
+      },
+      libm_roundeven_f32: {
+        pop_values: [value : Float32],
+        push:       true,
+        code:       {% if LibM.has_method?(:roundeven_f32) %} LibM.roundeven_f32(value) {% else %} LibM.nearbyint_f32(value) {% end %},
+      },
+      libm_roundeven_f64: {
+        pop_values: [value : Float64],
+        push:       true,
+        code:       {% if LibM.has_method?(:roundeven_f64) %} LibM.roundeven_f64(value) {% else %} LibM.nearbyint_f64(value) {% end %},
       },
       libm_rint_f32: {
         pop_values: [value : Float32],

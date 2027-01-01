@@ -660,12 +660,24 @@ class Crystal::Repl::Compiler
     when "interpreter_libm_log10_f64"
       accept_call_args(node)
       libm_log10_f64 node: node
+    when "interpreter_libm_nearbyint_f32"
+      accept_call_args(node)
+      libm_nearbyint_f32 node: node
+    when "interpreter_libm_nearbyint_f64"
+      accept_call_args(node)
+      libm_nearbyint_f64 node: node
     when "interpreter_libm_round_f32"
       accept_call_args(node)
       libm_round_f32 node: node
     when "interpreter_libm_round_f64"
       accept_call_args(node)
       libm_round_f64 node: node
+    when "interpreter_libm_roundeven_f32"
+      accept_call_args(node)
+      libm_roundeven_f32 node: node
+    when "interpreter_libm_roundeven_f64"
+      accept_call_args(node)
+      libm_roundeven_f64 node: node
     when "interpreter_libm_rint_f32"
       accept_call_args(node)
       libm_rint_f32 node: node

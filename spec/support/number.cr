@@ -116,15 +116,29 @@ lib LibC
     FE_DOWNWARD   = 0x00000100
     FE_UPWARD     = 0x00000200
     FE_TOWARDZERO = 0x00000300
+
+    FE_INEXACT   = 0x00000001
+    FE_UNDERFLOW = 0x00000002
+    FE_OVERFLOW  = 0x00000004
+    FE_DIVBYZERO = 0x00000008
+    FE_INVALID   = 0x00000010
   {% else %}
     FE_TONEAREST  = 0x00000000
     FE_DOWNWARD   = 0x00000400
     FE_UPWARD     = 0x00000800
     FE_TOWARDZERO = 0x00000C00
+
+    FE_INEXACT   = 0x00000020
+    FE_UNDERFLOW = 0x00000010
+    FE_OVERFLOW  = 0x00000008
+    FE_DIVBYZERO = 0x00000004
+    FE_INVALID   = 0x00000001
   {% end %}
 
   fun fegetround : Int
   fun fesetround(round : Int) : Int
+  fun feclearexcept(flags : Int) : Int
+  fun fetestexcept(flags : Int) : Int
 end
 
 def with_hardware_rounding_mode(mode, &)
@@ -139,4 +153,10 @@ def each_hardware_rounding_mode(&)
       yield LibC::{{ mode.id }}, {{ mode }}
     end
   {% end %}
+end
+
+def fenv_raised?(flags : Int, &) : Bool
+  LibC.feclearexcept(flags)
+  yield
+  LibC.fetestexcept(flags) == flags
 end
