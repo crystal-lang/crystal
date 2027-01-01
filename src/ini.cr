@@ -29,6 +29,7 @@ module INI
 
     string_or_io.each_line do |line|
       lineno += 1
+      line = line.rstrip
       next if line.empty?
 
       offset = 0
