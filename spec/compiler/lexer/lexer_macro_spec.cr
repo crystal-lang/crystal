@@ -433,7 +433,7 @@ describe "Lexer macro" do
     token = lexer.next_macro_token(Token::MacroState.default, false)
     token.type.should eq(t :MACRO_LITERAL)
     token.value.should eq("# end\n")
-    token.line_number.should eq(2)
+    token.line_number.should eq(1)
 
     token = lexer.next_macro_token(Token::MacroState.default, false)
     token.type.should eq(t :MACRO_LITERAL)

@@ -63,7 +63,7 @@ describe "Lexer %w string array" do
 
     token = lexer.next_token
     token.line_number.should eq(2)
-    token.column_number.should eq(6)
+    token.column_number.should eq(5)
   end
 
   context "using { as delimiter" do
@@ -137,7 +137,7 @@ describe "Lexer %W string array" do
 
     token = lexer.next_token
     token.line_number.should eq(2)
-    token.column_number.should eq(3)
+    token.column_number.should eq(2)
   end
 
   it "lexes string array with interpolation" do

@@ -1571,7 +1571,8 @@ module Crystal
           if char.ascii_whitespace?
             while char.ascii_whitespace?
               handle_slash_r_slash_n_or_slash_n
-              incr_line_number if char == '\n'
+              # `next_char` below increments the column number
+              incr_line_number 0 if current_char == '\n'
               char = next_char
             end
 
@@ -1628,7 +1629,7 @@ module Crystal
 
         if reached_end &&
            (current_char.in?('\n', '\0') ||
-           (current_char == '\r' && peek_next_char == '\n' && next_char))
+           (current_char == '\r' && peek_next_char == '\n' && next_char_no_column_increment))
           @token.type = :DELIMITER_END
           @token.delimiter_state = delimiter_state.with_heredoc_indent(indent)
           return true
@@ -1768,8 +1769,6 @@ module Crystal
             whitespace = true
             next_char
             incr_line_number
-            @token.line_number = @line_number
-            @token.column_number = @column_number
             break
           when '{'
             break
