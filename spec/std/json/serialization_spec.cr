@@ -469,6 +469,22 @@ describe "JSON serialization" do
         ex.location.should eq({2, 3})
       end
 
+      it "limits the raw JSON in a union error to 80 characters" do
+        value = ("楽" * 1000).to_json
+        ex = expect_raises(JSON::ParseException) do
+          Array(Int32 | Bool).from_json("[#{value}]")
+        end
+        ex.message.should eq("Couldn't parse (Bool | Int32) from \"#{"楽" * 79}... at line 1, column 2")
+      end
+
+      it "keeps a union error value exactly at the preview limit" do
+        value = ("楽" * 78).to_json
+        ex = expect_raises(JSON::ParseException) do
+          Array(Int32 | Bool).from_json("[#{value}]")
+        end
+        ex.message.should eq("Couldn't parse (Bool | Int32) from \"#{"楽" * 78}\" at line 1, column 2")
+      end
+
       it "captures overflows for integer types" do
         ex = expect_raises(JSON::ParseException) do
           Array(Int32).from_json <<-JSON

@@ -439,6 +439,9 @@ def Union.new(pull : JSON::PullParser)
           # Ignore
         end
       {% end %}
+      if string.size > 80
+        string = string[0, 80] + "..."
+      end
       raise JSON::ParseException.new("Couldn't parse #{self} from #{string}", *location)
     {% end %}
   {% end %}
