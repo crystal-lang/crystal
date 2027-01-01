@@ -147,4 +147,36 @@ describe MIME::Multipart::Parser do
     parser.@state.finished?.should be_true
     ios.each(&.closed?.should(be_true))
   end
+
+  it "stops reading when the block raises" do
+    input = IO::Memory.new("--b\r\n\r\nfoo\r\n--b\r\n\r\nbar\r\n--b--")
+    parser = MIME::Multipart::Parser.new(input, "b")
+    part = nil
+    pos = nil
+
+    expect_raises(ArgumentError, "rejected") do
+      parser.next do |headers, io|
+        part = io
+        pos = input.pos
+        raise ArgumentError.new("rejected")
+      end
+    end
+
+    input.pos.should eq(pos)
+    part.should_not be_nil
+    part.try(&.closed?).should be_true
+
+    parser.has_next?.should be_false
+    expect_raises(MIME::Multipart::Error, "Multipart parser is in an errored state") do
+      parser.next { }
+    end
+  end
+
+  it "keeps the exception of the block when the message is incomplete" do
+    parser = MIME::Multipart::Parser.new(IO::Memory.new("--b\r\n\r\nfoo"), "b")
+
+    expect_raises(ArgumentError, "rejected") do
+      parser.next { raise ArgumentError.new("rejected") }
+    end
+  end
 end

@@ -66,11 +66,20 @@ module MIME::Multipart
 
         begin
           yield headers, body_io
-        ensure
-          body_io.skip_to_end
+        rescue ex
+          # The parser can't be used after this, so there is no need to read the
+          # rest of the part. Doing so could block, or fail and hide *ex*.
+          @state = State::ERRORED
           body_io.close
+          raise ex
+        ensure
+          # Also runs when the block is left with `break`
+          unless @state.errored?
+            body_io.skip_to_end
+            body_io.close
 
-          @state = State::FINISHED if close_delimiter?
+            @state = State::FINISHED if close_delimiter?
+          end
         end
       end
     rescue ex
