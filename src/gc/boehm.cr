@@ -8,28 +8,13 @@ require "crystal/tracing"
 #
 # Darwin: `libpthread` is provided as part of `libsystem`. There's no reason to link it explicitly.
 #
-# Interpreter: Starting with glibc 2.34, `pthread` is integrated into `libc`
-# and may not even be available as a separate shared library.
-# There's always a static library for compiled mode, but `Crystal::Loader` does not support
-# static libraries. So we just skip `pthread` entirely. The symbols are still
-# available in the interpreter because they are loaded in the compiler.
-#
 # OTHERS: On other systems, we add the linker annotation here to make sure libpthread is loaded
 # before libgc which looks up symbols from libpthread.
-{% unless flag?(:win32) || flag?(:musl) || flag?(:darwin) || flag?(:android) || (flag?(:interpreted) && flag?(:gnu)) %}
+{% unless flag?(:win32) || flag?(:musl) || flag?(:darwin) || flag?(:android) %}
   @[Link("pthread")]
 {% end %}
 
-{% if flag?(:interpreted) && !flag?(:windows) %}
-  # The interpreter is not able to load libgc on Unix systems with modern libc
-  # where libpthread is only available as an (empty) static library.
-  # We can skip linking libgc entirely as the symbols are already loaded in the
-  # interpreter process.
-  # See FIXME part 2 in `Crystal::Interpreter::Context#loader` for details.
-  #
-  # On Windows there's no link to libpthread, and the symbol space is not shared
-  # with the interpreter process, so we must link libgc.
-{% elsif flag?(:freebsd) || flag?(:dragonfly) %}
+{% if flag?(:freebsd) || flag?(:dragonfly) %}
   @[Link("gc-threaded", pkg_config: "bdw-gc-threaded")]
 {% else %}
   @[Link("gc", pkg_config: "bdw-gc")]
@@ -232,23 +217,21 @@ module GC
     end
 
     # pushes the stack of pending fibers when the GC wants to collect memory:
-    {% unless flag?(:interpreted) %}
-      GC.before_collect do
-        Fiber.unsafe_each do |fiber|
-          fiber.push_gc_roots unless fiber.running?
-        end
-
-        {% unless flag?(:without_mt) %}
-          Thread.unsafe_each do |thread|
-            if fiber = thread.current_fiber?
-              GC.set_stackbottom(thread.gc_thread_handler, fiber.@stack.bottom)
-            end
-          end
-        {% end %}
-
-        GC.unlock_write
+    GC.before_collect do
+      Fiber.unsafe_each do |fiber|
+        fiber.push_gc_roots unless fiber.running?
       end
-    {% end %}
+
+      {% unless flag?(:without_mt) %}
+        Thread.unsafe_each do |thread|
+          if fiber = thread.current_fiber?
+            GC.set_stackbottom(thread.gc_thread_handler, fiber.@stack.bottom)
+          end
+        end
+      {% end %}
+
+      GC.unlock_write
+    end
 
     {% if flag?(:tracing) %}
       if ::Crystal::Tracing.enabled?(:gc)

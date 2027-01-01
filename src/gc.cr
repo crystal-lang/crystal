@@ -218,6 +218,8 @@ end
 
 {% if flag?(:gc_none) || flag?(:wasm32) %}
   require "gc/none"
+{% elsif flag?(:interpreted) %}
+  require "gc/interpreted"
 {% else %}
   require "gc/boehm"
 {% end %}

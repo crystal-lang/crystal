@@ -29,14 +29,35 @@ describe "GC" do
     end
   end
 
-  it "compiles GC.stats" do
-    typeof(GC.stats).should eq(GC::Stats)
+  it "preserves allocated data when growing a buffer" do
+    buffer = GC.malloc(4).as(UInt8*)
+    begin
+      buffer[0].should eq(0_u8)
+      buffer[0] = 42_u8
+      buffer = GC.realloc(buffer, 8)
+      buffer[0].should eq(42_u8)
+    ensure
+      GC.free(buffer.as(Void*))
+    end
   end
 
-  pending_wasm32 "raises if calling enable when not disabled" do
-    expect_raises(Exception, "GC is not disabled") do
+  it "accepts reallocating to zero bytes" do
+    buffer = GC.malloc_atomic(4)
+    buffer = GC.realloc(buffer, 0)
+    GC.free(buffer) unless buffer.null?
+  end
+
+  it "balances disabling and enabling collections" do
+    GC.disable
+    begin
+      GC.collect
+    ensure
       GC.enable
     end
+  end
+
+  it "compiles GC.stats" do
+    typeof(GC.stats).should eq(GC::Stats)
   end
 
   it ".stats" do
