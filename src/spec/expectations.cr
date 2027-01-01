@@ -40,8 +40,15 @@ module Spec
               got size: #{actual_value.size}
         MSG
       else
-        expected = expected_value.pretty_inspect
-        got = actual_value.pretty_inspect
+        if actual_value.is_a?(String) &&
+           expected_value.is_a?(String) &&
+           use_percent_literal?(expected_value, actual_value)
+          expected = percent_literal(expected_value)
+          got = percent_literal(actual_value)
+        else
+          expected = expected_value.pretty_inspect
+          got = actual_value.pretty_inspect
+        end
         if expected == got
           expected += " : #{@expected_value.class}"
           got += " : #{actual_value.class}"
@@ -52,6 +59,36 @@ module Spec
 
     def negative_failure_message(actual_value)
       "Expected: actual_value != #{@expected_value.pretty_inspect}\n     got: #{actual_value.pretty_inspect}"
+    end
+
+    # A `%(...)` literal is easier to read when there are quotes to escape.
+    # Multiline strings are excluded because `pretty_inspect` splits them into
+    # lines. Both values use the same style, so they are easy to compare.
+    private def use_percent_literal?(expected : String, actual : String) : Bool
+      (expected.includes?('"') || actual.includes?('"')) &&
+        {expected, actual}.all? do |string|
+          !string.includes?('\n') && balanced_parentheses?(string)
+        end
+    end
+
+    private def balanced_parentheses?(string : String) : Bool
+      depth = 0
+      string.each_char do |char|
+        case char
+        when '('
+          depth += 1
+        when ')'
+          depth -= 1
+          return false if depth < 0
+        end
+      end
+      depth == 0
+    end
+
+    private def percent_literal(string : String) : String
+      # `inspect_unquoted` always escapes quotes, which `%(...)` doesn't need.
+      # Backslashes are escaped too, so every `\"` here stands for a quote.
+      "%(#{string.inspect_unquoted.gsub("\\\"", "\"")})"
     end
   end
 

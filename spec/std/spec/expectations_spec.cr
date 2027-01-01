@@ -42,6 +42,50 @@ describe "expectations" do
     end
   end
 
+  describe "eq failure message with strings" do
+    it "uses percent literals when there are quotes" do
+      eq(%({"a":1})).failure_message(%({"a":2})).should eq(<<-'MSG')
+        Expected: %({"a":1})
+             got: %({"a":2})
+        MSG
+    end
+
+    it "uses the same style for both values" do
+      eq("plain").failure_message(%(say "hi" (twice))).should eq(<<-'MSG')
+        Expected: %(plain)
+             got: %(say "hi" (twice))
+        MSG
+    end
+
+    it "keeps backslashes and non-printable characters escaped" do
+      eq(%(a\\"b)).failure_message("\"\t\#{x}").should eq(<<-'MSG')
+        Expected: %(a\\"b)
+             got: %("\t\#{x})
+        MSG
+    end
+
+    it "uses double quotes when there are no quotes" do
+      eq("foo").failure_message("bar").should eq(<<-'MSG')
+        Expected: "foo"
+             got: "bar"
+        MSG
+    end
+
+    it "uses double quotes when parentheses are unbalanced" do
+      eq(%("a")).failure_message(%[")(]).should eq(<<-'MSG')
+        Expected: "\"a\""
+             got: "\")("
+        MSG
+    end
+
+    it "uses double quotes for multiline strings" do
+      eq(%("a")).failure_message(%("a"\n)).should eq(<<-'MSG')
+        Expected: "\"a\""
+             got: "\"a\"\n"
+        MSG
+    end
+  end
+
   describe "be" do
     it { 1.should be < 3 }
     it { 2.should be <= 3 }
