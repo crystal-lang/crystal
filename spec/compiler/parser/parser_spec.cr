@@ -772,6 +772,8 @@ module Crystal
     it_parses "foo &.block(1)", Call.new("foo", block: Block.new([Var.new("__arg0")], Call.new(Var.new("__arg0"), "block", 1.int32)))
     it_parses "foo &.+(2)", Call.new("foo", block: Block.new([Var.new("__arg0")], Call.new(Var.new("__arg0"), "+", 2.int32)))
     it_parses "foo &.bar.baz", Call.new("foo", block: Block.new([Var.new("__arg0")], Call.new(Call.new(Var.new("__arg0"), "bar"), "baz")))
+    it_parses "foo = 1; x.map &.foo + 1", [Assign.new("foo".var, 1.int32), Call.new(Call.new("x".call, "map", block: Block.new([Var.new("__arg0")], Call.new(Var.new("__arg0"), "foo"))), "+", 1.int32)]
+    it_parses "foo = 1; x.map &.foo - 1", [Assign.new("foo".var, 1.int32), Call.new(Call.new("x".call, "map", block: Block.new([Var.new("__arg0")], Call.new(Var.new("__arg0"), "foo"))), "-", 1.int32)]
     it_parses "foo(&.bar.baz)", Call.new("foo", block: Block.new([Var.new("__arg0")], Call.new(Call.new(Var.new("__arg0"), "bar"), "baz")))
     it_parses "foo &.block[]", Call.new("foo", block: Block.new([Var.new("__arg0")], Call.new(Call.new(Var.new("__arg0"), "block"), "[]")))
     it_parses "foo &.block[0]", Call.new("foo", block: Block.new([Var.new("__arg0")], Call.new(Call.new(Var.new("__arg0"), "block"), "[]", 0.int32)))
