@@ -9,6 +9,14 @@ class Crystal::Call
   property with_scope : Type?
   property! parent_visitor : MainVisitor
   property target_defs : Array(Def)?
+
+  # The return types that the target defs must respect when they are invoked by this call,
+  # because they override a method that declares it. See `#declared_return_type_broken_by`.
+  @declared_return_types : Hash(Def, Type)?
+
+  # The nodes this call is bound to, if they are not the target defs.
+  @target_def_results : Array(ASTNode)?
+
   property expanded : ASTNode?
   property expanded_macro : Macro?
   property? uses_with_scope = false
@@ -83,9 +91,12 @@ class Crystal::Call
     block = @block
 
     unbind_from @target_defs if @target_defs
+    unbind_from @target_def_results
     unbind_from block.break if block
 
     @target_defs = nil
+    @target_def_results = nil
+    @declared_return_types = nil
 
     if block_arg = @block_arg
       replace_block_arg_with_block(block_arg)
@@ -100,7 +111,7 @@ class Crystal::Call
 
     @target_defs = matches
 
-    bind_to matches if matches
+    bind_to_target_defs matches if matches
     bind_to block.break if block
 
     if (parent_visitor = @parent_visitor) && matches
@@ -111,6 +122,35 @@ class Crystal::Call
         end
       end
     end
+  end
+
+  private def bind_to_target_defs(target_defs)
+    unless declared_return_types = @declared_return_types
+      bind_to target_defs
+      return
+    end
+
+    @target_def_results = results = target_defs.map do |target_def|
+      if declared_return_type = declared_return_types[target_def]?
+        target_def.filtered_by(DeclaredReturnTypeFilter.new(declared_return_type)).as(ASTNode)
+      else
+        target_def.as(ASTNode)
+      end
+    end
+    bind_to results
+  end
+
+  # If this call can invoke *target_def* in place of a method that declares its return type,
+  # and *target_def* returns something else, returns the declared type. The value that
+  # *target_def* returns must then be checked against that type.
+  def declared_return_type_broken_by(target_def : Def) : Type?
+    declared_return_type = @declared_return_types.try &.[target_def]?
+    return unless declared_return_type
+
+    type = target_def.type?
+    return if !type || type.no_return? || type.implements?(declared_return_type)
+
+    declared_return_type
   end
 
   def lookup_matches
@@ -447,7 +487,43 @@ class Crystal::Call
       typed_defs << typed_def
     end
 
+    if owner.is_a?(VirtualType) && typed_defs.size > 1
+      compute_declared_return_types(matches, owner, typed_defs)
+    end
+
     typed_defs
+  end
+
+  # When a method is called on a `Foo+`, the overrides in the subclasses of `Foo` must
+  # return what the method in `Foo` declares, if it does.
+  private def compute_declared_return_types(matches, owner, typed_defs)
+    overridden = [] of {Match, Type}
+    matches.each_with_index do |match, i|
+      next if match.def.abstract? || match.context.instantiated_type != owner
+      next unless declared_return_type = typed_defs[i].freeze_type
+      next if declared_return_type.no_return?
+
+      overridden << {match, declared_return_type}
+    end
+    return if overridden.empty?
+
+    matches.each_with_index do |match, i|
+      next if match.context.instantiated_type == owner
+
+      _, declared_return_type = overridden.find { |(base_match, _)| overrides?(match, base_match) } || next
+      declared_return_types = @declared_return_types ||= {} of Def => Type
+      declared_return_types.compare_by_identity if declared_return_types.empty?
+      declared_return_types[typed_defs[i]] = declared_return_type
+    end
+  end
+
+  # Both matches come from the same call, so they only differ in the argument types when
+  # these are restricted.
+  private def overrides?(match, base_match)
+    match.arg_types.zip?(base_match.arg_types) do |type, base_type|
+      return false if base_type && !type.implements?(base_type) && !base_type.implements?(type)
+    end
+    true
   end
 
   def raise_if_block_too_nested(block_nest)

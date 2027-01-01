@@ -534,4 +534,73 @@ describe Crystal::Repl::Interpreter do
       CRYSTAL
     end
   end
+
+  describe "override that doesn't return what the overridden method declares" do
+    it "raises if the value isn't of the declared type" do
+      interpret(<<-CRYSTAL, prelude: "prelude").should eq("203")
+        class Foo
+          def foo(x) : Int32
+            x
+          end
+        end
+
+        class Bar < Foo
+          def foo(x)
+            x > 0 ? x + 1 : nil
+          end
+        end
+
+        class Baz < Foo
+          def foo(x)
+            "a"
+          end
+        end
+
+        def call(foo : Foo, x)
+          foo.foo(x)
+        rescue TypeCastError
+          100
+        end
+
+        call(Foo.new.as(Foo), 1) + call(Bar.new.as(Foo), 1) + call(Bar.new.as(Foo), 0) + call(Baz.new.as(Foo), 1)
+        CRYSTAL
+    end
+
+    it "discards the value if the declared type is Nil" do
+      interpret(<<-CRYSTAL, prelude: "prelude").should eq("1")
+        class Foo
+          def foo : Nil
+          end
+        end
+
+        class Bar < Foo
+          def foo
+            1
+          end
+        end
+
+        Bar.new.as(Foo).foo.nil? ? 1 : 2
+        CRYSTAL
+    end
+
+    it "can break from the block" do
+      interpret(<<-CRYSTAL, prelude: "prelude").should eq("6")
+        class Foo
+          def foo(&) : Int32
+            yield
+          end
+        end
+
+        class Bar < Foo
+          def foo(&)
+            yield
+            "a"
+          end
+        end
+
+        x = Bar.new.as(Foo).foo { break "broken" }
+        x.is_a?(String) ? x.bytesize : 0
+        CRYSTAL
+    end
+  end
 end

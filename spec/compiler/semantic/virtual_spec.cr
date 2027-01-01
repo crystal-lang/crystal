@@ -658,4 +658,117 @@ describe "Semantic: virtual" do
       Bar.new.foo
       CRYSTAL
   end
+
+  describe "override that doesn't return what the overridden method declares" do
+    it "keeps the declared return type" do
+      assert_type(<<-CRYSTAL) { int32 }
+        class Foo
+          def foo : Int32
+            1
+          end
+        end
+
+        class Bar < Foo
+          def foo
+            "a"
+          end
+        end
+
+        Bar.new.as(Foo).foo
+        CRYSTAL
+    end
+
+    it "keeps the declared return type if the override declares another one" do
+      assert_type(<<-CRYSTAL) { int32 }
+        class Foo
+          def foo : Int32
+            1
+          end
+        end
+
+        class Bar < Foo
+          def foo : String
+            "a"
+          end
+        end
+
+        Bar.new.as(Foo).foo
+        CRYSTAL
+    end
+
+    it "keeps the declared return type if it's a type parameter" do
+      assert_type(<<-CRYSTAL) { int32 }
+        class Foo(T)
+          def initialize(@x : T)
+          end
+
+          def foo : T
+            @x
+          end
+        end
+
+        class Bar(T) < Foo(T)
+          def foo
+            "a"
+          end
+        end
+
+        Bar.new(1).as(Foo(Int32)).foo
+        CRYSTAL
+    end
+
+    it "keeps the declared return type if it's Nil" do
+      assert_type(<<-CRYSTAL) { nil_type }
+        class Foo
+          def foo : Nil
+          end
+        end
+
+        class Bar < Foo
+          def foo
+            "a"
+          end
+        end
+
+        Bar.new.as(Foo).foo
+        CRYSTAL
+    end
+
+    it "doesn't change the return type of the override" do
+      assert_type(<<-CRYSTAL) { string }
+        class Foo
+          def foo : Int32
+            1
+          end
+        end
+
+        class Bar < Foo
+          def foo
+            "a"
+          end
+        end
+
+        Bar.new.as(Foo).foo
+        Bar.new.foo
+        CRYSTAL
+    end
+
+    it "uses all the return types if the overridden method doesn't declare one" do
+      assert_type(<<-CRYSTAL) { union_of int32, string }
+        class Foo
+          def foo
+            1
+          end
+        end
+
+        class Bar < Foo
+          def foo
+            "a"
+          end
+        end
+
+        Bar.new.as(Foo).foo
+        CRYSTAL
+    end
+  end
 end
