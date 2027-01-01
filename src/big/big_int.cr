@@ -64,7 +64,7 @@ struct BigInt < Int
         big_i: begin
           negative = num < 0
           num = num.abs_unsigned
-          capacity = (num.bit_length - 1) // (sizeof(LibGMP::MpLimb) * 8) + 1
+          capacity = num.bit_length.ceildiv(sizeof(LibGMP::MpLimb) * 8)
 
           # This assumes GMP wasn't built with its experimental nails support:
           # https://gmplib.org/manual/Low_002dlevel-Functions
@@ -306,6 +306,12 @@ struct BigInt < Int
     unsafe_truncated_div(other)
   end
 
+  def ceildiv(other : Int) : BigInt
+    check_division_by_zero other
+
+    unsafe_ceiling_div(other)
+  end
+
   def unsafe_floored_div(other : BigInt) : BigInt
     BigInt.new { |mpz| LibGMP.fdiv_q(mpz, self, other) }
   end
@@ -334,6 +340,20 @@ struct BigInt < Int
     end
   end
 
+  def unsafe_ceiling_div(other : BigInt) : BigInt
+    BigInt.new { |mpz| LibGMP.cdiv_q(mpz, self, other) }
+  end
+
+  def unsafe_ceiling_div(other : Int) : BigInt
+    Int.primitive_ui_check(other) do |ui, neg_ui, big_i|
+      {
+        ui:     BigInt.new { |mpz| LibGMP.cdiv_q_ui(mpz, self, {{ ui }}) },
+        neg_ui: BigInt.new { |mpz| LibGMP.cdiv_q_ui(mpz, -self, {{ neg_ui }}) },
+        big_i:  unsafe_ceiling_div({{ big_i }}),
+      }
+    end
+  end
+
   def %(other : Int) : BigInt
     check_division_by_zero other
 
@@ -352,6 +372,12 @@ struct BigInt < Int
     unsafe_floored_divmod(number)
   end
 
+  def tdivmod(number : Int) : {BigInt, BigInt}
+    check_division_by_zero number
+
+    unsafe_truncated_divmod(number)
+  end
+
   def unsafe_floored_mod(other : BigInt) : BigInt
     BigInt.new { |mpz| LibGMP.fdiv_r(mpz, self, other) }
   end
@@ -360,7 +386,7 @@ struct BigInt < Int
     Int.primitive_ui_check(other) do |ui, neg_ui, big_i|
       {
         ui:     BigInt.new { |mpz| LibGMP.fdiv_r_ui(mpz, self, {{ ui }}) },
-        neg_ui: BigInt.new { |mpz| LibGMP.fdiv_r_ui(mpz, self, {{ neg_ui }}); LibGMP.neg(mpz, mpz) },
+        neg_ui: BigInt.new { |mpz| LibGMP.fdiv_r_ui(mpz, -self, {{ neg_ui }}); LibGMP.neg(mpz, mpz) },
         big_i:  unsafe_floored_mod({{ big_i }}),
       }
     end
@@ -933,8 +959,34 @@ struct Int
     self * other
   end
 
+  def //(other : BigInt) : Int
+    self.class.new(to_big_i // other)
+  end
+
   def %(other : BigInt) : BigInt
     to_big_i % other
+  end
+
+  def divmod(other : BigInt)
+    q, r = to_big_i.divmod(other)
+    {self.class.new(q), r}
+  end
+
+  def tdiv(other : BigInt) : Int
+    self.class.new(to_big_i.tdiv(other))
+  end
+
+  def remainder(other : BigInt) : BigInt
+    to_big_i.remainder(other)
+  end
+
+  def tdivmod(other : BigInt)
+    q, r = to_big_i.tdivmod(other)
+    {self.class.new(q), r}
+  end
+
+  def ceildiv(other : BigInt) : Int
+    self.class.new(to_big_i.ceildiv(other))
   end
 
   # Returns the greatest common divisor of `self` and *other*.

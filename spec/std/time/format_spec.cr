@@ -211,6 +211,14 @@ describe Time::Format do
     end
   end
 
+  it "parses century with two-digit year" do
+    parse_time("1945", "%C%y").year.should eq(1945)
+    parse_time("45 19", "%y %C").year.should eq(1945)
+    parse_time("2070", "%C%y").year.should eq(2070)
+    parse_time("0099", "%C%y").year.should eq(99)
+    parse_time("1969-07-20", "%C%y-%m-%d").should eq(Time.utc(1969, 7, 20))
+  end
+
   it "parses" do
     parse_time("2014", "%Y").year.should eq(2014)
     parse_time("19", "%C").year.should eq(1900)

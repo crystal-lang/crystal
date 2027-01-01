@@ -443,33 +443,40 @@ class Crystal::EventLoop::IoUring < Crystal::EventLoop
     # can race, but the other thread that enqueued a timer shall notice
     return if @timers.empty?
 
-    # dequeue ready timers (upto arbitrary limit)
-    timers = uninitialized Pointer(Event)[32]
-    count = 0
+    # Resolve timers under the lock so delete_timer cannot return while a
+    # dequeued event is still being accessed.
+    # Resolve a bounded number of timers so we don't process an unbounded
+    # number of timers while holding the lock.
+    fibers = uninitialized Fiber[32]
+    size = 0
+    dequeued = 0
 
     @mutex.synchronize do
       @timers.dequeue_ready do |event|
-        timers[count] = event
-        count += 1
-        break if count == timers.size
+        fiber = event.value.fiber
+
+        ready =
+          case event.value.type
+          in .timeout?
+            fiber.try_cancel?(event.value.cancelation_token)
+          in .sleep?
+            true
+          in .async?
+            raise RuntimeError.new("BUG: unexpected event in timers: #{event.value}")
+          end
+
+        if ready
+          event.value.timed_out = true
+          fibers[size] = fiber
+          size += 1
+        end
+
+        dequeued += 1
+        break if dequeued == fibers.size
       end
     end
 
-    # we can process the timers after releasing the timers' lock
-    timers.to_slice[0, count].each do |event|
-      fiber = event.value.fiber
-
-      case event.value.type
-      when .select_timeout?
-        next unless select_action = event.value.timeout_select_action
-        next unless select_action.time_expired?
-        event.value.wake_at = nil
-      when .sleep?
-        event.value.timed_out = true
-      else
-        raise RuntimeError.new("BUG: unexpected event in timers: #{event.value}")
-      end
-
+    fibers.to_slice[0, size].each do |fiber|
       yield fiber
     end
   end
@@ -578,8 +585,16 @@ class Crystal::EventLoop::IoUring < Crystal::EventLoop
     raise "BUG: #{event.fiber} called sleep but was manually resumed before the timer expired!"
   end
 
-  def create_timeout_event(fiber : Fiber) : FiberEvent
-    FiberEvent.new(:select_timeout, fiber)
+  def timeout(deadline : Time::Instant, token : Fiber::CancelationToken) : Bool
+    event = Event.new(:timeout, Fiber.current)
+    event.wake_at = deadline
+    event.cancelation_token = token
+    add_timer(pointerof(event))
+
+    Fiber.suspend
+
+    delete_timer(pointerof(event)) unless event.timed_out?
+    event.timed_out?
   end
 
   # file descriptor interface, see Crystal::EventLoop::FileDescriptor
@@ -784,12 +799,11 @@ class Crystal::EventLoop::IoUring < Crystal::EventLoop
     end
   end
 
-  # TODO: support socket.@write_timeout (?)
   def send_to(socket : ::Socket, slice : Bytes, address : ::Socket::Address) : Int32
     sockaddr = address.to_unsafe # OPTIMIZE: #to_unsafe allocates (not needed)
     addrlen = address.size
 
-    res = async(LibC::IORING_OP_SEND) do |sqe|
+    res = async(LibC::IORING_OP_SEND, socket.@write_timeout) do |sqe|
       sqe.value.fd = socket.fd
       sqe.value.addr = slice.to_unsafe.address.to_u64!
       sqe.value.len = slice.size.to_u64!
@@ -799,6 +813,8 @@ class Crystal::EventLoop::IoUring < Crystal::EventLoop
 
     if res == 0
       check_open(socket)
+    elsif res == -LibC::ECANCELED
+      raise IO::TimeoutError.new("Write timed out")
     elsif res < 0
       raise ::Socket::Error.from_os_error("Error sending datagram to #{address}", Errno.new(-res))
     end
@@ -806,7 +822,6 @@ class Crystal::EventLoop::IoUring < Crystal::EventLoop
     res
   end
 
-  # TODO: support socket.@read_timeout (?)
   def receive_from(socket : ::Socket, slice : Bytes) : {Int32, ::Socket::Address}
     sockaddr = LibC::SockaddrStorage.new
     sockaddr.ss_family = socket.family
@@ -816,13 +831,15 @@ class Crystal::EventLoop::IoUring < Crystal::EventLoop
     iovec = LibC::Iovec.new(iov_base: slice.to_unsafe, iov_len: slice.size)
     msghdr = LibC::Msghdr.new(msg_name: pointerof(sockaddr), msg_namelen: addrlen, msg_iov: pointerof(iovec), msg_iovlen: 1)
 
-    res = async(LibC::IORING_OP_RECVMSG) do |sqe|
+    res = async(LibC::IORING_OP_RECVMSG, socket.@read_timeout) do |sqe|
       sqe.value.fd = socket.fd
       sqe.value.addr = pointerof(msghdr).address.to_u64!
     end
 
     if res == 0
       check_open(socket)
+    elsif res == -LibC::ECANCELED
+      raise IO::TimeoutError.new("Read timed out")
     elsif res < 0
       raise IO::Error.from_os_error("recvfrom", Errno.new(-res), target: socket)
     end

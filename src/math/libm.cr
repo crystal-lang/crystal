@@ -41,6 +41,12 @@ lib LibM
   {% if flag?(:interpreted) %} @[Primitive(:interpreter_libm_exp2_f64)] {% end %}
   fun exp2_f64 = "llvm.exp2.f64"(value : Float64) : Float64
 
+  {% if flag?(:interpreted) %} @[Primitive(:interpreter_libm_fabs_f32)] {% end %}
+  fun fabs_f32 = "llvm.fabs.f32"(value : Float32) : Float32
+
+  {% if flag?(:interpreted) %} @[Primitive(:interpreter_libm_fabs_f64)] {% end %}
+  fun fabs_f64 = "llvm.fabs.f64"(value : Float64) : Float64
+
   {% if flag?(:interpreted) %} @[Primitive(:interpreter_libm_floor_f32)] {% end %}
   fun floor_f32 = "llvm.floor.f32"(value : Float32) : Float32
 
@@ -95,9 +101,6 @@ lib LibM
     fun powi_f32 = "llvm.powi.f32"(value : Float32, power : Int32) : Float32
 
     @[Primitive(:interpreter_libm_powi_f64)]
-    fun powi_f64 = "llvm.powi.f64"(value : Float64, power : Int32) : Float64
-  {% elsif compare_versions(Crystal::LLVM_VERSION, "13.0.0") < 0 %}
-    fun powi_f32 = "llvm.powi.f32"(value : Float32, power : Int32) : Float32
     fun powi_f64 = "llvm.powi.f64"(value : Float64, power : Int32) : Float64
   {% else %}
     fun powi_f32 = "llvm.powi.f32.i32"(value : Float32, power : Int32) : Float32

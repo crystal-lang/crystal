@@ -2201,7 +2201,9 @@ module Crystal::Macros
   # A generic instantiation, like `Foo(T)` or `Foo::Bar::Baz(T)`
   class Generic < ASTNode
     # Returns the path to the generic.
-    def name : Path
+    #
+    # *generic_args* has no effect. It exists for consistency with others
+    def name(*, generic_args : BoolLiteral = true) : Path
     end
 
     # Returns the arguments (the type variables) of this instantiation.

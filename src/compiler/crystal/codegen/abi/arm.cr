@@ -44,7 +44,7 @@ class Crystal::ABI::ARM < Crystal::ABI
       when 3, 4
         ArgType.direct(rty, context.int32)
       else
-        ArgType.indirect(rty, LLVM::Attribute::StructRet)
+        ArgType.indirect(rty, context.type_attribute(:struct_ret, rty))
       end
     end
   end
@@ -55,16 +55,16 @@ class Crystal::ABI::ARM < Crystal::ABI
         non_struct(aty, context)
       else
         if align(aty) <= 4
-          ArgType.direct(aty, context.int32.array(((size(aty) + 3) // 4).to_u64))
+          ArgType.direct(aty, context.int32.array(size(aty).ceildiv(4).to_u64))
         else
-          ArgType.direct(aty, context.int64.array(((size(aty) + 7) // 8).to_u64))
+          ArgType.direct(aty, context.int64.array(size(aty).ceildiv(8).to_u64))
         end
       end
     end
   end
 
   private def non_struct(type, context)
-    attr = type == context.int1 ? LLVM::Attribute::ZExt : nil
+    attr = type == context.int1 ? context.enum_attribute(:z_ext) : nil
     ArgType.direct(type, attr: attr)
   end
 end

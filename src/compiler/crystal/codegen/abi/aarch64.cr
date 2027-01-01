@@ -106,11 +106,11 @@ class Crystal::ABI::AArch64 < Crystal::ABI
                elsif size <= 8
                  context.int64
                else
-                 context.int64.array(((size + 7) // 8).to_u64)
+                 context.int64.array(size.ceildiv(8).to_u64)
                end
         ArgType.direct(rty, cast)
       else
-        ArgType.indirect(rty, LLVM::Attribute::StructRet)
+        ArgType.indirect(rty, context.type_attribute(:struct_ret, rty))
       end
     end
   end
@@ -135,7 +135,7 @@ class Crystal::ABI::AArch64 < Crystal::ABI
                elsif size <= 8
                  context.int64
                else
-                 context.int64.array(((size + 7) // 8).to_u64)
+                 context.int64.array(size.ceildiv(8).to_u64)
                end
         ArgType.direct(aty, cast)
       else
@@ -157,7 +157,7 @@ class Crystal::ABI::AArch64 < Crystal::ABI
   end
 
   private def non_struct(type, context)
-    attr = type == context.int1 ? LLVM::Attribute::ZExt : nil
+    attr = type == context.int1 ? context.enum_attribute(:z_ext) : nil
     ArgType.direct(type, attr: attr)
   end
 end

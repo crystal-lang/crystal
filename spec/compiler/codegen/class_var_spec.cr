@@ -559,7 +559,7 @@ describe "Codegen: class var" do
       end
       CRYSTAL
 
-    mod.to_s.should_not contain("x:init")
+    mod.functions["~Foo::x:init"]?.should be_nil
   end
 
   it "doesn't error if class var shares name with const (#7865)" do

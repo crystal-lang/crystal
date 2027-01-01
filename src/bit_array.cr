@@ -666,11 +666,11 @@ struct BitArray
   end
 
   private def bytesize
-    (@size.to_u32! + 7) // 8
+    @size.to_u32!.ceildiv(8)
   end
 
   private def malloc_size
-    (@size.to_u32! + 31) // 32
+    @size.to_u32!.ceildiv(32)
   end
 
   private def divmod32(num)

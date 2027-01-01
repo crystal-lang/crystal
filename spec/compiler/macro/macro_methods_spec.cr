@@ -3479,6 +3479,14 @@ module Crystal
         assert_macro %({{x.name}}), "Foo", {x: Generic.new("Foo".path, ["T".path] of ASTNode)}
       end
 
+      it "executes name with generic_args" do
+        %w(true false).each do |generic_args|
+          assert_macro %({{x.name(generic_args: #{generic_args})}}), "Foo", {x: Generic.new("Foo".path, ["T".path] of ASTNode)}
+        end
+
+        assert_macro_error %({{x.name(generic_args: 99)}}), "named argument 'generic_args' to Generic#name must be a BoolLiteral, not NumberLiteral", {x: Generic.new("Foo".path, ["T".path] of ASTNode)}
+      end
+
       it "executes type_vars" do
         assert_macro %({{x.type_vars}}), "[T, U]", {x: Generic.new("Foo".path, ["T".path, "U".path] of ASTNode)}
         assert_macro %({{x.type_vars}}), "[]", {x: Generic.new("Foo".path, [] of ASTNode)}

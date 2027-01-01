@@ -10,7 +10,8 @@
 #
 # This has no effect on yielding methods because they are already always inlined.
 #
-# May not be used together with `NoInline`.
+# Requires a concrete method or a `fun` with a body. Incompatible with
+# `NoInline`, `Naked`, `ReturnsTwice`, and `TargetFeature` annotations.
 #
 # NOTE: The Crystal book has a section about [Built-in Annotations: `AlwaysInline`](https://crystal-lang.org/reference/syntax_and_semantics/annotations/built_in_annotations.html#alwaysinline).
 annotation AlwaysInline

@@ -1,3 +1,5 @@
+{% skip_file if flag?(:wasip1) %}
+
 require "./spec_helper"
 require "socket"
 
@@ -20,7 +22,7 @@ describe UDPSocket, tags: "network" do
 
   # DragonFly no longer implement ipv6<>ipv4 mappings.
   # FreeBSD neither, but we can still set the IPV6_V6ONLY flag.
-  {% unless flag?(:dragonfly) %}
+  {% unless flag?(:dragonfly) || flag?(:wasi) %}
     it "supports IPv6 dual stack" do
       socket = UDPSocket.new(:inet6)
 
@@ -96,7 +98,55 @@ describe UDPSocket, tags: "network" do
       server.close
     end
 
-    if {{ flag?(:darwin) }}
+    it "times out waiting for datagrams and can receive afterwards" do
+      server = UDPSocket.new(family)
+      server.bind(address, 0)
+      server.read_timeout = 10.milliseconds
+      expect_raises(IO::TimeoutError) { server.receive }
+
+      client = UDPSocket.new(family)
+      client.send("ping", to: server.local_address)
+      server.receive[0].should eq("ping")
+    ensure
+      client.try &.close
+      server.try &.close
+    end
+
+    it "can wait again after sending to an unreachable peer" do
+      server = UDPSocket.new(family)
+      server.bind(address, 0)
+      server_address = server.local_address
+      server.close
+
+      client = UDPSocket.new(family)
+      client.connect(server_address)
+      client.read_timeout = 5.seconds
+
+      {% if flag?(:wasi) %}
+        # WASI waits synchronously for socket readiness, so send before receiving.
+        client.send("ping")
+      {% else %}
+        # Send once the receive is waiting for an event.
+        spawn { client.send("ping") }
+      {% end %}
+      error = expect_raises(IO::Error) { client.receive }
+      error.os_error.should_not be_nil
+
+      client.read_timeout = 20.milliseconds
+      expect_raises(IO::TimeoutError) { client.receive }
+
+      server = UDPSocket.new(family)
+      server.bind(server_address)
+
+      server.send("pong", to: client.local_address)
+      client.read_timeout = 5.seconds
+      client.receive.should eq({"pong", server_address})
+    ensure
+      client.try &.close
+      server.try &.close
+    end
+
+    if {{ flag?(:darwin) || flag?(:wasi) }}
       # Darwin is failing to join IPv6 multicast groups on older versions.
       # However this is known to work on macOS Mojave with Darwin 18.2.0.
       # Darwin also has a bug that prevents selecting the "default" interface.
@@ -208,7 +258,7 @@ describe UDPSocket, tags: "network" do
     end
   end
 
-  {% if flag?(:darwin) %}
+  {% if flag?(:darwin) || flag?(:wasi) %}
     # Fails since macOS Sequoia (version 15) with EHOSTUNREACH. The ability to
     # send UDP broadcasts might need extra requirements.
     pending "sends broadcast message"

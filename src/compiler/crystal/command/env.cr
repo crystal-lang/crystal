@@ -18,12 +18,14 @@ class Crystal::Command
     end
 
     vars = {
-      "CRYSTAL_CACHE_DIR"    => CacheDir.instance.dir,
-      "CRYSTAL_EXEC_PATH"    => Crystal::Config.exec_path || "",
-      "CRYSTAL_PATH"         => CrystalPath.default_path,
-      "CRYSTAL_VERSION"      => Config.version || "",
-      "CRYSTAL_LIBRARY_PATH" => CrystalLibraryPath.default_path,
-      "CRYSTAL_OPTS"         => ENV.fetch("CRYSTAL_OPTS", ""),
+      "CRYSTAL_CACHE_DIR"       => CacheDir.instance.dir,
+      "CRYSTAL_CACHE_KEEPALIVE" => CacheDir.default_keepalive_string,
+      "CRYSTAL_CACHE_ROTATE"    => CacheDir.default_rotate.to_s,
+      "CRYSTAL_EXEC_PATH"       => Crystal::Config.exec_path || "",
+      "CRYSTAL_PATH"            => CrystalPath.default_path,
+      "CRYSTAL_VERSION"         => Config.version || "",
+      "CRYSTAL_LIBRARY_PATH"    => CrystalLibraryPath.default_path,
+      "CRYSTAL_OPTS"            => ENV.fetch("CRYSTAL_OPTS", ""),
     }
 
     if var_names.empty?

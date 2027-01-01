@@ -54,12 +54,13 @@
     };
     shfmt = {
       enable = true;
+      excludes = ["^lib/"];
+      # This configuration should be in sync with `[[shell]]` in .editorconfig
       settings = {
         indent = 2;
         case-indent = true;
         simplify = false;
       };
-      excludes = ["^lib/"];
     };
     typos.enable = true;
     zizmor.enable = true;
