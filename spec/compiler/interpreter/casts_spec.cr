@@ -13,6 +13,27 @@ end
 
 describe Crystal::Repl::Interpreter do
   context "casts" do
+    it "preserves addresses in nilable pointer casts (#14491)" do
+      interpret(<<-CRYSTAL).should eq(1)
+        class Foo
+        end
+
+        foo = Foo.new
+        ptr = foo.as(Void*)
+        from_ref = foo.as?(Void*)
+        from_ptr = ptr.as?(UInt8*)
+        to_ref = ptr.as?(Foo)
+
+        if from_ref && from_ptr && to_ref &&
+           from_ref.address == ptr.address && from_ptr.address == ptr.address &&
+           to_ref.as(Void*).address == ptr.address
+          1
+        else
+          0
+        end
+        CRYSTAL
+    end
+
     it "casts from reference to pointer and back" do
       interpret(<<-CRYSTAL).should eq("hello")
         x = "hello"

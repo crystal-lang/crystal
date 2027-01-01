@@ -526,6 +526,14 @@ module Crystal
     property? upcast = false
     getter! non_nilable_type : Type
 
+    def pointer_cast?
+      obj_type = obj.type
+      to_type = to.type
+
+      (to_type.pointer? && (obj_type.pointer? || obj_type.reference_like?)) ||
+        (obj_type.pointer? && to_type.reference_like? && !to_type.nil_type?)
+    end
+
     def update(from = nil)
       to_type = to.type?
       return unless to_type

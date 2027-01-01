@@ -1637,6 +1637,12 @@ module Crystal
 
       resulting_type = node.type
 
+      if node.pointer_cast?
+        value = obj_type.nil_type? ? llvm_context.pointer.null : last_value
+        @last = upcast value, resulting_type, node.non_nilable_type
+        return false
+      end
+
       filtered_type = obj_type.filter_by(to_type)
 
       unless filtered_type
