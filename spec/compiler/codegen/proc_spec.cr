@@ -202,6 +202,19 @@ describe "Code gen: proc" do
       CRYSTAL
   end
 
+  it "allows proc pointer with args where self is a generic class instance" do
+    run(<<-CRYSTAL, Int32).should eq(16)
+      class Foo(T)
+        def self.foo(x)
+          x &+ {{ T.name.stringify.size }}
+        end
+      end
+
+      f = ->Foo(String).foo(Int32)
+      f.call(10)
+      CRYSTAL
+  end
+
   it "codegens proc literal hard type inference (1)" do
     run(<<-CRYSTAL).to_i.should eq(1)
       class Foo
@@ -1240,6 +1253,35 @@ describe "Code gen: proc" do
       end
 
       Foo.new(->Moo.test(Bar))
+      CRYSTAL
+  end
+
+  it "doesn't crash when taking a proc pointer that multidispatches on a generic module instance" do
+    run(<<-CRYSTAL)
+      class Foo
+        def initialize(@proc : Proc(Bar, Nil))
+        end
+      end
+
+      module Bar
+      end
+
+      class Baz
+        include Bar
+      end
+
+      module Moo(T)
+        def self.test(bar : Bar)
+          if bar.is_a? Baz
+            test bar
+          end
+        end
+
+        def self.test(baz : Baz)
+        end
+      end
+
+      Foo.new(->Moo(Int32).test(Bar))
       CRYSTAL
   end
 end

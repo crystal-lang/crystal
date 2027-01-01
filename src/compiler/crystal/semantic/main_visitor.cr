@@ -1262,77 +1262,59 @@ module Crystal
         end)
       end
 
-      # If it's something like `->foo.bar` we turn it into a closure
-      # where `foo` is assigned to a temporary variable.
-      # If it's something like `->foo` then we also turn it into a closure
-      # because it could be doing a mutlidispatch and that's not supported in ProcPointer.
-      if !obj || obj.is_a?(Var) || obj.is_a?(InstanceVar) || obj.is_a?(ClassVar)
-        expand(node)
-        return false
-      end
-
-      # If it's something like `->Foo.bar` and `Foo` is not a lib type,
-      # it could also be producing a multidispatch so we rewrite that too
+      # If it's something like `->foo`, `->foo.bar`, or `->Foo.bar`, we assume
+      # that multidispatch can occur and rewrite it into a proc literal, which
+      # in turn may form a closure.
       # (lib types can never produce a mutlidispatch and in that case we can
       # actually generate a function pointer that points right into the C fun).
-      if obj.is_a?(Path) && !obj.type.is_a?(LibType)
+      unless obj && obj.type.is_a?(LibType)
         expand(node)
         return false
       end
 
-      # Check if it's ->LibFoo.foo, so we deduce the type from that method
-      if obj.type.is_a?(LibType)
-        matching_fun = obj.type.lookup_first_def(node.name, false).as(External?)
-        node.raise "undefined fun '#{node.name}' for #{obj.type}" unless matching_fun
+      matching_fun = obj.type.lookup_first_def(node.name, false).as(External?)
+      node.raise "undefined fun '#{node.name}' for #{obj.type}" unless matching_fun
 
-        if !node.has_any_args?
-          call.args = matching_fun.args.map_with_index do |arg, i|
-            Var.new("arg#{i}", arg.type).as(ASTNode)
-          end
-        else
-          # Variadic funs are always expanded according to input types, due to
-          # different ABIs.
-          if matching_fun.varargs?
+      if !node.has_any_args?
+        call.args = matching_fun.args.map_with_index do |arg, i|
+          Var.new("arg#{i}", arg.type).as(ASTNode)
+        end
+      else
+        # Variadic funs are always expanded according to input types, due to
+        # different ABIs.
+        if matching_fun.varargs?
+          expand(node)
+          return false
+        end
+
+        # If it's something like `->LibFoo.foo(Bar)`, check that the supplied
+        # parameter types are compatible with the C fun.
+        # This is partially based on `Call#check_fun_arg_type_matches`
+        unless node.args.size == matching_fun.args.size
+          call.wrong_number_of_arguments "'#{call.full_name(obj.type)}'", node.args.size, matching_fun.args.size
+        end
+
+        node.args.each_with_index do |node_arg, i|
+          node_arg.accept self
+          node_arg.type = node_arg_type = node_arg.type.instance_type
+          fun_arg_type = matching_fun.args[i].type
+          unless node_arg_type.compatible_with?(fun_arg_type) || node_arg_type.implicitly_converted_in_c_to?(fun_arg_type)
+            # Incompatible parameter type found; expand the pointer just
+            # like for non-lib types. This works for non-extern types as
+            # well; `->LibC.free(Bytes)` will compile, and
+            # `->LibC.getenv(Array(Int32))` will emit the same compiler
+            # error as a direct fun call.
             expand(node)
             return false
           end
-
-          # If it's something like `->LibFoo.foo(Bar)`, check that the supplied
-          # parameter types are compatible with the C fun.
-          # This is partially based on `Call#check_fun_arg_type_matches`
-          unless node.args.size == matching_fun.args.size
-            call.wrong_number_of_arguments "'#{call.full_name(obj.type)}'", node.args.size, matching_fun.args.size
-          end
-
-          node.args.each_with_index do |node_arg, i|
-            node_arg.accept self
-            node_arg.type = node_arg_type = node_arg.type.instance_type
-            fun_arg_type = matching_fun.args[i].type
-            unless node_arg_type.compatible_with?(fun_arg_type) || node_arg_type.implicitly_converted_in_c_to?(fun_arg_type)
-              # Incompatible parameter type found; expand the pointer just
-              # like for non-lib types. This works for non-extern types as
-              # well; `->LibC.free(Bytes)` will compile, and
-              # `->LibC.getenv(Array(Int32))` will emit the same compiler
-              # error as a direct fun call.
-              expand(node)
-              return false
-            end
-          end
-
-          # If all parameter types are compatible, no proc literal is formed.
-          # This implies `->LibC.free` and `->LibC.free(Void*)` have exactly the
-          # same function pointer. So does `->LibC.free(UInt8*)`, although the
-          # proc type will be different here.
-          call.args = node.args.map_with_index do |arg, i|
-            Var.new("arg#{i}", arg.type).as(ASTNode)
-          end
         end
-      else
+
+        # If all parameter types are compatible, no proc literal is formed.
+        # This implies `->LibC.free` and `->LibC.free(Void*)` have exactly the
+        # same function pointer. So does `->LibC.free(UInt8*)`, although the
+        # proc type will be different here.
         call.args = node.args.map_with_index do |arg, i|
-          arg.accept self
-          arg_type = arg.type
-          MainVisitor.check_type_allowed_as_proc_argument(node, arg_type)
-          Var.new("arg#{i}", arg_type.virtual_type).as(ASTNode)
+          Var.new("arg#{i}", arg.type).as(ASTNode)
         end
       end
 
