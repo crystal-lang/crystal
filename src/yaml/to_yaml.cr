@@ -262,6 +262,12 @@ module Time::EpochMillisConverter
   end
 end
 
+module Time::EpochNanosConverter
+  def self.to_yaml(value : Time, yaml : YAML::Nodes::Builder) : Nil
+    yaml.scalar value.to_unix_ns
+  end
+end
+
 # Converter to be used with `YAML::Serializable`
 # to serialize the elements of an `Array(T)` with the custom converter.
 #
