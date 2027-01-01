@@ -164,9 +164,9 @@ class Crystal::Program
         host_compiler.prelude = compiler.prelude
       end
 
-      # Although release takes longer, once the bc is cached in .crystal
-      # the subsequent times will make program execution faster.
-      host_compiler.release!
+      # Use a low optimization level to balance compile time and runtime performance
+      # without implicitly enabling the `release` compile-time flag.
+      host_compiler.optimization_mode = Compiler::OptimizationMode::O1
 
       # Don't cleanup old directories after compiling: it might happen
       # that in doing so we remove the directory associated with the current
