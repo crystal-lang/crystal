@@ -205,7 +205,9 @@ describe JSON::PullParser do
       {"int", "3"},
       {"float", "3.5"},
       {"string", %("hello")},
+      {"string with lone surrogate", %q("a\uD800b")},
       {"array", %([10, 20, [30], [40]])},
+      {"array with lone surrogates", %q(["\uD800", "\uDC00", "\uD800\n"])},
       {"object", %({"foo": [1, 2], "bar": {"baz": [3]}})},
     ].each do |(desc, obj)|
       it "skips #{desc}" do
