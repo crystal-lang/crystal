@@ -1348,9 +1348,26 @@ module Crystal
     it_parses "def self.[]?; end", Def.new("[]?", receiver: "self".var)
     it_parses "def#<loc:push>foo(a)\nend", Def.new("foo", ["a".arg])
     it_parses "def#<loc:push>self.foo; end", Def.new("foo", receiver: "self".var)
-    it_parses "def/(x); end", Def.new("/", ["x".arg])
+    it_parses "def#<loc:push>/(x); end", Def.new("/", ["x".arg])
+    it_parses "macro#<loc:push>foo;end", Macro.new("foo", [] of Arg, Expressions.new)
+    it_parses "def\tfoo; end", Def.new("foo")
+    it_parses "def\nfoo; end", Def.new("foo")
+    it_parses "def\\\nfoo; end", Def.new("foo")
+    it_parses "def# comment\nfoo; end", Def.new("foo")
+    it_parses "macro\nfoo;end", Macro.new("foo", [] of Arg, Expressions.new)
+    it_parses "macro# comment\nfoo;end", Macro.new("foo", [] of Arg, Expressions.new)
 
     assert_syntax_error "def#<loc:push>foo bar(a)\nend", "parentheses are mandatory for def parameters"
+
+    {"/", "//", "+", "-", "*", "**", "%", "<", "<=>", "==", "~", "`", "[]", "&+"}.each do |op|
+      assert_syntax_error "def#{op}(x); end", "expecting space after 'def'"
+      assert_syntax_error "abstract def#{op}(x)", "expecting space after 'def'"
+      assert_syntax_error "macro#{op}(x); end", "expecting space after 'macro'"
+    end
+    assert_syntax_error "private def+(x); end", "expecting space after 'def'"
+    assert_syntax_error "def\\+(x); end", "unknown token: '+'"
+    assert_syntax_error "def\\nfoo; end", "unknown token: 'n'"
+    assert_syntax_error "macro\\+(x); end", "unknown token: '+'"
 
     it_parses "Int[8]", Call.new("Int".path, "[]", 8.int32)
     it_parses "Int[8, 4]", Call.new("Int".path, "[]", 8.int32, 4.int32)
