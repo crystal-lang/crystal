@@ -1,7 +1,7 @@
 require "./spec_helper"
 
 describe VaList do
-  pending_interpreter "works with C code", tags: %w[slow] do
+  pending_interpreted "works with C code", tags: %w[slow] do
     compile_and_run_source_with_c(
       %(
           #include <stdarg.h>
