@@ -119,7 +119,7 @@ lib LibM
   {% if flag?(:interpreted) %} @[Primitive(:interpreter_libm_round_f64)] {% end %}
   fun round_f64 = "llvm.round.f64"(value : Float64) : Float64
 
-  {% if flag?(:linux) %}
+  {% if flag?(:linux) && !flag?(:musl) %}
     {% if flag?(:interpreted) %} @[Primitive(:interpreter_libm_roundeven_f32)] {% end %}
     fun roundeven_f32 = "llvm.roundeven.f32"(value : Float32) : Float32
 
