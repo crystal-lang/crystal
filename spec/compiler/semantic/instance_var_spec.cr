@@ -2937,6 +2937,57 @@ describe "Semantic: instance var" do
       CRYSTAL
   end
 
+  it "reports an undefined type in a nilable instance variable argument (#8470)" do
+    assert_error <<-CRYSTAL, "undefined constant Bar"
+      class Foo
+        def initialize(@x : Bar? = nil)
+        end
+      end
+
+      Foo.new
+      CRYSTAL
+  end
+
+  it "reports an undefined path in a union before blaming the nil default" do
+    assert_error <<-CRYSTAL, "undefined constant Missing::Bar"
+      class Foo(T)
+        def initialize(@x : T | Missing::Bar? = nil)
+        end
+      end
+
+      Foo(Int32).new
+      CRYSTAL
+  end
+
+  it "keeps the type inferred from another overload" do
+    assert_type(<<-CRYSTAL) { nilable int32 }
+      class Foo
+        def initialize(@x : Missing? = nil)
+        end
+
+        def initialize(@x : Int32)
+        end
+
+        def x
+          @x
+        end
+      end
+
+      Foo.new(5).x
+      CRYSTAL
+  end
+
+  it "doesn't report a free variable as an undefined constant" do
+    assert_error <<-CRYSTAL, "instance variable @x of Foo was inferred to be Nil"
+      class Foo
+        def initialize(@x : T? = nil) forall T
+        end
+      end
+
+      Foo.new
+      CRYSTAL
+  end
+
   it "says can't infer type if only nil was assigned" do
     assert_error <<-CRYSTAL, "instance variable @x of Foo was inferred to be Nil, but Nil alone provides no information"
       class Foo

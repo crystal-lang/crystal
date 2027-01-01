@@ -357,7 +357,15 @@ module Crystal
       type = guess_type(value)
       if type
         owner_vars = @guessed_instance_vars[owner] ||= {} of String => InstanceVarTypeInfo
-        add_instance_var_type_info(owner_vars, target.name, type, target)
+        info = add_instance_var_type_info(owner_vars, target.name, type, target)
+
+        # A nil default can hide a failed restriction lookup. Another assignment
+        # may still give us a usable type, so defer the diagnostic.
+        if type.nil_type? && value.is_a?(Var) && (init = @initialize_info) && !init.def.free_vars
+          if (arg = args_hash[value.name]?) && arg.default_value.is_a?(NilLiteral)
+            info.nil_default_restriction ||= arg.restriction
+          end
+        end
       end
       type
     end
