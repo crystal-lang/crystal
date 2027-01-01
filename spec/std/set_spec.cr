@@ -290,6 +290,43 @@ describe "Set" do
     Set{1, 2, 3}.to_a { |x| x + 1 }.should eq([2, 3, 4])
   end
 
+  describe "#join" do
+    it "joins strings" do
+      Set(String).new.join(", ").should eq("")
+      Set{"foo"}.join(", ").should eq("foo")
+
+      set = Set{"foo", "bár", "baz"}
+      set.join.should eq("foobárbaz")
+      set.join(", ").should eq("foo, bár, baz")
+      set.join(", ").size.should eq(13)
+      set.join('-').should eq("foo-bár-baz")
+      set.join(1).should eq("foo1bár1baz")
+      set.join(:sym).should eq("foosymbársymbaz")
+    end
+
+    it "joins non-strings" do
+      Set{1, 2, 3}.join(", ").should eq("1, 2, 3")
+      Set{1, "foo", 'x'}.join(", ").should eq("1, foo, x")
+    end
+
+    it "joins when T has String" do
+      Set(String | Int32).new.join(", ").should eq("")
+      Set(String | Int32){"foo", "bár"}.join(", ").should eq("foo, bár")
+      Set(String | Int32){"foo", 1}.join(", ").should eq("foo, 1")
+      Set(String | Int32){1, "foo"}.join('-').should eq("1-foo")
+      Set(String?){"foo", nil, "bar"}.join(", ").should eq("foo, , bar")
+    end
+
+    it "with block" do
+      Set{"foo", "bar"}.join(", ", &.upcase).should eq("FOO, BAR")
+    end
+
+    it "with IO" do
+      String.build { |io| Set{"foo", "bar"}.join(io) }.should eq("foobar")
+      String.build { |io| Set{"foo", "bar"}.join(io, ", ") }.should eq("foo, bar")
+    end
+  end
+
   it "does to_s" do
     Set{1, 2, 3}.to_s.should eq("Set{1, 2, 3}")
     Set{"foo"}.to_s.should eq(%(Set{"foo"}))

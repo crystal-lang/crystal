@@ -638,10 +638,10 @@ module Indexable(T)
     return "" if empty?
 
     {% if T == String %}
-      join_strings(separator)
+      Indexable.join_strings(self, separator)
     {% elsif String < T %}
       if all?(String)
-        join_strings(separator)
+        Indexable.join_strings(self, separator)
       else
         super(separator)
       end
@@ -650,20 +650,26 @@ module Indexable(T)
     {% end %}
   end
 
-  private def join_strings(separator)
+  # :nodoc:
+  #
+  # Joins the elements of *collection*, which must not be empty, must contain
+  # only strings, and must have a fixed size. It is iterated twice (to compute
+  # the bytesize, then to copy the elements), and both iterations must yield the
+  # same elements.
+  def self.join_strings(collection, separator) : String
     separator = separator.to_s
 
     # The total bytesize of the string to return is:
     length =
-      ((self.size - 1) * separator.bytesize) + # the bytesize of all separators
-        self.sum(&.to_s.bytesize)              # the bytesize of all the elements
+      ((collection.size - 1) * separator.bytesize) + # the bytesize of all separators
+        collection.sum(&.to_s.bytesize)              # the bytesize of all the elements
 
     String.new(length) do |buffer|
       # Also compute the UTF-8 size if we can
       size = 0
       size_known = true
 
-      each_with_index do |elem, i|
+      collection.each_with_index do |elem, i|
         # elem is guaranteed to be a String, but the compiler doesn't know this
         # if we enter via the all?(String) branch.
         elem = elem.to_s
@@ -687,7 +693,7 @@ module Indexable(T)
       end
 
       # Add size of all separators
-      size += (self.size - 1) * separator.size if size_known
+      size += (collection.size - 1) * separator.size if size_known
 
       {length, size_known ? size : 0}
     end
