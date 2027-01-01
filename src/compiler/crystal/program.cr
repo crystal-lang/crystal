@@ -769,5 +769,29 @@ module Crystal
     def to_s(io : IO) : Nil
       io << "<Program>"
     end
+
+    # Pending subclass observer notifications, drained iteratively so re-entrant
+    # subclass additions (such as lazy metaclass creation during virtual lookup)
+    # cannot overflow the call stack.
+    @subclass_notification_queue : Hash(SubclassObserver, Nil)?
+    @notifying_subclass_observers = false
+
+    def notify_subclass_observers(observers : Array(SubclassObserver))
+      queue = @subclass_notification_queue ||= ({} of SubclassObserver => Nil).compare_by_identity
+      observers.each do |observer|
+        queue[observer] = nil
+      end
+      return if @notifying_subclass_observers
+
+      @notifying_subclass_observers = true
+      begin
+        while observer = queue.first_key?
+          queue.delete(observer)
+          observer.on_new_subclass
+        end
+      ensure
+        @notifying_subclass_observers = false
+      end
+    end
   end
 end

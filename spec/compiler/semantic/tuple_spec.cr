@@ -487,6 +487,45 @@ describe "Semantic: tuples" do
       CRYSTAL
   end
 
+  it "uses virtual element types if tuple is a generic type argument" do
+    assert_type(<<-CRYSTAL) { generic_class "Gen", tuple_of([types["Foo"].virtual_type!, int32]) }
+      class Foo
+      end
+
+      class Bar < Foo
+      end
+
+      class Gen(T)
+      end
+
+      def foo : Gen({Foo, Int32})
+        Gen(typeof({Foo.new, 1})).new
+      end
+
+      foo
+      CRYSTAL
+  end
+
+  it "uses virtual element types if tuple is a generic type argument, nested generics" do
+    assert_type(<<-CRYSTAL) { int32 }
+      class Foo(T)
+      end
+
+      class Bar(T) < Foo(T)
+      end
+
+      class Gen(T)
+      end
+
+      def foo : Gen({ {Foo(Int32), Int32}, Int32 })
+        Gen(typeof({ {Foo(Int32).new, 1}, 1 })).new
+      end
+
+      foo
+      1
+      CRYSTAL
+  end
+
   it "can iterate T" do
     assert_type(<<-CRYSTAL) { tuple_of([int32.metaclass, string.metaclass]) }
       struct Tuple
@@ -593,6 +632,109 @@ describe "Semantic: tuples" do
       pending do
         {untyped(untyped)}
       end
+      CRYSTAL
+  end
+
+  it "has the same type for a splat parameter as for a written tuple, if an element has subclasses" do
+    assert_no_errors <<-CRYSTAL
+      class Foo
+      end
+
+      class Bar < Foo
+      end
+
+      class Gen(T)
+        def initialize(@x : T)
+        end
+      end
+
+      def foo(*args) : Gen({Foo, Int32})
+        Gen.new(args)
+      end
+
+      foo(Foo.new, 1)
+      CRYSTAL
+  end
+
+  it "has the same type for a variadic type parameter, if an argument has subclasses" do
+    assert_no_errors <<-CRYSTAL
+      class Foo
+      end
+
+      class Bar < Foo
+      end
+
+      class Gen(*T)
+        def initialize(*x : *T)
+        end
+      end
+
+      def foo : Gen(Foo, Int32)
+        Gen.new(Foo.new, 1)
+      end
+
+      foo
+      CRYSTAL
+  end
+
+  it "has the same type for the return type of a proc, if an element has subclasses" do
+    assert_no_errors <<-CRYSTAL
+      class Foo
+      end
+
+      class Bar < Foo
+      end
+
+      def foo : Proc({Foo, Int32})
+        ->{ {Foo.new, 1} }
+      end
+
+      foo
+      CRYSTAL
+  end
+
+  it "uses virtual element types for a tuple of classes in a generic type argument" do
+    assert_type(<<-CRYSTAL) { generic_class "Gen", tuple_of([types["Foo"].virtual_type!.metaclass, int32]) }
+      class Foo
+      end
+
+      class Bar < Foo
+      end
+
+      class Gen(T)
+      end
+
+      def foo : Gen({Foo.class, Int32})
+        Gen(typeof({Foo, 1})).new
+      end
+
+      foo
+      CRYSTAL
+  end
+
+  it "uses virtual type for a class with subclasses" do
+    assert_error <<-CRYSTAL, "wrong number of arguments for 'Bar#initialize'"
+      class Foo
+      end
+
+      class Bar < Foo
+        def initialize(x)
+        end
+      end
+
+      {Foo, 1}[0].new
+      CRYSTAL
+  end
+
+  it "returns virtual type when instantiating a class with subclasses from a tuple" do
+    assert_type(<<-CRYSTAL) { types["Foo"].virtual_type! }
+      class Foo
+      end
+
+      class Bar < Foo
+      end
+
+      {Foo, 1}[0].new
       CRYSTAL
   end
 end

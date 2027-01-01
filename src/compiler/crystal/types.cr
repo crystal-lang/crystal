@@ -1124,7 +1124,9 @@ module Crystal
     end
 
     def notify_subclass_added
-      @subclass_observers.try &.dup.each &.on_new_subclass
+      if observers = @subclass_observers
+        program.notify_subclass_observers(observers)
+      end
     end
   end
 
@@ -2489,6 +2491,10 @@ module Crystal
     @struct = true
 
     def instantiate(type_vars)
+      type_vars = type_vars.map do |type_var|
+        type_var.is_a?(Type) ? type_var.virtual_type.as(TypeVar) : type_var.as(TypeVar)
+      end
+
       if (instance = generic_types[type_vars]?)
         return instance
       end
@@ -2624,6 +2630,7 @@ module Crystal
     end
 
     def instantiate_named_args(entries : Array(NamedArgumentType))
+      entries = entries.map { |entry| NamedArgumentType.new(entry.name, entry.type.virtual_type, entry.loc) }
       @instantiations[entries] ||= NamedTupleInstanceType.new(program, entries)
     end
 

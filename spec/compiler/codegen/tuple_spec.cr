@@ -557,6 +557,67 @@ describe "Code gen: tuple" do
       bar(nil)
       CRYSTAL
   end
+
+  it "dispatches on elements of tuples in an inferred array of a subclassed type" do
+    run(<<-CRYSTAL).to_i.should eq(21)
+      require "prelude"
+
+      class Foo
+        def foo
+          1
+        end
+      end
+
+      class Bar < Foo
+        def foo
+          20
+        end
+      end
+
+      def foo : Array({Foo, Int32})
+        [1].map { |x| {Foo.new, x} }
+      end
+
+      foos = foo
+      foos << {Bar.new, 2}
+      foos.sum(&.[0].foo)
+      CRYSTAL
+  end
+
+  it "casts nilable tuple whose element has subclasses" do
+    run(<<-CRYSTAL).to_i.should eq(1)
+      require "prelude"
+
+      class Foo
+        def value
+          1
+        end
+      end
+
+      class Bar < Foo
+        def value
+          2
+        end
+      end
+
+      tuple = true ? {Foo.new, 1} : nil
+      tuple.as({Foo, Int32})[0].value
+      CRYSTAL
+  end
+
+  it "reads nilable tuple whose element has subclasses through pointerof" do
+    run(<<-CRYSTAL).to_i.should eq(7)
+      class Foo
+      end
+
+      class Bar < Foo
+      end
+
+      tuple = true ? {Foo.new, 7} : nil
+      value = pointerof(tuple).value
+      value ? value[1] : 0
+      CRYSTAL
+  end
 end
 
 private def range_new

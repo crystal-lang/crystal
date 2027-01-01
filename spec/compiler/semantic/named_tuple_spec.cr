@@ -327,6 +327,25 @@ describe "Semantic: named tuples" do
       CRYSTAL
   end
 
+  it "uses virtual element types if named tuple is a generic type argument" do
+    assert_type(<<-CRYSTAL) { generic_class "Gen", named_tuple_of({"a": types["Foo"].virtual_type!, "b": int32}) }
+      class Foo
+      end
+
+      class Bar < Foo
+      end
+
+      class Gen(T)
+      end
+
+      def foo : Gen({a: Foo, b: Int32})
+        Gen(typeof({a: Foo.new, b: 1})).new
+      end
+
+      foo
+      CRYSTAL
+  end
+
   it "doesn't unify named tuple metaclasses (#5384)" do
     assert_type(<<-CRYSTAL
       NamedTuple(a: Int32) || NamedTuple(a: String)
