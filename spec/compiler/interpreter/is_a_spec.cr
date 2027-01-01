@@ -96,26 +96,30 @@ describe Crystal::Repl::Interpreter do
     end
 
     it "does is_a? from NilableReferenceUnionType with nil to NilableType" do
-      interpret(<<-CRYSTAL).should eq(10)
+      interpret(<<-CRYSTAL).should be_true
         class Foo
         end
 
         a = 1 == 2 ? "hello" : (1 == 2 ? Foo.new : nil)
-        if a.is_a?(Foo?)
-          10
-        else
-          20
-        end
+        a.is_a?(Foo?)
         CRYSTAL
     end
 
     it "casts from NilableReferenceUnionType with nil to NilableType" do
-      interpret(<<-CRYSTAL, prelude: "prelude").should eq("10")
+      interpret(<<-CRYSTAL).should be_true
         class Foo
         end
 
+        @[Primitive(:interpreter_raise_without_backtrace)]
+        def raise(exception : Exception) : NoReturn
+        end
+
+        def __crystal_raise_cast_failed(obj, type_name : String, location : String) : NoReturn
+          raise Exception.new
+        end
+
         a = 1 == 2 ? "hello" : (1 == 2 ? Foo.new : nil)
-        a.as(Foo?) ? 20 : 10
+        a.as(Foo?).is_a?(Nil)
         CRYSTAL
     end
 

@@ -1411,7 +1411,7 @@ require "./repl"
         push:       true,
         code:       begin
           if pointer.null?
-            # A null pointer is nil
+            # A null reference means nil
             type_from_type_id(filter_type_id).nilable?
           else
             type_id = pointer.as(Int32*).value
