@@ -142,6 +142,14 @@ class HTTP::Server
       @output.close
     end
 
+    # Aborts the response after a failure, once its headers were sent, by
+    # closing the underlying connection. Output that is still buffered is
+    # discarded, and a chunked body ends without its last-chunk, so the
+    # client sees an incomplete message (RFC 9112, Section 8).
+    protected def abort : Nil
+      @io.close
+    end
+
     # Returns `true` if this response has been closed.
     def closed? : Bool
       @output.closed?
@@ -312,11 +320,15 @@ class HTTP::Server
 
         ensure_headers_written
 
-        super
+        if @io.closed?
+          unbuffered_close
+        else
+          super
 
-        if @chunked
-          @io << "0\r\n\r\n"
-          @io.flush
+          if @chunked
+            @io << "0\r\n\r\n"
+            @io.flush
+          end
         end
       end
 

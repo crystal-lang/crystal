@@ -447,7 +447,7 @@ describe HTTP::Server::RequestProcessor do
     logs.entry.context[:foo].should eq "bar"
   end
 
-  it "doesn't respond with error when headers were already sent" do
+  it "doesn't respond with error and omits the last chunk when headers were already sent" do
     processor = HTTP::Server::RequestProcessor.new do |context|
       context.response.content_type = "text/plain"
       context.response.print "Hello world"
@@ -458,9 +458,16 @@ describe HTTP::Server::RequestProcessor do
     output = IO::Memory.new
     processor.process(input, output)
 
-    client_response = HTTP::Client::Response.from_io(output.rewind)
-    client_response.status_code.should eq(200)
-    client_response.body.should eq("Hello world")
+    output.to_s.should eq(requestize(<<-HTTP))
+      HTTP/1.1 200 OK
+      Connection: keep-alive
+      Content-Type: text/plain
+      Transfer-Encoding: chunked
+
+      b
+      Hello world
+
+      HTTP
   end
 
   it "flushes output buffer when an error happens and some content was already sent" do
@@ -475,9 +482,81 @@ describe HTTP::Server::RequestProcessor do
     output = IO::Memory.new
     processor.process(input, output)
 
-    client_response = HTTP::Client::Response.from_io(output.rewind)
-    client_response.status_code.should eq(200)
-    client_response.body.should eq("Hello world")
+    output.to_s.should end_with("\r\n\r\n6\r\nHello \r\n")
+  end
+
+  it "closes the connection when an error happens after headers were sent" do
+    processor = HTTP::Server::RequestProcessor.new do |context|
+      context.response.print "Hello"
+      context.response.flush
+      raise "OH NO"
+    end
+    input = IO::Memory.new("GET / HTTP/1.1\r\n\r\nGET / HTTP/1.1\r\n\r\n")
+    output = IO::Memory.new
+    processor.process(input, output)
+
+    output.to_s.scan("HTTP/1.1 200 OK").size.should eq(1)
+  end
+
+  it "omits the last chunk and closes the connection when ErrorHandler rescues an error after headers were sent" do
+    handler = HTTP::ErrorHandler.new
+    handler.next = ->(context : HTTP::Server::Context) do
+      context.response.print "Hello"
+      context.response.flush
+      raise "OH NO"
+    end
+    processor = HTTP::Server::RequestProcessor.new(handler)
+    input = IO::Memory.new("GET / HTTP/1.1\r\n\r\nGET / HTTP/1.1\r\n\r\n")
+    output = IO::Memory.new
+    Log.capture("http.server") do
+      processor.process(input, output)
+    end
+
+    output.to_s.should eq(requestize(<<-HTTP))
+      HTTP/1.1 200 OK
+      Connection: keep-alive
+      Transfer-Encoding: chunked
+
+      5
+      Hello
+
+      HTTP
+  end
+
+  it "omits the last chunk of a compressed response when an error happens after headers were sent" do
+    handler = HTTP::CompressHandler.new
+    handler.next = ->(context : HTTP::Server::Context) do
+      context.response.print "Hello"
+      context.response.flush
+      raise "OH NO"
+    end
+    processor = HTTP::Server::RequestProcessor.new(handler)
+    input = IO::Memory.new("GET / HTTP/1.1\r\nAccept-Encoding: gzip\r\n\r\n")
+    output = IO::Memory.new
+    processor.process(input, output)
+
+    output.to_s.should contain("Content-Encoding: gzip")
+    output.to_s.should_not end_with("0\r\n\r\n")
+  end
+
+  it "closes the connection with an incomplete Content-Length body when an error happens after headers were sent" do
+    processor = HTTP::Server::RequestProcessor.new do |context|
+      context.response.content_length = 11
+      context.response.print "Hello"
+      context.response.flush
+      raise "OH NO"
+    end
+    input = IO::Memory.new("GET / HTTP/1.1\r\n\r\nGET / HTTP/1.1\r\n\r\n")
+    output = IO::Memory.new
+    processor.process(input, output)
+
+    output.to_s.should eq(requestize(<<-HTTP))
+      HTTP/1.1 200 OK
+      Connection: keep-alive
+      Content-Length: 11
+
+      Hello
+      HTTP
   end
 
   it "does not bleed Log::Context between requests" do
