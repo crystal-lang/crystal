@@ -299,6 +299,13 @@ describe HTTP::ChunkedContent do
       expect_raises ArgumentError, "Header content contains invalid character" do
         chunked.gets
       end
+
+      # rejects further reads
+      position = mem.pos
+      expect_raises(IO::Error) { chunked.skip(0) }
+      expect_raises(IO::Error) { chunked.read_byte }
+      mem.pos.should eq(position)
+      chunked.closed?.should be_false
     end
 
     it "fails on invalid trailer key" do
@@ -375,6 +382,20 @@ describe HTTP::ChunkedContent do
         content.gets
       end
     end
+  end
+
+  it "rejects further reads after an invalid chunk-size" do
+    mem = IO::Memory.new("G\r\n")
+
+    content = HTTP::ChunkedContent.new(mem)
+    expect_raises(IO::Error, "Invalid HTTP chunked content: invalid chunk line") { content.read_byte }
+
+    position = mem.pos
+    expect_raises(IO::Error) { content.read(Bytes.empty) }
+    expect_raises(IO::Error) { content.read(Bytes.new(1)) }
+    expect_raises(IO::Error) { content.peek }
+    mem.pos.should eq(position)
+    content.closed?.should be_false
   end
 
   it "rejects chunk-size overflowing Int32" do

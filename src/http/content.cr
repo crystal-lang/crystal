@@ -87,6 +87,12 @@ module HTTP
   class ChunkedContent < IO
     include Content
 
+    private enum State
+      VALID
+      INVALID
+      RECEIVED_FINAL_CHUNK
+    end
+
     # Returns trailing headers read by this chunked content.
     #
     # The value will only be populated once the entire content has been read,
@@ -106,20 +112,22 @@ module HTTP
     #
     # Default: `HTTP::MAX_HEADERS_SIZE`
     getter max_headers_size : Int32
+    @state : State
 
     def initialize(@io : IO, *, @max_headers_size : Int32 = HTTP::MAX_HEADERS_SIZE)
       @chunk_remaining = -1
-      @received_final_chunk = false
+      @state = :valid
     end
 
     def read(slice : Bytes) : Int32
+      check_valid
       ensure_send_continue
       count = slice.size
       return 0 if count == 0
 
       next_chunk
 
-      return 0 if @received_final_chunk
+      return 0 if @state.received_final_chunk?
 
       to_read = Math.min(count, @chunk_remaining)
 
@@ -135,9 +143,10 @@ module HTTP
     end
 
     def read_byte : UInt8?
+      check_valid
       ensure_send_continue
       next_chunk
-      return super if @received_final_chunk
+      return super if @state.received_final_chunk?
 
       byte = @io.read_byte
       if byte
@@ -149,9 +158,10 @@ module HTTP
     end
 
     def peek : Bytes?
+      check_valid
       ensure_send_continue
       next_chunk
-      return Bytes.empty if @received_final_chunk
+      return Bytes.empty if @state.received_final_chunk?
 
       peek = @io.peek || return
 
@@ -165,6 +175,7 @@ module HTTP
     end
 
     def skip(bytes_count : Int) : Nil
+      check_valid
       ensure_send_continue
       if bytes_count <= @chunk_remaining
         @io.skip(bytes_count)
@@ -174,10 +185,14 @@ module HTTP
       end
     end
 
+    private def check_valid : Nil
+      raise IO::Error.new("Invalid HTTP chunked content: framing previously failed") if @state.invalid?
+    end
+
     # Checks if the last read consumed a chunk and we
     # need to start consuming the next one.
     private def next_chunk
-      return if @chunk_remaining > 0 || @received_final_chunk
+      return if @chunk_remaining > 0 || @state.received_final_chunk?
 
       # As soon as we finish reading a chunk we return,
       # in case the following content is delayed (see #3270) and read the chunk
@@ -190,8 +205,11 @@ module HTTP
       @chunk_remaining = chunk_size
       if @chunk_remaining == 0
         read_trailer
-        @received_final_chunk = true
+        @state = :received_final_chunk
       end
+    rescue ex
+      @state = :invalid
+      raise ex
     end
 
     # always expect CRLF in chunk framing, reject lone LF
@@ -373,7 +391,7 @@ module HTTP
     end
 
     def closed? : Bool
-      @received_final_chunk || super
+      @state.received_final_chunk? || super
     end
   end
 end
