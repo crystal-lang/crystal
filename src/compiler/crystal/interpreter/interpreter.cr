@@ -1129,6 +1129,22 @@ class Crystal::Repl::Interpreter
     end
   end
 
+  private def gc_try_enable : Bool
+    {% unless flag?(:gc_none) || flag?(:wasm32) %}
+      return false if LibGC.is_disabled == 0
+    {% end %}
+    GC.enable
+    true
+  end
+
+  private def gc_try_set_max_heap_size(size : UInt64) : Bool
+    {% if flag?(:gc_none) || flag?(:wasm32) %}
+      return false unless size.zero?
+    {% end %}
+    GC.max_heap_size = size
+    true
+  end
+
   private def spawn_interpreter(fiber : Void*, fiber_main : Void*) : Void*
     spawned_fiber = Fiber.new do
       # `fiber_main` is the pointer type of a `Proc(Fiber, Nil)`.

@@ -1745,6 +1745,68 @@ require "./repl"
         code:       signal(signum, handler),
       },
 
+      interpreter_gc_malloc: {
+        pop_values: [size : LibC::SizeT],
+        push: true,
+        code: GC.malloc(size),
+      },
+      interpreter_gc_malloc_atomic: {
+        pop_values: [size : LibC::SizeT],
+        push: true,
+        code: GC.malloc_atomic(size),
+      },
+      interpreter_gc_realloc: {
+        pop_values: [pointer : Void*, size : LibC::SizeT],
+        push: true,
+        code: GC.realloc(pointer, size),
+      },
+      interpreter_gc_free: {
+        pop_values: [pointer : Void*],
+        code: GC.free(pointer),
+      },
+      interpreter_gc_collect: {
+        code: GC.collect,
+      },
+      interpreter_gc_try_enable: {
+        push: true,
+        code: gc_try_enable,
+      },
+      interpreter_gc_disable: {
+        code: GC.disable,
+      },
+      interpreter_gc_try_set_max_heap_size: {
+        pop_values: [size : UInt64],
+        push: true,
+        code: gc_try_set_max_heap_size(size),
+      },
+      interpreter_gc_is_heap_ptr: {
+        pop_values: [pointer : Void*],
+        push: true,
+        code: GC.is_heap_ptr(pointer),
+      },
+      interpreter_gc_register_disappearing_link: {
+        pop_values: [pointer : Void**],
+        code: GC.register_disappearing_link(pointer),
+      },
+      interpreter_gc_stats: {
+        push: true,
+        code: GC.stats,
+      },
+      interpreter_gc_prof_stats: {
+        push: true,
+        code: GC.prof_stats,
+      },
+      interpreter_gc_register_finalizer: {
+        pop_values: [object : Void*, compiled_def : CompiledDef, closure_data : Void*],
+        code: @context.register_finalizer(self, object, compiled_def),
+      },
+      interpreter_gc_stop_world: {
+        code: GC.stop_world,
+      },
+      interpreter_gc_start_world: {
+        code: GC.start_world,
+      },
+
       {% if flag?(:bits64) %}
         interpreter_intrinsics_memcpy: {
           pop_values: [dest : Pointer(Void), src : Pointer(Void), len : UInt64, is_volatile : Bool],

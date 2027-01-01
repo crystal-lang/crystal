@@ -296,7 +296,10 @@ class Crystal::Repl::Context
 
   protected def self.ffi_closure_fun(cif : LibFFI::Cif*, ret : Void*, args : Void**, user_data : Void*)
     # This is the generic callback that gets called on any C callback.
-    closure_context = user_data.as(FFIClosureContext)
+    run_callback(user_data.as(FFIClosureContext), args, ret)
+  end
+
+  private def self.run_callback(closure_context : FFIClosureContext, args : Void**, ret : Void*)
     interpreter = closure_context.interpreter
     compiled_def = closure_context.compiled_def
 
@@ -323,8 +326,21 @@ class Crystal::Repl::Context
 
       value = sub_interpreter.interpret(compiled_def.def.body, compiled_def.def.vars.not_nil!)
 
-      value.copy_to(ret.as(UInt8*))
+      value.copy_to(ret.as(UInt8*)) unless ret.null?
     end
+  end
+
+  def register_finalizer(interpreter : Interpreter, object : Void*, compiled_def : CompiledDef) : Nil
+    {% unless flag?(:gc_none) %}
+      callback = FFIClosureContext.new(interpreter, compiled_def)
+      LibGC.register_finalizer_ignore_self(object, ->Context.run_finalizer(Void*, Void*), callback.as(Void*), nil, nil)
+    {% end %}
+  end
+
+  protected def self.run_finalizer(object : Void*, data : Void*) : Nil
+    argument = object
+    arguments = pointerof(argument).as(Void*)
+    run_callback(data.as(FFIClosureContext), pointerof(arguments), Pointer(Void).null)
   end
 
   def const_slice_buffer(info : Program::ConstSliceInfo) : UInt8*
@@ -453,16 +469,6 @@ class Crystal::Repl::Context
     lib_flags = lib_flags.gsub(/`(.*?)`/) { `#{$1}`.chomp }
 
     args = Process.parse_arguments(lib_flags)
-    # FIXME: Part 1: This is a workaround for initial integration of the interpreter:
-    # The loader can't handle the static libgc.a usually shipped with crystal and loading as a shared library conflicts
-    # with the compiler's own GC.
-    # (Windows doesn't seem to have this issue)
-    # TODO(drop-1.22): We can remove this workaround because libgc doesn't
-    # define any link flags when interpreted.
-    unless program.codegen_target.mingw?
-      args.delete("-lgc")
-    end
-
     # recreate the MSVC developer prompt environment, similar to how compiled
     # code does it in `Compiler#linker_command`
     if program.codegen_target.msvc?
@@ -471,12 +477,7 @@ class Crystal::Repl::Context
     end
 
     Crystal::Loader.parse(args, dll_search_paths: dll_search_paths).tap do |loader|
-      # FIXME: Part 2: This is a workaround for initial integration of the interpreter:
-      # We append a handle to the current executable (i.e. the compiler program)
-      # to the loader's handle list. This gives the loader access to all the symbols in the compiler program,
-      # including those from statically linked libraries like libgc.
-      # This probably won't work for a fully statically linked compiler.
-      # But `Crystal::Loader` currently doesn't support that anyways.
+      # Allow FFI calls to resolve symbols available through the host executable.
       loader.load_current_program_handle
 
       if ENV["CRYSTAL_INTERPRETER_LOADER_INFO"]?.presence

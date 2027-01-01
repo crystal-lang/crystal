@@ -480,6 +480,44 @@ class Crystal::Repl::Compiler
     when "interpreter_signal"
       accept_call_args(node)
       interpreter_signal(node: node)
+    when "interpreter_gc_malloc"
+      accept_call_args(node)
+      interpreter_gc_malloc(node: node)
+    when "interpreter_gc_malloc_atomic"
+      accept_call_args(node)
+      interpreter_gc_malloc_atomic(node: node)
+    when "interpreter_gc_realloc"
+      accept_call_args(node)
+      interpreter_gc_realloc(node: node)
+    when "interpreter_gc_free"
+      accept_call_args(node)
+      interpreter_gc_free(node: node)
+    when "interpreter_gc_collect"
+      interpreter_gc_collect(node: node)
+    when "interpreter_gc_try_enable"
+      interpreter_gc_try_enable(node: node)
+    when "interpreter_gc_disable"
+      interpreter_gc_disable(node: node)
+    when "interpreter_gc_try_set_max_heap_size"
+      accept_call_args(node)
+      interpreter_gc_try_set_max_heap_size(node: node)
+    when "interpreter_gc_is_heap_ptr"
+      accept_call_args(node)
+      interpreter_gc_is_heap_ptr(node: node)
+    when "interpreter_gc_register_disappearing_link"
+      accept_call_args(node)
+      interpreter_gc_register_disappearing_link(node: node)
+    when "interpreter_gc_stats"
+      interpreter_gc_stats(node: node)
+    when "interpreter_gc_prof_stats"
+      interpreter_gc_prof_stats(node: node)
+    when "interpreter_gc_register_finalizer"
+      accept_call_args(node)
+      interpreter_gc_register_finalizer(node: node)
+    when "interpreter_gc_stop_world"
+      interpreter_gc_stop_world(node: node)
+    when "interpreter_gc_start_world"
+      interpreter_gc_start_world(node: node)
     when "interpreter_intrinsics_memcpy"
       accept_call_args(node)
       interpreter_intrinsics_memcpy(node: node)
