@@ -18,7 +18,7 @@ struct Crystal::EventLoop::Polling::Waiter
   def add(event : Pointer(Event)) : Bool
     raise "BUG: polling operation already has a waiter" unless empty?
 
-    # Closure, error or hangup makes readiness persistent.
+    # Persistent readiness bypasses registration.
     return false if @always_ready
 
     if @ready
@@ -43,8 +43,7 @@ struct Crystal::EventLoop::Polling::Waiter
     @ready = true
   end
 
-  # Detaches the pending event and makes readiness persistent on close, error
-  # or hangup.
+  # Detaches the pending event and makes readiness persistent.
   def ready_all(& : Pointer(Event) ->) : Nil
     event, @event = @event, Pointer(Event).null
     @always_ready = true
