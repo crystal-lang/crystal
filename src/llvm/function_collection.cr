@@ -1,4 +1,6 @@
 struct LLVM::FunctionCollection
+  include Enumerable(LLVM::Function)
+
   def initialize(@mod : Module)
   end
 
@@ -40,7 +42,7 @@ struct LLVM::FunctionCollection
     func ? Function.new(func) : nil
   end
 
-  def each(&) : Nil
+  def each(& : LLVM::Function ->) : Nil
     f = LibLLVM.get_first_function(@mod)
     while f
       yield LLVM::Function.new f

@@ -569,7 +569,12 @@ describe "Code gen: def" do
       foo(1 || "a")
       CRYSTAL
 
-    mod.to_s.should_not match(/(?<!Int32|String):type_id/)
+    mod.globals.each do |global|
+      name = global.name
+      unless name.in?("Int32:type_id", "String:type_id")
+        name.should_not end_with(":type_id")
+      end
+    end
   end
 
   it "does not access owner type in dispatch if it is a file-private scope" do
@@ -587,6 +592,11 @@ describe "Code gen: def" do
       bar(1 || "a")
       CRYSTAL
 
-    mod.to_s.should_not match(/(?<!Int32|String):type_id/)
+    mod.globals.each do |global|
+      name = global.name
+      unless name.in?("Int32:type_id", "String:type_id")
+        name.should_not end_with(":type_id")
+      end
+    end
   end
 end
