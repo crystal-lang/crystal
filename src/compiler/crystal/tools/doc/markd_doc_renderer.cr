@@ -11,6 +11,13 @@ class Crystal::Doc::MarkdDocRenderer < Markd::HTMLRenderer
 
   @anchor_map = Hash(String, Int32).new(0)
 
+  def self.render(context, source : String) : String
+    options = Markd::Options.new(gfm: true)
+    document = Markd::Parser.parse(source, options)
+    renderer = new(context, options)
+    renderer.render(document, nil).chomp
+  end
+
   def initialize(@type : Crystal::Doc::Type, options)
     super(options)
   end

@@ -227,7 +227,7 @@ module Crystal::Playground
                 end
 
       if extname.in?(".md", ".cr")
-        content = Markd.to_html(content)
+        content = Markd.to_html(content, Markd::Options.new(gfm: true))
       end
       content
     rescue e
