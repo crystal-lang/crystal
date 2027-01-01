@@ -314,9 +314,11 @@ module Crystal
             next_token_skip_space
             rescue_body = parse_op_assign
             rescues = [Rescue.new(rescue_body).at(rescue_location).at_end(rescue_body)] of Rescue
-            if atomic.is_a?(Assign)
-              location = atomic.value.location
-              atomic.value = ex = ExceptionHandler.new(atomic.value, rescues)
+            if assignment_expression?(atomic)
+              value = assignment_value(atomic)
+              location = value.location
+              ex = ExceptionHandler.new(value, rescues)
+              replace_assignment_value(atomic, ex)
             else
               atomic = ex = ExceptionHandler.new(atomic, rescues)
             end
@@ -326,12 +328,14 @@ module Crystal
             ensure_location = @token.location
             next_token_skip_space
             ensure_body = parse_op_assign
-            if atomic.is_a?(Assign)
-              location = atomic.value.location
-              if (value = atomic.value).is_a?(ExceptionHandler)
+            if assignment_expression?(atomic)
+              value = assignment_value(atomic)
+              location = value.location
+              if value.is_a?(ExceptionHandler)
                 ex = value.tap(&.ensure = ensure_body)
               else
-                ex = atomic.value = ExceptionHandler.new(value, ensure: ensure_body)
+                ex = ExceptionHandler.new(value, ensure: ensure_body)
+                replace_assignment_value(atomic, ex)
                 ex.suffix = true
               end
             else
@@ -358,6 +362,44 @@ module Crystal
         end
       end
       atomic
+    end
+
+    def assignment_expression?(node)
+      case node
+      when Assign, OpAssign, MultiAssign
+        true
+      when Call
+        # In assignment syntax, `=` is a separate token and not included in the call's name size.
+        node.name.ends_with?('=') && node.name_size < node.name.size
+      else
+        false
+      end
+    end
+
+    def assignment_value(node)
+      case node
+      when Assign, OpAssign
+        node.value
+      when MultiAssign
+        node.values.last
+      when Call
+        node.args.last
+      else
+        raise "BUG: unexpected assignment expression"
+      end
+    end
+
+    def replace_assignment_value(node, value)
+      case node
+      when Assign, OpAssign
+        node.value = value
+      when MultiAssign
+        node.values[-1] = value
+      when Call
+        node.args[-1] = value
+      else
+        raise "BUG: unexpected assignment expression"
+      end
     end
 
     def parse_expression_suffix(location, &)
