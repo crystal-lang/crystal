@@ -153,7 +153,10 @@ class LLVM::Context
     Value.new(LibLLVM.metadata_as_value(self, metadata))
   end
 
+  # Parses the LLVM IR or bitcode in *buf*. Takes ownership of *buf*, which must
+  # not be used afterwards, also when parsing fails.
   def parse_ir(buf : MemoryBuffer)
+    buf.take_ownership { raise "Failed to take ownership of LLVM::MemoryBuffer" }
     ret = LibLLVM.parse_ir_in_context(self, buf, out mod, out msg)
     if ret != 0 && msg
       raise LLVM.string_and_dispose(msg)
