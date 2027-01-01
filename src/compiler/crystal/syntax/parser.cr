@@ -4524,7 +4524,7 @@ module Crystal
       is_var = !global && var?(name)
 
       # If the name is a var and '+' or '-' follow, never treat the name as a call
-      if is_var && next_comes_plus_or_minus?
+      if is_var && !force_call && next_comes_plus_or_minus?
         var = Var.new(name)
         var.doc = doc
         var.location = name_location
