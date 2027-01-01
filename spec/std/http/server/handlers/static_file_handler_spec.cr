@@ -288,6 +288,44 @@ describe HTTP::StaticFileHandler do
         response.status_code.should eq(416)
         response.headers["Content-Range"]?.should eq "bytes */12"
       end
+
+      it "open-ended range starts after the end of the file" do
+        headers = HTTP::Headers{"Range" => "bytes=14-"}
+        response = handle HTTP::Request.new("GET", "/range.txt", headers)
+
+        response.status_code.should eq(416)
+        response.headers["Content-Range"]?.should eq "bytes */12"
+      end
+
+      it "multiple ranges, none satisfiable" do
+        {"bytes=14-,20-", "bytes=14-15,20-25"}.each do |range|
+          headers = HTTP::Headers{"Range" => range}
+          response = handle HTTP::Request.new("GET", "/range.txt", headers)
+
+          response.status_code.should eq(416)
+          response.headers["Content-Range"]?.should eq "bytes */12"
+        end
+      end
+
+      it "serves only the satisfiable ranges" do
+        {"bytes=0-1,14-", "bytes=0-1,14-15", "bytes=14-,0-1"}.each do |range|
+          headers = HTTP::Headers{"Range" => range}
+          response = handle HTTP::Request.new("GET", "/range.txt", headers)
+
+          response.status_code.should eq(206)
+          response.headers["Content-Range"]?.should eq "bytes 0-1/12"
+          response.body.should eq "He"
+        end
+      end
+
+      it "satisfiable suffix range of an empty file" do
+        headers = HTTP::Headers{"Range" => "bytes=0-0,-1"}
+        response = handle HTTP::Request.new("GET", "/empty.txt", headers)
+
+        response.status_code.should eq(200)
+        response.headers["Content-Range"]?.should be_nil
+        response.body.should eq ""
+      end
     end
 
     describe "suffix range" do
@@ -358,6 +396,13 @@ describe HTTP::StaticFileHandler do
 
       it "start > end" do
         headers = HTTP::Headers{"Range" => "bytes=2-1"}
+        response = handle HTTP::Request.new("GET", "/range.txt", headers)
+
+        response.status_code.should eq(400)
+      end
+
+      it "invalid range after an unsatisfiable range" do
+        headers = HTTP::Headers{"Range" => "bytes=14-,2-1"}
         response = handle HTTP::Request.new("GET", "/range.txt", headers)
 
         response.status_code.should eq(400)
