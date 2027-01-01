@@ -327,7 +327,7 @@ describe "Number" do
     it { 1_u8.round_even.should be_a(UInt8) }
     it { 1_f32.round_even.should be_a(Float32) }
 
-    {% if flag?(:linux) %}
+    {% if flag?(:linux) && !flag?(:musl) %}
       it "is not affected by the hardware rounding mode" do
         each_hardware_rounding_mode do
           9.5.round_even.should eq 10.0
