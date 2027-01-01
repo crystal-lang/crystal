@@ -494,13 +494,13 @@ class Crystal::Repl::Compiler
       interpreter_gc_free(node: node)
     when "interpreter_gc_collect"
       interpreter_gc_collect(node: node)
-    when "interpreter_gc_try_enable"
-      interpreter_gc_try_enable(node: node)
+    when "interpreter_gc_enable"
+      interpreter_gc_enable(node: node)
     when "interpreter_gc_disable"
       interpreter_gc_disable(node: node)
-    when "interpreter_gc_try_set_max_heap_size"
+    when "interpreter_gc_set_max_heap_size"
       accept_call_args(node)
-      interpreter_gc_try_set_max_heap_size(node: node)
+      interpreter_gc_set_max_heap_size(node: node)
     when "interpreter_gc_is_heap_ptr"
       accept_call_args(node)
       interpreter_gc_is_heap_ptr(node: node)

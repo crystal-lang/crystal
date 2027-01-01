@@ -1767,17 +1767,16 @@ require "./repl"
       interpreter_gc_collect: {
         code: GC.collect,
       },
-      interpreter_gc_try_enable: {
-        push: true,
-        code: gc_try_enable,
+      interpreter_gc_enable: {
+        code: GC.enable,
       },
       interpreter_gc_disable: {
         code: GC.disable,
       },
-      interpreter_gc_try_set_max_heap_size: {
+      interpreter_gc_set_max_heap_size: {
         pop_values: [size : UInt64],
         push: true,
-        code: gc_try_set_max_heap_size(size),
+        code: GC.max_heap_size = size,
       },
       interpreter_gc_is_heap_ptr: {
         pop_values: [pointer : Void*],

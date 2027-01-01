@@ -21,16 +21,12 @@ module GC
   def self.collect : Nil
   end
 
-  @[Primitive(:interpreter_gc_try_enable)]
-  private def self.try_enable : Bool
+  @[Primitive(:interpreter_gc_enable)]
+  def self.enable : Nil
   end
 
   @[Primitive(:interpreter_gc_disable)]
   def self.disable : Nil
-  end
-
-  @[Primitive(:interpreter_gc_try_set_max_heap_size)]
-  private def self.try_set_max_heap_size(size : UInt64) : Bool
   end
 
   @[Primitive(:interpreter_gc_is_heap_ptr)]
@@ -61,13 +57,8 @@ module GC
   def self.start_world : Nil
   end
 
-  def self.enable : Nil
-    raise "GC is not disabled" unless try_enable
-  end
-
+  @[Primitive(:interpreter_gc_set_max_heap_size)]
   def self.max_heap_size=(size : UInt64) : UInt64
-    raise ArgumentError.new("max_heap_size must be 0") unless try_set_max_heap_size(size)
-    size
   end
 
   def self.add_finalizer(object : Reference) : Nil
