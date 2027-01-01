@@ -154,13 +154,14 @@ def compile_and_run_file(source_file, flags = %w(), runtime_args = %w(), file = 
       compiler = ENV["CRYSTAL_SPEC_COMPILER_BIN"]? || Process.executable_path.not_nil!
       interpreter_flags = flags.reject { |flag| flag.in?("--debug", "--no-debug", "--release") }
       Process.run(compiler, ["i"] + interpreter_flags + [source_file, "--"] + runtime_args, env: {
+        "SPEC_SPLIT"           => nil,
         "CRYSTAL_PATH"         => Crystal::PATH,
         "CRYSTAL_LIBRARY_PATH" => Crystal::LIBRARY_PATH,
         "CRYSTAL_CACHE_DIR"    => STD_SPEC_CACHE_DIR,
       }, output: output, error: error)
     {% else %}
       compile_file(source_file, flags: flags, file: file) do |executable_file|
-        Process.run executable_file, args: runtime_args, output: output, error: error
+        Process.run executable_file, args: runtime_args, env: {"SPEC_SPLIT" => nil}, output: output, error: error
       end
     {% end %}
 
