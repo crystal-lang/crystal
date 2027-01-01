@@ -31,6 +31,7 @@ run make crystal threads=1 junit_output=.junit/spec.xml
 run make primitives_spec threads=1 junit_output=.junit/spec.xml
 run make std_spec threads=1 junit_output=.junit/spec.xml
 run make compiler_spec threads=1 junit_output=.junit/spec.xml
+run make cli_spec junit_output=.junit/spec.xml
 
 # 2.c Build docs.
 run make docs threads=1 junit_output=.junit/spec.xml \

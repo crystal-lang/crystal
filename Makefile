@@ -139,7 +139,7 @@ primitives_spec: $(O)/primitives_spec$(EXE) ## Run primitives specs
 
 .PHONY: cli_spec
 cli_spec: $(O)/cli_spec$(EXE) ## Run compiler CLI specs
-	$(O)/cli_spec$(EXE) $(SPEC_FLAGS)
+	CRYSTAL_PATH=src $(O)/cli_spec$(EXE) $(SPEC_FLAGS)
 
 .PHONY: interpreter_spec
 interpreter_spec: $(O)/interpreter_spec$(EXE) ## Run interpreter specs
