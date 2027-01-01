@@ -144,10 +144,6 @@ def compile_source(source, flags = %w(), file = __FILE__, &)
 end
 
 def compile_and_run_file(source_file, flags = %w(), runtime_args = %w(), file = __FILE__)
-  {% if flag?(:wasm32) %}
-    pending! "Executing a process is not supported on this platform"
-  {% end %}
-
   output, error = IO::Memory.new, IO::Memory.new
   status =
     {% if flag?(:interpreted) %}
@@ -161,6 +157,9 @@ def compile_and_run_file(source_file, flags = %w(), runtime_args = %w(), file = 
       }, output: output, error: error)
     {% else %}
       compile_file(source_file, flags: flags, file: file) do |executable_file|
+        {% if flag?(:wasm32) %}
+          pending! "Executing a process is not supported on this platform"
+        {% end %}
         Process.run executable_file, args: runtime_args, env: {"SPEC_SPLIT" => nil}, output: output, error: error
       end
     {% end %}

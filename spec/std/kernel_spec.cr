@@ -286,7 +286,7 @@ end
         # the default stack size is 0.5G.  Setting a
         # smaller stack size with `ulimit -s 8192`
         # will address this.
-        status, _, error = compile_and_run_source(<<-'CRYSTAL')
+        status, _, error = compile_and_run_source <<-'CRYSTAL'
           def foo
             y = StaticArray(Int8, 512).new(0)
             foo
@@ -299,7 +299,7 @@ end
       end
 
       pending_interpreted "detects stack overflow on a fiber stack", tags: %w[slow] do
-        status, _, error = compile_and_run_source(<<-'CRYSTAL')
+        status, _, error = compile_and_run_source <<-'CRYSTAL'
           def foo
             y = StaticArray(Int8, 512).new(0)
             foo
