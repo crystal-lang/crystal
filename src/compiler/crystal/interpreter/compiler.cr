@@ -1680,6 +1680,21 @@ class Crystal::Repl::Compiler < Crystal::Visitor
     obj_type = node.obj.type
     to_type = node.to.type.virtual_type
 
+    if node.pointer_cast?
+      if @wants_value
+        if obj_type.nil_type?
+          discard_value node.obj
+          put_i64 0, node: nil
+        else
+          request_value node.obj
+        end
+        upcast node, node.non_nilable_type, node.type
+      else
+        discard_value node.obj
+      end
+      return false
+    end
+
     # TODO: check the proper conditions in codegen
     if obj_type == to_type
       node.obj.accept self
