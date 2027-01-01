@@ -459,6 +459,31 @@ class OptionParser
     end
   end
 
+  # :nodoc:
+  def consumes_next_arg?(arg : String, next_arg : String) : Bool
+    return false if arg == "--" || !arg.starts_with?('-')
+
+    value_type =
+      if bundle = validate_bundle(arg)
+        return false unless bundle.size + 1 == arg.size
+        bundle.last.value_type
+      else
+        flag, value = parse_arg_to_flag_and_value(arg)
+        return false if value
+        return false unless handler = @handlers[flag]?
+        handler.value_type
+      end
+
+    case value_type
+    in FlagValue::Required
+      true
+    in FlagValue::Optional
+      !gnu_optional_args? && !@handlers.has_key?(next_arg)
+    in FlagValue::None
+      false
+    end
+  end
+
   private def short_arg?(arg : String) : Bool
     arg.starts_with?('-') && !arg.starts_with?("--") && arg.size > 2
   end
