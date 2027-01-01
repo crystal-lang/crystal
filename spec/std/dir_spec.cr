@@ -661,9 +661,7 @@ describe "Dir" do
   end
 
   describe ".current" do
-    # can't use backtick in interpreted code (#12241)
     pending_wasm32 "matches shell" do
-      pending_interpreted!
       pwd = Process.capture(
         {% if flag?(:win32) %}
           ["cmd", "/c", "cd"]

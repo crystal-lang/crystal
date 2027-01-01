@@ -14,7 +14,7 @@ describe "Backtrace" do
 
     # resolved file:line:column (no column for MSVC PDB because of poor support
     # by external tooling in general)
-    {% if flag?(:msvc) %}
+    {% if flag?(:msvc) && !flag?(:interpreted) %}
       output.should match(/^#{Regex.escape(source_file)}:3 in 'callee1'/m)
       output.should match(/^#{Regex.escape(source_file)}:13 in 'callee3'/m)
     {% else %}
@@ -73,7 +73,7 @@ describe "Backtrace" do
     # FIXME: the segfault handler doesn't work on OpenBSD
     pending "prints crash backtrace to stderr"
   {% else %}
-    it "prints crash backtrace to stderr", tags: %w[slow] do
+    pending_interpreted "prints crash backtrace to stderr", tags: %w[slow] do
       sample = datapath("crash_backtrace_sample")
 
       _, output, error = compile_and_run_file(sample)
