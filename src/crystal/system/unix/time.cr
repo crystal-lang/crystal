@@ -126,25 +126,22 @@ module Crystal::System::Time
   {% else %}
     private LOCALTIME = "/etc/localtime"
 
-    def self.load_localtime : ::Time::Location?
+    def self.load_localtime(path : String = LOCALTIME) : ::Time::Location?
       # Try to defer the name of the zoneinfo file from the link target (e.g.
       # `/usr/share/zoneinfo/Europe/Berlin`) and load the corresponding
       # location.
       # We do not load the actual target file, only extract the name so the
       # resulting location is exactly the same as when loading it explicitly
       # as `Time::Location.load("Europe/Berlin")`.
-      if ::File.symlink?("/etc/localtime") && (realpath = ::File.readlink?("/etc/localtime"))
-        if pos = realpath.rindex("zoneinfo/")
-          name = realpath[(pos + "zoneinfo/".size)..]
-          return ::Time::Location.load(name)
-        end
+      if location = load_localtime_by_name(path)
+        return location
       end
 
-      # Only when /etc/localtime is not a symlink or doesn't point to a
-      # zoneinfo/ directory, we read the TZif data from the actual target file
-      # as a fallback.
-      if ::File.file?(LOCALTIME) && ::File::Info.readable?(LOCALTIME)
-        ::File.open(LOCALTIME) do |file|
+      # Only when /etc/localtime is not a symlink or doesn't point to a known
+      # location in a zoneinfo/ directory, we read the TZif data from the actual
+      # target file as a fallback.
+      if ::File.file?(path) && ::File::Info.readable?(path)
+        ::File.open(path) do |file|
           begin
             ::Time::Location.read_zoneinfo("Local", file)
           rescue ::Time::Location::InvalidTZDataError
@@ -152,6 +149,15 @@ module Crystal::System::Time
           end
         end
       end
+    end
+
+    private def self.load_localtime_by_name(path : String) : ::Time::Location?
+      return unless ::File.symlink?(path) && (target = ::File.readlink?(path))
+
+      _, separator, name = target.squeeze('/').rpartition("zoneinfo/")
+      ::Time::Location.load?(name) unless separator.empty?
+    rescue ::Time::Location::InvalidLocationNameError | ::Time::Location::InvalidTZDataError
+      nil
     end
   {% end %}
 end

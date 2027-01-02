@@ -27,6 +27,16 @@ private def assert_tz_raises(str, *, file = __FILE__, line = __LINE__)
   end
 end
 
+{% if flag?(:unix) && !flag?(:android) && !flag?(:wasi) %}
+  # Yields the path of a symlink to *target*, to use in place of `/etc/localtime`.
+  private def with_localtime(target : String, &)
+    with_tempfile("localtime") do |path|
+      File.symlink(target, path)
+      with_env("TZ": nil) { yield path }
+    end
+  end
+{% end %}
+
 class Time::Location
   describe Time::Location do
     describe ".load" do
@@ -366,6 +376,52 @@ class Time::Location
           end
         end
       end
+
+      {% if flag?(:unix) && !flag?(:android) && !flag?(:wasi) %}
+        context "with a symlink for /etc/localtime" do
+          it "derives the location name from the link target" do
+            with_localtime("/usr/share/zoneinfo/Europe/Berlin") do |path|
+              with_zoneinfo do
+                Crystal::System::Time.load_localtime(path).should eq Location.load("Europe/Berlin")
+              end
+            end
+          end
+
+          it "ignores redundant slashes in the link target" do
+            with_localtime("/usr/share/zoneinfo//UTC") do |path|
+              Crystal::System::Time.load_localtime(path).should be Location::UTC
+            end
+
+            with_localtime("/usr/share//zoneinfo///Europe//Berlin") do |path|
+              with_zoneinfo do
+                Crystal::System::Time.load_localtime(path).should eq Location.load("Europe/Berlin")
+              end
+            end
+          end
+
+          it "reads the link target if its name is not a known location" do
+            with_tempdir(chdir: false) do |dir|
+              target = File.join(File.expand_path(dir), "zoneinfo", "Custom")
+              Dir.mkdir_p(File.dirname(target))
+              File.copy(datapath("zoneinfo", "Foo", "Bar"), target)
+
+              with_localtime(target) do |path|
+                with_zoneinfo(datapath("zoneinfo")) do
+                  location = Crystal::System::Time.load_localtime(path).should_not be_nil
+                  location.name.should eq "Local"
+                  location.zones.should eq Location.load("Foo/Bar").zones
+                end
+              end
+            end
+          end
+
+          it "returns nil if the link target doesn't exist" do
+            with_localtime("/nonexistent/zoneinfo/No/Where") do |path|
+              Crystal::System::Time.load_localtime(path).should be_nil
+            end
+          end
+        end
+      {% end %}
 
       it "with TZ" do
         with_tz("Europe/Berlin") do
