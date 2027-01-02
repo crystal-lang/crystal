@@ -71,6 +71,22 @@ describe "Parser warnings" do
     end
   end
 
+  it "warns on whitespace between '&' and block parameter name" do
+    message = "Warning: no whitespace allowed between '&' and block parameter name (run `crystal tool format` to fix this)"
+    assert_parser_warning("def foo(& block)\nend", "warning in /test.cr:1\n#{message}")
+    assert_parser_warning("def foo(a, & block)\nend", message)
+    assert_parser_warning("def foo(& block : Int -> Double)\nend", message)
+    assert_parser_warning("def foo(&\nblock)\nend", "warning in /test.cr:2\n#{message}")
+    assert_parser_warning("def foo(& @block)\nend", message)
+    assert_parser_warning("def foo(& @@block)\nend", message)
+    assert_parser_warning("def foo(@[Foo] & block)\nend", message)
+    assert_parser_warning("macro foo(& block)\nend", message)
+    assert_no_parser_warning("def foo(&block)\nend")
+    assert_no_parser_warning("def foo(&)\nend")
+    assert_no_parser_warning("def foo(& )\nend")
+    assert_no_parser_warning("def foo(& : Int32)\nend")
+  end
+
   it "warns on single-letter macro lowercase fresh variables with indices" do
     chars = ('a'..'z').to_a - VALID_SIGILS
     chars.each do |letter|
