@@ -258,6 +258,9 @@ describe MIME::MediaType do
     assert_format %(attachment; filename="foo-Ã¤.html")
     assert_format %(attachment; filename=foo-%41.html)
     assert_format %(attachment; filename="\\"quoting\\" tested.html")
+    assert_format %(attachment; filename="foo bar.html")
+    assert_format %(attachment; filename=" foo ")
+    assert_format %(attachment; filename="")
   end
 
   it "#fetch" do
