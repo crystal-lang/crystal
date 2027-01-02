@@ -1,5 +1,5 @@
 # TODO: Implement
-class Thread
+class Crystal::System::Thread
   class ConditionVariable
     def signal : Nil
     end
@@ -10,7 +10,7 @@ class Thread
     def wait(mutex : Thread::Mutex) : Nil
     end
 
-    def wait(mutex : Thread::Mutex, time : Time::Span, &)
+    def wait(mutex : Thread::Mutex, time : ::Time::Span, &)
     end
   end
 end

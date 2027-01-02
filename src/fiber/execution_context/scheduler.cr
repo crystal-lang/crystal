@@ -3,15 +3,15 @@ module Fiber::ExecutionContext
   module Scheduler
     @[AlwaysInline]
     def self.current : Scheduler
-      Thread.current.scheduler
+      Crystal::System::Thread.current.scheduler
     end
 
     @[AlwaysInline]
     def self.current? : Scheduler?
-      Thread.current.scheduler?
+      Crystal::System::Thread.current.scheduler?
     end
 
-    protected abstract def thread : Thread
+    protected abstract def thread : Crystal::System::Thread
     protected abstract def execution_context : ExecutionContext
 
     # Instantiates a fiber and enqueues it into the scheduler's local queue.

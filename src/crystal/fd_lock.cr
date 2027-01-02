@@ -128,7 +128,7 @@ struct Crystal::FdLock
         end
       end
 
-      attempts = Thread.delay(attempts)
+      attempts = System::Thread.delay(attempts)
     end
   end
 
@@ -168,7 +168,7 @@ struct Crystal::FdLock
         end
       end
 
-      attempts = Thread.delay(attempts)
+      attempts = System::Thread.delay(attempts)
     end
   end
 
@@ -238,7 +238,7 @@ struct Crystal::FdLock
       _, success = @m.compare_and_set(m, (m + REF) | CLOSED | RSPIN | WSPIN, :acquire, :relaxed)
       break if success
 
-      attempts = Thread.delay(attempts)
+      attempts = System::Thread.delay(attempts)
     end
 
     # set the current fiber as the closing fiber (to be resumed by the last ref)

@@ -208,7 +208,7 @@ class Crystal::EventLoop::IoUring < Crystal::EventLoop
     {% end %}
 
     # protects both @rings mutations (rare) and @timers (frequent)
-    @mutex = Thread::Mutex.new
+    @mutex = System::Thread::Mutex.new
   end
 
   def close : Nil

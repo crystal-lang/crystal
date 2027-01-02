@@ -3,7 +3,7 @@
 #
 # Thread safety: all accesses must lock the poll descriptor.
 struct Crystal::EventLoop::Polling::PollDescriptor
-  @mutex = Thread::Mutex.new
+  @mutex = System::Thread::Mutex.new
   @event_loop : Polling?
   @reader = Waiter.new
   @writer = Waiter.new

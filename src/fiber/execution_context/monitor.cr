@@ -9,7 +9,7 @@ module Fiber::ExecutionContext
     COLLECT_STACKS_EVERY       = 5.seconds
     MAXIMUM_EVERY              = COLLECT_STACKS_EVERY * 2
 
-    @thread : Thread?
+    @thread : Crystal::System::Thread?
 
     {% if compare_versions(Crystal::VERSION, "1.4.0") < 0 %}
       @every : Time::Span
@@ -25,10 +25,10 @@ module Fiber::ExecutionContext
       @signaled = Atomic(Bool).new(false)
 
       # OPTIMIZE: use futex or alike for a lock-free wait/wake
-      @mutex = Thread::Mutex.new
-      @condition = Thread::ConditionVariable.new
+      @mutex = Crystal::System::Thread::Mutex.new
+      @condition = Crystal::System::Thread::ConditionVariable.new
 
-      @thread = Thread.new(name: "SYSMON") { run_loop }
+      @thread = Crystal::System::Thread.new(name: "SYSMON") { run_loop }
     end
 
     def wake : Nil
@@ -131,7 +131,7 @@ module Fiber::ExecutionContext
     end
 
     # Iterates each ExecutionContext::Scheduler and transfers the Scheduler for
-    # any Thread currently blocked on a syscall.
+    # any Crystal::System::Thread currently blocked on a syscall.
     #
     # OPTIMIZE: a scheduler in a MT context might not need to be transferred if
     # its queue is empty and another scheduler in the context is blocked on the

@@ -30,7 +30,7 @@ module Fiber::ExecutionContext
 
       # :nodoc:
       property execution_context : Parallel
-      protected property! thread : Thread
+      protected property! thread : Crystal::System::Thread
       protected property main_fiber : Fiber
 
       @global_queue : GlobalQueue
@@ -90,7 +90,7 @@ module Fiber::ExecutionContext
 
       protected def resume(fiber : Fiber) : Nil
         until try_resume(fiber)
-          Thread.yield
+          Crystal::System::Thread.yield
         end
       end
 
@@ -109,14 +109,14 @@ module Fiber::ExecutionContext
             raise "BUG: tried to resume dead fiber #{fiber} (#{inspect})"
           end
 
-          if attempts == Thread::MAX_DELAY_ATTEMPTS_BEFORE_YIELD
+          if attempts == Crystal::System::Thread::MAX_DELAY_ATTEMPTS_BEFORE_YIELD
             # this is taking too long: maybe the thread saving the fiber
             # context has been preempted, or we reached a deadlock where 2+
             # schedulers quickly dequeued the other scheduler's running fiber
             return false
           end
 
-          attempts = Thread.delay(attempts)
+          attempts = Crystal::System::Thread.delay(attempts)
         end
 
         swapcontext(fiber)
@@ -312,7 +312,7 @@ module Fiber::ExecutionContext
         spin_start
 
         4.times do |attempt|
-          Thread.yield unless attempt == 0
+          Crystal::System::Thread.yield unless attempt == 0
           yield
         end
 

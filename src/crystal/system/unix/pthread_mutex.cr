@@ -1,7 +1,7 @@
 require "c/pthread"
 
 # :nodoc:
-class Thread
+class Crystal::System::Thread
   # :nodoc:
   class Mutex
     def initialize

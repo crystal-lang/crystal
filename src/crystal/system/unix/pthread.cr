@@ -3,7 +3,7 @@ require "c/sched"
 require "c/semaphore"
 require "../panic"
 
-module Crystal::System::Thread
+class Crystal::System::Thread
   alias Handle = LibC::PthreadT
 
   {% if flag?(:darwin) %}
@@ -34,6 +34,8 @@ module Crystal::System::Thread
   end
 
   def self.init : Nil
+    previous_def
+
     {% if flag?(:musl) %}
       @@main_handle = current_handle
     {% elsif flag?(:openbsd) || flag?(:android) %}
@@ -44,7 +46,7 @@ module Crystal::System::Thread
   end
 
   def self.thread_proc(data : Void*) : Void*
-    th = data.as(::Thread)
+    th = data.as(Thread)
 
     # `#start` calls `#stack_address`, which might read `@system_handle` before
     # `GC.pthread_create` updates it in the original thread that spawned the
@@ -72,40 +74,40 @@ module Crystal::System::Thread
   {% if flag?(:openbsd) || flag?(:android) %}
     @@current_key = uninitialized LibC::PthreadKeyT
 
-    def self.current_thread : ::Thread
+    def self.current_thread : Thread
       if ptr = LibC.pthread_getspecific(@@current_key)
-        ptr.as(::Thread)
+        ptr.as(Thread)
       else
         # Thread#start sets `Thread.current` as soon it starts. Thus we know
         # that if `Thread.current` is not set then we are in the main thread
-        self.current_thread = ::Thread.new
+        self.current_thread = Thread.new
       end
     end
 
-    def self.current_thread? : ::Thread?
+    def self.current_thread? : Thread?
       if ptr = LibC.pthread_getspecific(@@current_key)
-        ptr.as(::Thread)
+        ptr.as(Thread)
       end
     end
 
-    def self.current_thread=(thread : ::Thread)
+    def self.current_thread=(thread : Thread)
       ret = LibC.pthread_setspecific(@@current_key, thread.as(Void*))
       raise RuntimeError.from_os_error("pthread_setspecific", Errno.new(ret)) unless ret == 0
       thread
     end
   {% else %}
     @[ThreadLocal]
-    @@current_thread : ::Thread?
+    @@current_thread : Thread?
 
-    def self.current_thread : ::Thread
-      @@current_thread ||= ::Thread.new
+    def self.current_thread : Thread
+      @@current_thread ||= Thread.new
     end
 
-    def self.current_thread? : ::Thread?
+    def self.current_thread? : Thread?
       @@current_thread
     end
 
-    def self.current_thread=(@@current_thread : ::Thread)
+    def self.current_thread=(@@current_thread : Thread)
     end
   {% end %}
 

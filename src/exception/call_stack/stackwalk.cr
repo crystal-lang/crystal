@@ -4,7 +4,7 @@ require "c/dbghelp"
 struct Exception::CallStack
   skip(__FILE__)
 
-  @@mutex = Thread::Mutex.new
+  @@mutex = Crystal::System::Thread::Mutex.new
 
   private def decode_backtrace
     # must grab the mutex because DbgHelp isn't thread safe

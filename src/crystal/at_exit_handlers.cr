@@ -1,6 +1,6 @@
 # :nodoc:
 module Crystal::AtExitHandlers
-  @@mutex = ::Thread::Mutex.new
+  @@mutex = System::Thread::Mutex.new
 
   def self.add(handler)
     @@mutex.synchronize do

@@ -4,7 +4,7 @@ require "../../../support/thread"
 
 describe Fiber::ExecutionContext::Runnables do
   it "#initialize" do
-    g = Fiber::ExecutionContext::GlobalQueue.new(Thread::Mutex.new)
+    g = Fiber::ExecutionContext::GlobalQueue.new(Crystal::System::Thread::Mutex.new)
     r = Fiber::ExecutionContext::Runnables(16).new(g)
     r.capacity.should eq(16)
   end
@@ -14,7 +14,7 @@ describe Fiber::ExecutionContext::Runnables do
       fibers = Array.new(4) { |i| new_fake_fiber("f#{i}") }
 
       # local enqueue
-      g = Fiber::ExecutionContext::GlobalQueue.new(Thread::Mutex.new)
+      g = Fiber::ExecutionContext::GlobalQueue.new(Crystal::System::Thread::Mutex.new)
       r = Fiber::ExecutionContext::Runnables(4).new(g)
       fibers.each { |f| r.push(f) }
 
@@ -30,7 +30,7 @@ describe Fiber::ExecutionContext::Runnables do
       fibers = Array.new(5) { |i| new_fake_fiber("f#{i}") }
 
       # local enqueue + overflow
-      g = Fiber::ExecutionContext::GlobalQueue.new(Thread::Mutex.new)
+      g = Fiber::ExecutionContext::GlobalQueue.new(Crystal::System::Thread::Mutex.new)
       r = Fiber::ExecutionContext::Runnables(4).new(g)
       fibers.each { |f| r.push(f) }
 
@@ -45,7 +45,7 @@ describe Fiber::ExecutionContext::Runnables do
     end
 
     it "can always push up to capacity" do
-      g = Fiber::ExecutionContext::GlobalQueue.new(Thread::Mutex.new)
+      g = Fiber::ExecutionContext::GlobalQueue.new(Crystal::System::Thread::Mutex.new)
       r = Fiber::ExecutionContext::Runnables(4).new(g)
 
       4.times do
@@ -77,7 +77,7 @@ describe Fiber::ExecutionContext::Runnables do
       fibers = Array.new(6) { |i| new_fake_fiber("f#{i}") }
 
       # local enqueue + overflow
-      g = Fiber::ExecutionContext::GlobalQueue.new(Thread::Mutex.new)
+      g = Fiber::ExecutionContext::GlobalQueue.new(Crystal::System::Thread::Mutex.new)
       r = Fiber::ExecutionContext::Runnables(6).new(g)
 
       # empty
@@ -105,7 +105,7 @@ describe Fiber::ExecutionContext::Runnables do
       fibers.each { |f| l.push(f) }
 
       # local enqueue
-      g = Fiber::ExecutionContext::GlobalQueue.new(Thread::Mutex.new)
+      g = Fiber::ExecutionContext::GlobalQueue.new(Crystal::System::Thread::Mutex.new)
       r = Fiber::ExecutionContext::Runnables(4).new(g)
       r.bulk_push(pointerof(l))
 
@@ -119,7 +119,7 @@ describe Fiber::ExecutionContext::Runnables do
       fibers.each { |f| l.push(f) }
 
       # local enqueue + overflow
-      g = Fiber::ExecutionContext::GlobalQueue.new(Thread::Mutex.new)
+      g = Fiber::ExecutionContext::GlobalQueue.new(Crystal::System::Thread::Mutex.new)
       r = Fiber::ExecutionContext::Runnables(4).new(g)
       r.bulk_push(pointerof(l))
 
@@ -142,7 +142,7 @@ describe Fiber::ExecutionContext::Runnables do
 
   describe "#steal_from" do
     it "steals from another runnables" do
-      g = Fiber::ExecutionContext::GlobalQueue.new(Thread::Mutex.new)
+      g = Fiber::ExecutionContext::GlobalQueue.new(Crystal::System::Thread::Mutex.new)
       fibers = Array.new(6) { |i| new_fake_fiber("f#{i}") }
 
       # fill the source queue
@@ -170,7 +170,7 @@ describe Fiber::ExecutionContext::Runnables do
     end
 
     it "steals the last fiber" do
-      g = Fiber::ExecutionContext::GlobalQueue.new(Thread::Mutex.new)
+      g = Fiber::ExecutionContext::GlobalQueue.new(Crystal::System::Thread::Mutex.new)
       lone = new_fake_fiber("lone")
 
       # fill the source queue
@@ -193,7 +193,7 @@ describe Fiber::ExecutionContext::Runnables do
     end
 
     it "steals nothing" do
-      g = Fiber::ExecutionContext::GlobalQueue.new(Thread::Mutex.new)
+      g = Fiber::ExecutionContext::GlobalQueue.new(Crystal::System::Thread::Mutex.new)
       r1 = Fiber::ExecutionContext::Runnables(16).new(g)
       r2 = Fiber::ExecutionContext::Runnables(16).new(g)
 
@@ -216,7 +216,7 @@ describe Fiber::ExecutionContext::Runnables do
         Fiber::ExecutionContext::FiberCounter.new(new_fake_fiber("f#{i}"))
       end
 
-      global_queue = Fiber::ExecutionContext::GlobalQueue.new(Thread::Mutex.new)
+      global_queue = Fiber::ExecutionContext::GlobalQueue.new(Crystal::System::Thread::Mutex.new)
 
       all_runnables = Array(Fiber::ExecutionContext::Runnables(16)).new(n) do
         Fiber::ExecutionContext::Runnables(16).new(global_queue)
@@ -269,7 +269,7 @@ describe Fiber::ExecutionContext::Runnables do
             list = Fiber::List.new
             9.times { |j| list.push(fibers[i + j].@fiber) }
             global_queue.bulk_push(pointerof(list))
-            Thread.sleep(10.nanoseconds) if i % 2 == 1
+            Crystal::System::Thread.sleep(10.nanoseconds) if i % 2 == 1
           end
         },
       )

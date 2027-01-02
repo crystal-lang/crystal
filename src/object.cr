@@ -722,7 +722,8 @@ class Object
   # reachable by the GC that won't collect it until it's really unreachable. We
   # achieve that by using the `ThreadLocal` annocation (unreachable by GC) to
   # speedup direct accesses while still keeping a direct reference on the
-  # current `Thread` object whose lifetime outlives the actual thread.
+  # current `Crystal::System::Thread` object whose lifetime outlives the actual
+  # thread.
   #
   # For example:
   #
@@ -751,10 +752,10 @@ class Object
 
     def self.{{name}} : {{decl.type}}
       {% if emulated_tls %}
-        Thread.current.{{tls_name}} ||= {{yield}}
+        Crystal::System::Thread.current.{{tls_name}} ||= {{yield}}
       {% else %}
         if (value = @@{{name}}).nil?
-          Thread.current.{{tls_name}} = @@{{name}} = {{yield}}
+          Crystal::System::Thread.current.{{tls_name}} = @@{{name}} = {{yield}}
         else
           value
         end
@@ -762,7 +763,7 @@ class Object
     end
 
     # :nodoc:
-    class ::Thread
+    class ::Crystal::System::Thread
       # :nodoc:
       property {{tls_name}} : {{decl.type}} | Nil
     end

@@ -201,7 +201,7 @@ module Sync
           return word if success
         end
 
-        attempts = Thread.delay(attempts)
+        attempts = Crystal::System::Thread.delay(attempts)
       end
     end
 

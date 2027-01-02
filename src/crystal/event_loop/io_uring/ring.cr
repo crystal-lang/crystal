@@ -7,8 +7,8 @@ class Crystal::EventLoop::IoUring < Crystal::EventLoop
     getter? waiting : Bool = false
 
     {% unless flag?(:without_mt) %}
-      @sq_lock : Thread::Mutex?
-      @cq_lock = Thread::Mutex.new
+      @sq_lock : System::Thread::Mutex?
+      @cq_lock = System::Thread::Mutex.new
     {% end %}
 
     def initialize(*args, **kwargs)
@@ -20,7 +20,7 @@ class Crystal::EventLoop::IoUring < Crystal::EventLoop
         # multiple threads trying to submit to the ring (on evloop interrupt and
         # before closing an IO::FileDescriptor)
         unless System::IoUring.supports_register_sync_cancel? && System::IoUring.supports_register_send_msg_ring?
-          @sq_lock = Thread::Mutex.new
+          @sq_lock = System::Thread::Mutex.new
         end
       {% end %}
     end

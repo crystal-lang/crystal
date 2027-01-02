@@ -86,9 +86,9 @@ module Crystal
       GC.init
     {% end %}
 
-    Thread.init
+    Crystal::System::Thread.init
     Fiber.init
-    Thread.current # define main thread & main fiber
+    Crystal::System::Thread.current # define main thread & main fiber
     Crystal::Once.init
 
     {% unless flag?(:without_mt) %}
