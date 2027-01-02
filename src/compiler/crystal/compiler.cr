@@ -146,6 +146,18 @@ module Crystal
         when "z" then Oz
         end
       end
+
+      # Determines the complexity threshold below which a method can be
+      # automatically selected to be inlined. Only applies to multi-module
+      # builds.
+      def inliner_threshold
+        case self
+        in .o0?             then 0
+        in .o1?, .os?, .oz? then 5
+        in .o2?             then 20
+        in .o3?             then 40
+        end
+      end
     end
 
     # Sets the Optimization mode.
