@@ -20,6 +20,10 @@ class Crystal::Command
       opts.banner = "Usage: crystal spec [options] [files] [-- runtime_options]\n\nOptions:"
       setup_simple_compiler_options compiler, opts
 
+      opts.on("--prelude ", "Use given file as prelude") do |prelude|
+        compiler.prelude = prelude
+      end
+
       opts.on("-h", "--help", "Show this message") do
         puts opts
         puts

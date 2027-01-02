@@ -12,4 +12,18 @@ describe "`crystal spec`" do
     crystal("spec", fixture_path("hello-world_spec.cr"))
       .should(be_success)
   end
+
+  it "uses the given prelude" do
+    prelude = "./#{Path[fixture_path("custom-prelude.cr")].relative_to(Dir.current).to_posix}"
+    crystal("spec", "--prelude", prelude, fixture_path("hello-world_spec.cr"))
+      .should(be_success)
+      .output.should(contain("custom prelude\n"))
+  end
+
+  it "uses the prelude from CRYSTAL_OPTS" do
+    prelude = "./#{Path[fixture_path("custom-prelude.cr")].relative_to(Dir.current).to_posix}"
+    crystal("spec", fixture_path("hello-world_spec.cr"), env: {"CRYSTAL_OPTS" => "--prelude=#{Process.quote(prelude)}"})
+      .should(be_success)
+      .output.should(contain("custom prelude\n"))
+  end
 end
