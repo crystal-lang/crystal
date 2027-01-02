@@ -1,3 +1,4 @@
+require "crystal/zero_one_or_many"
 require "./crystal/annotatable"
 require "./crystal/program"
 require "./crystal/*"

@@ -4,17 +4,13 @@ require "../types"
 module Crystal
   struct Cover
     getter signature : CallSignature
-    getter matches : Array(Match)
+    getter matches : ZeroOneOrMany(Match)
 
-    def self.create(signature, matches)
-      if matches
-        matches.empty? ? false : Cover.new(signature, matches)
-      else
-        false
-      end
+    def self.create(signature : CallSignature, matches : ZeroOneOrMany(Match))
+      matches.empty? ? false : Cover.new(signature, matches)
     end
 
-    def initialize(@signature, @matches)
+    def initialize(@signature : CallSignature, @matches : ZeroOneOrMany(Match))
     end
 
     def all?

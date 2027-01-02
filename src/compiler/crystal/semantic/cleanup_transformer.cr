@@ -579,70 +579,69 @@ module Crystal
         return exps
       end
 
-      if target_defs = node.target_defs
-        if target_defs.size == 1
-          if target_defs[0].is_a?(External)
-            check_args_are_not_closure node, "can't send closure to C function"
-          elsif obj_type && obj_type.extern? && node.name.ends_with?('=')
-            check_args_are_not_closure node, "can't set closure as C #{obj_type.type_desc} member"
+      target_defs = node.target_defs
+      if target_defs.size == 1
+        if target_defs[0].is_a?(External)
+          check_args_are_not_closure node, "can't send closure to C function"
+        elsif obj_type && obj_type.extern? && node.name.ends_with?('=')
+          check_args_are_not_closure node, "can't set closure as C #{obj_type.type_desc} member"
+        end
+      end
+
+      current_def = @current_def
+      @visiting << current_def if current_def
+
+      target_defs.each do |target_def|
+        if @transformed.add?(target_def)
+          node.bubbling_exception do
+            @current_def = target_def
+            @def_nest_count += 1
+            target_def.body = target_def.body.transform(self)
+            @def_nest_count -= 1
+            @current_def = current_def
+          end
+
+          # propagate raises state of unresolved cycle to dependents
+          callers = @pending_callers.delete(target_def)
+          if target_def.raises?
+            callers.try &.each do |caller_def|
+              caller_def.raises = true
+              @pending_callees.delete(caller_def)
+            end
+          end
+        elsif current_def && !current_def.raises? && !target_def.raises?
+          if @visiting.any?(&.same?(target_def))
+            # cycle detected: can't decide if target_def raises, yet
+            callers = @pending_callers.put_if_absent(target_def) { Set(Def).new.compare_by_identity }
+            @visiting.each do |caller_def|
+              callers << caller_def
+              @pending_callees[caller_def] = target_def
+            end
+          elsif existing_target_def = @pending_callees[target_def]?
+            # no cycles here, but target_def is already part of a pending
+            # cycle: append this def to that same cycle
+            callers = @pending_callers.put_if_absent(existing_target_def) { Set(Def).new.compare_by_identity }
+            callers << current_def
+            @pending_callees[current_def] = existing_target_def
           end
         end
 
-        current_def = @current_def
-        @visiting << current_def if current_def
+        # If the current call targets a method that raises, the method
+        # where the call happens also raises.
+        current_def.raises = true if current_def && target_def.raises?
+      end
 
-        target_defs.each do |target_def|
-          if @transformed.add?(target_def)
-            node.bubbling_exception do
-              @current_def = target_def
-              @def_nest_count += 1
-              target_def.body = target_def.body.transform(self)
-              @def_nest_count -= 1
-              @current_def = current_def
-            end
+      @visiting.pop if current_def
 
-            # propagate raises state of unresolved cycle to dependents
-            callers = @pending_callers.delete(target_def)
-            if target_def.raises?
-              callers.try &.each do |caller_def|
-                caller_def.raises = true
-                @pending_callees.delete(caller_def)
-              end
-            end
-          elsif current_def && !current_def.raises? && !target_def.raises?
-            if @visiting.any?(&.same?(target_def))
-              # cycle detected: can't decide if target_def raises, yet
-              callers = @pending_callers.put_if_absent(target_def) { Set(Def).new.compare_by_identity }
-              @visiting.each do |caller_def|
-                callers << caller_def
-                @pending_callees[caller_def] = target_def
-              end
-            elsif existing_target_def = @pending_callees[target_def]?
-              # no cycles here, but target_def is already part of a pending
-              # cycle: append this def to that same cycle
-              callers = @pending_callers.put_if_absent(existing_target_def) { Set(Def).new.compare_by_identity }
-              callers << current_def
-              @pending_callees[current_def] = existing_target_def
-            end
-          end
-
-          # If the current call targets a method that raises, the method
-          # where the call happens also raises.
-          current_def.raises = true if current_def && target_def.raises?
+      if target_defs.empty?
+        exps = [] of ASTNode
+        if obj = node.obj
+          exps.push obj
         end
-
-        @visiting.pop if current_def
-
-        if node.target_defs.not_nil!.empty?
-          exps = [] of ASTNode
-          if obj = node.obj
-            exps.push obj
-          end
-          node.args.each { |arg| exps.push arg }
-          call_exps = Expressions.from exps
-          call_exps.set_type(exps.last.type?) unless exps.empty?
-          return call_exps
-        end
+        node.args.each { |arg| exps.push arg }
+        call_exps = Expressions.from exps
+        call_exps.set_type(exps.last.type?) unless exps.empty?
+        return call_exps
       end
 
       node.replace_splats
@@ -760,7 +759,7 @@ module Crystal
     # That is, the def returns its captured block and does nothing else. An
     # example is Proc.new(&block).
     def target_def_is_captured_block?(arg : Call)
-      a_def = arg.target_defs.try &.first
+      a_def = arg.target_defs.first?
       return false unless a_def
 
       block_arg = a_def.block_arg
