@@ -305,11 +305,70 @@ describe "Semantic: lib" do
   end
 
   it "errors if second argument is not a string" do
-    assert_error <<-CRYSTAL, "'ldflags' link argument must be a String"
+    assert_error <<-CRYSTAL, "'ldflags' link argument must be a String or an array of Strings"
       @[Link("foo", 1)]
       lib LibFoo
       end
       CRYSTAL
+  end
+
+  it "errors if ldflags array has a non-string element" do
+    assert_error <<-CRYSTAL, "'ldflags' link argument must be a String or an array of Strings"
+      @[Link(ldflags: ["-lfoo", 1])]
+      lib LibFoo
+      end
+      CRYSTAL
+  end
+
+  it "allows ldflags as an array of strings" do
+    assert_no_errors <<-CRYSTAL
+      @[Link(ldflags: ["-L/some dir", "-lfoo"])]
+      lib LibFoo
+      end
+      CRYSTAL
+  end
+
+  describe "lib_flags" do
+    it "passes a string ldflags verbatim" do
+      result = semantic <<-CRYSTAL
+        @[Link(ldflags: "-L/some dir -lfoo")]
+        lib LibFoo
+          fun foo
+        end
+
+        LibFoo.foo
+        CRYSTAL
+
+      result.program.lib_flags.should contain("-L/some dir -lfoo")
+    end
+
+    it "quotes each element of an array ldflags" do
+      result = semantic <<-CRYSTAL
+        @[Link(ldflags: ["/some dir/libfoo.a", "-lbar"])]
+        lib LibFoo
+          fun foo
+        end
+
+        LibFoo.foo
+        CRYSTAL
+
+      flags = result.program.lib_flags
+      flags.should contain("#{Process.quote("/some dir/libfoo.a")} -lbar")
+      Process.parse_arguments(flags).should contain("/some dir/libfoo.a")
+    end
+
+    it "quotes each element of an array ldflags when cross-compiling" do
+      result = semantic <<-CRYSTAL
+        @[Link(ldflags: ["/some dir/libfoo.a"])]
+        lib LibFoo
+          fun foo
+        end
+
+        LibFoo.foo
+        CRYSTAL
+
+      result.program.lib_flags(cross_compiling: true).should contain(Process.quote_posix("/some dir/libfoo.a"))
+    end
   end
 
   it "errors if third argument is not a bool" do
