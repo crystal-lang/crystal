@@ -27,7 +27,7 @@ jobs:
         with:
           persist-credentials: false
 
-      - uses: cachix/install-nix-action@v32.1.0
+      - uses: cachix/install-nix-action@v32.1.1
         with:
           extra_nix_config: |
             experimental-features = nix-command
@@ -61,7 +61,7 @@ jobs:
         with:
           persist-credentials: false
 
-      - uses: cachix/install-nix-action@v32.1.0
+      - uses: cachix/install-nix-action@v32.1.1
         with:
           extra_nix_config: |
             experimental-features = nix-command
