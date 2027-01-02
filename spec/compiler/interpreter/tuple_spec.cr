@@ -137,6 +137,35 @@ describe Crystal::Repl::Interpreter do
         a.as(Tuple(Int32) | Test)[0]
         CRYSTAL
     end
+
+    it "assigns tuple to ivar of module type included by Tuple (#17093)" do
+      interpret(<<-CRYSTAL).should eq(3)
+        module Numerable
+        end
+
+        struct Tuple
+          include Numerable
+        end
+
+        class Foo
+          def foo(@args : Numerable)
+          end
+
+          def args
+            @args
+          end
+        end
+
+        foo = Foo.new
+        foo.foo({1, 2})
+        args = foo.args
+        if args.is_a?(Tuple(Int32, Int32))
+          args[0] + args[1]
+        else
+          0
+        end
+        CRYSTAL
+    end
   end
 end
 
