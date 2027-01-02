@@ -3004,6 +3004,27 @@ describe "String" do
         end
       end
 
+      it "preserves valid bytes across buffer boundaries with skip" do
+        # The long input exercises repeated buffer flushes followed by a partial write.
+        [1023, 1024, 1025, 20001].each do |size|
+          str = "a" * size
+          String.new(str.to_slice, "UTF-8", invalid: :skip).should eq(str)
+          str.encode("UTF-8", invalid: :skip).should eq(str.to_slice)
+        end
+      end
+
+      it "preserves multibyte characters across buffer boundaries with skip" do
+        str = "a" * 1023 + "好好"
+        String.new(str.to_slice, "UTF-8", invalid: :skip).should eq(str)
+        str.encode("UTF-8", invalid: :skip).should eq(str.to_slice)
+      end
+
+      it "preserves bytes across buffer boundaries by default" do
+        str = "a" * 20001
+        String.new(str.to_slice, "UTF-8").should eq(str)
+        str.encode("UTF-8").should eq(str.to_slice)
+      end
+
       it "raises if illegal byte sequence" do
         expect_raises ArgumentError, "Invalid multibyte sequence" do
           "\xff".encode("EUC-JP")
