@@ -154,12 +154,18 @@ end
 annotation Flags
 end
 
-# A `lib` can be marked with `@[Link(lib : String, *, ldflags : String, static : Bool, framework : String, pkg_config : String, wasm_import_module : String, dll : String)]`
+# A `lib` can be marked with `@[Link(lib : String, *, ldflags : String | Array(String), static : Bool, framework : String, pkg_config : String, wasm_import_module : String, dll : String)]`
 # to declare the library that should be linked when compiling the program.
 #
 # At least one of the *lib*, *ldflags*, *framework* arguments needs to be specified.
 #
 # `@[Link(ldflags: "-lpcre")]` will pass `-lpcre` straight to the linker.
+# A string is inserted into the linker command as is, so the shell splits it
+# on whitespace and expands it.
+#
+# `@[Link(ldflags: ["#{__DIR__}/ext/foo.a", "-lstdc++"])]` passes each element
+# of the array as a single argument. Use this form for paths, which may contain
+# spaces or other characters that are special to the shell.
 #
 # `@[Link("pcre")]` will lookup for a shared library.
 # 1. will lookup `pcre` using `pkg-config`, if not found

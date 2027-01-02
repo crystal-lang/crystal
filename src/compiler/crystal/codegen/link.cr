@@ -7,7 +7,9 @@ module Crystal
   struct LinkAnnotation
     getter lib : String?
     getter pkg_config : String?
-    getter ldflags : String?
+    # A `String` is passed to the linker command verbatim (the shell splits and
+    # expands it). Each element of an `Array(String)` is a single argument.
+    getter ldflags : String | Array(String) | Nil
     getter framework : String?
     getter wasm_import_module : String?
     getter dll : String?
@@ -42,8 +44,7 @@ module Crystal
           arg.raise "'lib' link argument must be a String" unless arg.is_a?(StringLiteral)
           lib_name = arg.value
         when 1
-          arg.raise "'ldflags' link argument must be a String" unless arg.is_a?(StringLiteral)
-          lib_ldflags = arg.value
+          lib_ldflags = parse_ldflags(arg)
         when 2
           arg.raise "'static' link argument must be a Bool" unless arg.is_a?(BoolLiteral)
           lib_static = arg.value
@@ -67,8 +68,7 @@ module Crystal
           lib_name = value.value
         when "ldflags"
           named_arg.raise "'ldflags' link argument already specified" if count > 1
-          named_arg.raise "'ldflags' link argument must be a String" unless value.is_a?(StringLiteral)
-          lib_ldflags = value.value
+          lib_ldflags = parse_ldflags(value)
         when "static"
           named_arg.raise "'static' link argument already specified" if count > 2
           named_arg.raise "'static' link argument must be a Bool" unless value.is_a?(BoolLiteral)
@@ -98,6 +98,22 @@ module Crystal
       end
 
       new(lib_name, lib_pkg_config, lib_ldflags, lib_static, lib_framework, lib_wasm_import_module, lib_dll)
+    end
+
+    private def self.parse_ldflags(node : ASTNode) : String | Array(String)
+      case node
+      when StringLiteral
+        node.value
+      when ArrayLiteral
+        node.elements.map do |element|
+          unless element.is_a?(StringLiteral)
+            element.raise "'ldflags' link argument must be a String or an array of Strings"
+          end
+          element.value
+        end
+      else
+        node.raise "'ldflags' link argument must be a String or an array of Strings"
+      end
     end
   end
 
@@ -136,9 +152,7 @@ module Crystal
       end
 
       link_annotations.reverse_each do |ann|
-        if ldflags = ann.ldflags
-          flags << ldflags
-        end
+        add_ldflags(flags, ann.ldflags, cross_compiling)
 
         if libname = ann.lib
           flags << quote_flag("#{libname}.lib", cross_compiling)
@@ -162,9 +176,7 @@ module Crystal
       end
 
       link_annotations.reverse_each do |ann|
-        if ldflags = ann.ldflags
-          flags << ldflags
-        end
+        add_ldflags(flags, ann.ldflags, cross_compiling)
 
         # First, check pkg-config for the pkg-config module name if provided, then
         # check pkg-config with the lib name, then fall back to -lname
@@ -182,6 +194,16 @@ module Crystal
       end
 
       flags.join(" ")
+    end
+
+    private def add_ldflags(flags, ldflags, cross_compiling)
+      case ldflags
+      in String
+        flags << ldflags
+      in Array(String)
+        ldflags.each { |flag| flags << quote_flag(flag, cross_compiling) }
+      in Nil
+      end
     end
 
     private def quote_flag(flag, cross_compiling)
